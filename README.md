@@ -35,6 +35,7 @@ No token. Paint cannot be bought, sold or transferred. Season Pass is cosmetic o
 - [API contract](docs/API.md)
 - [Onchain contract](docs/ONCHAIN.md)
 - [Environments and endpoints](docs/ENVIRONMENTS.md)
+- [Design rules](docs/DESIGN.md)
 - [Decision records](docs/decisions/)
 
 ## Working in this repo

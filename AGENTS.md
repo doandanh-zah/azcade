@@ -12,7 +12,8 @@ Before writing any code, read in this order:
 3. `docs/TECH_STACK.md`: the only stack allowed
 4. `docs/API.md` and `docs/ONCHAIN.md`: the contracts. Code follows these docs, not the other way around
 5. `docs/ENVIRONMENTS.md`: networks, RPC endpoints, env vars
-6. The `README.md` of the folder you are about to touch
+6. `docs/DESIGN.md`: design rules. Figma is the source of truth for UI
+7. The `README.md` of the folder you are about to touch
 
 ## 1. Hard rules (never break, never "just this once")
 
@@ -43,7 +44,13 @@ These come from `docs/PRODUCT.md`. Changing any of them needs an explicit decisi
 - **No cash prizes funded by player money.** No wagering, no pots, no loot boxes with paid entry.
 - **Revenue splits** (Season Pass 60% devs / 40% platform, in-game purchases 90% dev / 10% platform) live in config and in `docs/PRODUCT.md`. Do not hardcode different numbers.
 
-### 1.4 Honesty
+### 1.4 Design first
+
+- No app screen is built before its Figma frame is approved. Code follows Figma.
+- Use design tokens (`docs/design/tokens.json`). Never hardcode colors, font sizes or spacing.
+- References (gx.games, my.superteam.fun, r/place) are for patterns only. Never copy their colors, logos, images or exact layouts.
+
+### 1.5 Honesty
 
 - Never invent numbers, traction, partners, users or benchmarks in code, docs, README, pitch material or seed data. Use a clearly marked placeholder like `[TBD: real number]`.
 - If you are not sure how an external API behaves, read its docs or say you are not sure. Do not guess and present it as fact.
@@ -86,6 +93,7 @@ A task is done only when all of these are true:
 - touch anything mainnet
 - delete or move files or folders
 - change CI, hooks or `scripts/check-attribution.sh`
+- build a UI that is not in Figma yet
 
 ## 3. Repo map
 
