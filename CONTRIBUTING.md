@@ -1,0 +1,46 @@
+# Contributing
+
+Read `AGENTS.md` first. It applies to humans and agents alike.
+
+## Setup
+
+```bash
+git clone https://github.com/doandanh-zah/jetpaint.git
+cd jetpaint
+scripts/setup.sh
+```
+
+`scripts/setup.sh` points git at `.githooks/`, which run `scripts/check-attribution.sh` on every commit.
+
+## Branches
+
+- `main` is protected. No direct pushes, no force pushes.
+- Branch names: `feat/<short-name>`, `fix/<short-name>`, `docs/<short-name>`, `chore/<short-name>`.
+
+## Commits
+
+- Conventional Commits: `feat: add spray_pixels instruction`
+- Subject under 72 characters, imperative mood.
+- Author must be a human contributor with their own git identity.
+- No AI attribution of any kind: no `Co-authored-by` trailers naming an AI tool, no "Generated with ..." footers, no agent session links. The hook and CI reject these.
+
+## Pull requests
+
+- One task per PR, small diffs.
+- Fill in the PR template.
+- If you change behavior, update `docs/API.md` or `docs/ONCHAIN.md` in the same PR.
+- CI must be green.
+
+## If the guard blocks you
+
+The guard rejected your commit because the author, committer or message names an AI tool. Fix it:
+
+```bash
+# wrong identity on the last commit
+git commit --amend --reset-author --no-edit
+
+# remove a trailer from the last commit message
+git commit --amend
+```
+
+Never bypass hooks with `--no-verify`.

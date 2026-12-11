@@ -1,0 +1,43 @@
+# env and keys
+.env
+.env.*
+!.env.example
+*.pem
+id.json
+*keypair*.json
+
+# node / expo
+node_modules/
+.expo/
+dist/
+web-build/
+*.tsbuildinfo
+
+# rust / anchor
+target/
+.anchor/
+test-ledger/
+
+# unity
+[Ll]ibrary/
+[Tt]emp/
+[Oo]bj/
+[Bb]uild/
+[Bb]uilds/
+[Ll]ogs/
+[Uu]serSettings/
+*.csproj
+*.sln
+
+# android
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# os / editors
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json

@@ -1,0 +1,178 @@
+# API contract
+
+Status: **draft v0**. This file is the source of truth. Change it in the same PR as the code.
+
+Base URL: see `docs/ENVIRONMENTS.md`. All paths below are relative to it. All bodies are JSON, UTF-8.
+
+## Conventions
+
+- Versioned paths: every public route starts with `/v1`.
+- Auth: `Authorization: Bearer <session token>` from `/v1/auth/verify`.
+- Game SDK calls also send `X-Game-Key: <game public key>` issued when a game is approved.
+- Internal routes use `X-Internal-Key` and are never called from the app.
+- Amounts: USDC in base units (6 decimals) as strings, paint as integers.
+- Public keys: base58 strings. Transactions: base64 serialized, versioned transactions.
+- Timestamps: ISO 8601 UTC.
+- Transaction-building endpoints return an unsigned or partially signed transaction. The **client** signs with MWA and sends it through the Magic Router. The API never holds user keys.
+
+### Error format
+
+```json
+{ "error": { "code": "PAINT_CAP_REACHED", "message": "Daily paint cap reached" } }
+```
+
+| HTTP | `code` | When |
+|---|---|---|
+| 400 | `BAD_REQUEST` | Invalid body or params |
+| 401 | `UNAUTHORIZED` | Missing or expired session |
+| 403 | `NO_SGT` | Wallet does not hold a Seeker Genesis Token |
+| 403 | `FORBIDDEN` | Wrong role or game key |
+| 404 | `NOT_FOUND` | Unknown resource |
+| 409 | `ALREADY_IN_FACTION` | Player already joined a faction this season |
+| 409 | `SEASON_NOT_ACTIVE` | Action needs an active season |
+| 422 | `SESSION_REJECTED` | Anti-cheat rejected a game result |
+| 429 | `RATE_LIMITED` | Too many requests |
+| 429 | `PAINT_CAP_REACHED` | Daily paint cap reached |
+| 500 | `INTERNAL` | Unexpected error |
+
+## Public
+
+### `GET /v1/health`
+`200 { "ok": true, "cluster": "devnet", "programId": "..." }`
+
+### `GET /v1/seasons/current`
+```json
+{
+  "id": 1,
+  "status": "active",
+  "startsAt": "2027-02-08T00:00:00Z",
+  "endsAt": "2027-03-07T23:59:59Z",
+  "canvas": { "width": 512, "height": 512, "chunkSize": 64 },
+  "paintPerPixel": 1,
+  "dailyPaintCap": 0,
+  "passPriceUsdc": "3000000"
+}
+```
+Values above are shape examples, real values come from the onchain `Season` and `Config` accounts.
+
+### `GET /v1/factions?season=<id>`
+`200 { "factions": [ { "id": 0, "name": "Superteam Vietnam", "color": "#E63946", "pixels": 0, "players": 0 } ] }`
+
+### `GET /v1/games`
+`200 { "games": [ { "slug": "...", "name": "...", "dev": { "name": "...", "profileUrl": "..." }, "dappStoreUrl": "...", "iconUrl": "..." } ] }`
+
+### `GET /v1/games/:slug`
+Game detail, including credits (`"Made by <Dev> · Published by JetPaint"`).
+
+### `GET /v1/canvas/:seasonId/snapshot`
+Cached full canvas for first paint of the screen. Live updates come from subscribing to `CanvasChunk` accounts on the ER endpoint, not from this API.
+```json
+{ "seasonId": 1, "width": 512, "height": 512, "chunkSize": 64, "slot": 0, "pixels": "<base64, 1 byte per pixel = faction id, 255 = empty>" }
+```
+
+### `GET /v1/leaderboard/factions?season=<id>`
+`200 { "factions": [ { "id": 0, "pixels": 0, "rank": 1 } ] }`
+
+## Auth
+
+### `POST /v1/auth/challenge`
+Body: `{ "wallet": "<base58>" }`
+`200 { "message": "<SIWS message>", "nonce": "...", "expiresAt": "..." }`
+
+### `POST /v1/auth/verify`
+Body: `{ "wallet": "<base58>", "message": "...", "signature": "<base58>" }`
+
+Server:
+1. Verifies the signature and the nonce (single use, 5 minute expiry).
+2. Checks via Helius that the wallet holds a Seeker Genesis Token. Records the SGT mint.
+3. Issues a session token (24 h).
+
+`200`
+```json
+{
+  "token": "<session token>",
+  "player": { "sgtMint": "...", "wallet": "...", "hasPlayerAccount": false },
+  "initPlayerTx": "<base64, co-signed by paint_authority, present only if hasPlayerAccount is false>"
+}
+```
+Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
+
+## Player (Bearer)
+
+### `GET /v1/me`
+```json
+{
+  "sgtMint": "...",
+  "wallet": "...",
+  "faction": { "id": 0, "name": "..." },
+  "paint": { "balance": 0, "earnedToday": 0, "dailyCap": 0 },
+  "hasSeasonPass": false
+}
+```
+`paint` is read from the onchain `Player` account, never from the DB.
+
+### `POST /v1/factions/:id/join`
+Returns a `join_faction` transaction for the player to sign. One faction per season.
+`200 { "transaction": "<base64>" }` · `409 ALREADY_IN_FACTION`
+
+### `POST /v1/spray/build`
+Optional helper. Body: `{ "pixels": [ { "x": 10, "y": 20 } ] }` (max 32 per tx).
+`200 { "transaction": "<base64 spray_pixels tx>" }`
+The app may build this transaction itself from the IDL instead.
+
+### `POST /v1/pass/checkout`
+Returns a `buy_season_pass` transaction (USDC transfer to the season vault).
+`200 { "transaction": "<base64>", "priceUsdc": "3000000" }`
+
+## Game SDK (Bearer + `X-Game-Key`)
+
+### `POST /v1/sdk/sessions`
+Body: `{ "gameId": "<game public key>" }`
+`201 { "sessionId": "...", "startedAt": "..." }`
+
+### `POST /v1/sdk/sessions/:id/result`
+Body:
+```json
+{ "outcome": "win", "score": 1200, "durationMs": 95000 }
+```
+`outcome`: `win` | `loss` | `complete`.
+
+Server:
+1. Checks the session belongs to this player and game, is open, and is not older than 1 hour.
+2. Runs anti-cheat: per-game minimum duration, max sessions per hour, score sanity range.
+3. Computes paint with the per-game paint table (stored in DB, reviewed when the game is approved).
+4. Sends `grant_paint` as `paint_authority`. The program clamps to the daily cap.
+
+`200 { "paintAwarded": 10, "paint": { "balance": 0, "earnedToday": 0, "dailyCap": 0 }, "txSignature": "..." }`
+Errors: `422 SESSION_REJECTED`, `429 PAINT_CAP_REACHED`.
+
+## Dev portal (Bearer, role `dev`)
+
+### `POST /v1/dev/games`
+Body: `{ "name": "...", "apkUrl": "...", "payoutWallet": "<base58>", "description": "...", "credits": "..." }`
+`201 { "id": "...", "status": "in_review" }`
+
+### `GET /v1/dev/games`
+`200 { "games": [ { "id": "...", "status": "in_review | approved | live | rejected", "gameKey": "<present when approved>" } ] }`
+
+### `GET /v1/dev/payouts`
+`200 { "payouts": [ { "seasonId": 1, "paintGenerated": 0, "amountUsdc": "0", "claimable": false } ] }`
+
+## Internal (`X-Internal-Key`)
+
+### `POST /internal/seasons/:id/commit`
+Triggers a commit of delegated canvas accounts from the ER to Solana. Called by cron.
+
+### `POST /internal/seasons/:id/end`
+Calls `end_season` (commit and undelegate all season accounts).
+
+### `POST /internal/seasons/:id/settle`
+Calls `settle_season` after `end_season` is confirmed.
+
+## Rate limits (defaults)
+
+| Route group | Limit |
+|---|---|
+| `/v1/auth/*` | 10 per minute per IP |
+| `/v1/sdk/*` | 60 per minute per player |
+| other `/v1/*` | 120 per minute per player |

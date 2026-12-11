@@ -1,0 +1,8 @@
+---
+description: Project rules for JetPaint. Always applied.
+alwaysApply: true
+---
+
+All project rules live in `AGENTS.md` at the repo root. Read it and follow it for every task.
+
+Never add `Co-authored-by` trailers or "Generated with" footers that name an AI tool. Code follows `docs/API.md` and `docs/ONCHAIN.md`. Only use the stack in `docs/TECH_STACK.md`.
