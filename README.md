@@ -37,8 +37,14 @@ No token. Paint cannot be bought, sold or transferred. Season Pass is cosmetic o
 - [Onchain contract](docs/ONCHAIN.md)
 - [Environments and endpoints](docs/ENVIRONMENTS.md)
 - [Design rules](docs/DESIGN.md)
+- [Team workflow: orchestrators, gates, issues, PRs](docs/WORKFLOW.md)
+- [Backlog](docs/BACKLOG.md)
 - [Decision records](docs/decisions/)
 
 ## Working in this repo
 
 Humans and coding agents follow the same rules: [AGENTS.md](AGENTS.md). Start with [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## License
+
+Code is MIT licensed (see `LICENSE`). The AZCADE name, logo and brand assets are not covered by the license.

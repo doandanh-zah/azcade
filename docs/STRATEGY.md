@@ -43,7 +43,7 @@ Solana Mobile reported 121,000+ activated Seekers, 793 developers and 2,130 dApp
 
 | Phase | Dates | Goal |
 |---|---|---|
-| Phase 0: foundation | 12/12/2026 to 27/12/2026 | Figma design, Anchor + ER program, interviews, written question to Solana Mobile |
+| Phase 0: foundation | 12/12/2026 to 27/12/2026 | Gate 1 UI basic (19/12), Gate 2 backend basic and Gate 3 contract on devnet (24/12), integration on a real Seeker (27/12). Contract runs in parallel from the start. Plus interviews and the written question to Solana Mobile (`docs/WORKFLOW.md`, decision 0004) |
 | Season 0: Canvas War | 28/12/2026 to 10/01/2027 (7-day season inside) | 2 own games with the minimal Unity SDK and the `sdk/*` API, 2 to 3 Superteam chapters, canvas 128 x 128. Decision gate after |
 | Hub MVP | 11/01/2027 to 07/02/2027 | Full Unity SDK, hardened anti-cheat, dev portal, first third-party game if approved |
 | Season 1 + Season Pass | 08/02/2027 to 07/03/2027 | First player revenue, first USDC payout to devs |

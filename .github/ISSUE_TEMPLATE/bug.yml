@@ -1,0 +1,25 @@
+name: Bug
+description: Something does not work as the docs say
+title: "bug(<area>): "
+labels: ["type:bug"]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened and what was expected
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to reproduce
+      description: Commands, devnet tx signatures, screenshots. No secrets.
+    validations:
+      required: true
+  - type: dropdown
+    id: severity
+    attributes:
+      label: Severity
+      options: ["P0: funds, paint or security at risk", "P1: core loop broken", "P2: annoying"]
+    validations:
+      required: true

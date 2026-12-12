@@ -1,6 +1,6 @@
 # 0003: Season 0 build scope and Ephemeral Rollup delegation fixes
 
-Status: proposed
+Status: accepted
 Date: 2026-12-12
 
 ## Context

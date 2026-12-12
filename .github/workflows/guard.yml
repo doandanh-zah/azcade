@@ -33,6 +33,20 @@ jobs:
           fi
           bash scripts/check-attribution.sh --range "$RANGE"
 
+  areas:
+    name: Branch only touches its area
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check changed paths against the area
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: bash scripts/check-lane.sh "$HEAD_REF" "$BASE_SHA"
+
   secrets:
     name: No env files or keypairs
     runs-on: ubuntu-latest
