@@ -26,12 +26,13 @@ All variables are listed in `.env.example`. Never commit real values.
 
 | Variable | Used by | Secret | Description |
 |---|---|---|---|
+| `AZCADE_SSD_ROOT` | local machine | no | Code folder on the external SSD, e.g. `/Volumes/<SSD name>/Developer`. All repos live under it (AGENTS.md 1.4) |
 | `SOLANA_CLUSTER` | all | no | `devnet` (only allowed value for now) |
 | `HELIUS_API_KEY` | api | yes | Helius key for RPC and DAS |
 | `MAGIC_ROUTER_URL` | api, app | no | Magic Router endpoint |
 | `ER_RPC_URL` | app | no | Ephemeral Rollup endpoint for subscriptions |
 | `ER_VALIDATOR` | program scripts | no | ER validator identity for delegation |
-| `JETPAINT_PROGRAM_ID` | api, app, sdk | no | Deployed program id |
+| `AZCADE_PROGRAM_ID` | api, app, sdk | no | Deployed program id |
 | `USDC_MINT` | api, program scripts | no | USDC mint for the cluster (devnet test mint) |
 | `SGT_MINT_AUTHORITY` | api | no | Seeker Genesis Token mint authority or group used to verify SGT ownership. Take it from Solana Mobile docs, do not guess. |
 | `PAINT_AUTHORITY_KEYPAIR` | api | yes | Base58 keypair that signs `grant_paint` and co-signs `init_player` |

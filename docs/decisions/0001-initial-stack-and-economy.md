@@ -5,7 +5,7 @@ Date: 2026-12-12
 
 ## Context
 
-JetPaint must ship a real-time onchain canvas on Seeker for a Solana hackathon, with the lightest possible stack, and win on real usage metrics.
+AZCADE must ship a real-time onchain canvas on Seeker for a Solana hackathon, with the lightest possible stack, and win on real usage metrics.
 
 ## Decision
 

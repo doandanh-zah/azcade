@@ -8,7 +8,8 @@ This file is the single source of truth. Tool-specific files (`CLAUDE.md`, `GEMI
 Before writing any code, read in this order:
 
 1. `AGENTS.md` (this file)
-2. `docs/PRODUCT.md`: what JetPaint is and the economy rules you must not break
+2. `docs/PRODUCT.md`: what AZCADE is and the economy rules you must not break
+   `docs/STRATEGY.md`: positioning, competitors, risks, timeline (short version)
 3. `docs/TECH_STACK.md`: the only stack allowed
 4. `docs/API.md` and `docs/ONCHAIN.md`: the contracts. Code follows these docs, not the other way around
 5. `docs/ENVIRONMENTS.md`: networks, RPC endpoints, env vars
@@ -44,13 +45,21 @@ These come from `docs/PRODUCT.md`. Changing any of them needs an explicit decisi
 - **No cash prizes funded by player money.** No wagering, no pots, no loot boxes with paid entry.
 - **Revenue splits** (Season Pass 60% devs / 40% platform, in-game purchases 90% dev / 10% platform) live in config and in `docs/PRODUCT.md`. Do not hardcode different numbers.
 
-### 1.4 Design first
+### 1.4 Code lives on the external SSD
+
+- Every repo, folder of code, dependency install (`node_modules`), build output (`target/`, `.expo/`, Android builds) and Unity project for AZCADE lives on the maintainer's external SSD, never on the Mac's internal disk.
+- The SSD root is set by the env var `AZCADE_SSD_ROOT` (for example `/Volumes/<SSD name>/Developer`). If you do not know it, ask the maintainer before cloning, creating or downloading anything.
+- If the SSD is not mounted, stop and ask. Never fall back to `~/`, `~/Desktop`, `/tmp` or any internal path "just for now".
+- Keep build outputs inside the repo (the defaults). Do not point `CARGO_TARGET_DIR` or similar at the internal disk.
+- `scripts/setup.sh` refuses to run when the repo is not under `AZCADE_SSD_ROOT`.
+
+### 1.5 Design first
 
 - No app screen is built before its Figma frame is approved. Code follows Figma.
 - Use design tokens (`docs/design/tokens.json`). Never hardcode colors, font sizes or spacing.
 - References (gx.games, my.superteam.fun, r/place) are for patterns only. Never copy their colors, logos, images or exact layouts.
 
-### 1.5 Honesty
+### 1.6 Honesty
 
 - Never invent numbers, traction, partners, users or benchmarks in code, docs, README, pitch material or seed data. Use a clearly marked placeholder like `[TBD: real number]`.
 - If you are not sure how an external API behaves, read its docs or say you are not sure. Do not guess and present it as fact.
@@ -99,7 +108,7 @@ A task is done only when all of these are true:
 
 ```
 apps/mobile/        React Native + Expo app for Seeker (hub, canvas, wallet)
-programs/jetpaint/  Anchor program (paint, canvas, seasons, payouts)
+programs/azcade/  Anchor program (paint, canvas, seasons, payouts)
 services/api/       Hono API, deployed as a Supabase Edge Function
 supabase/           Postgres migrations and Supabase config
 sdk/unity/          Unity C# SDK that games integrate

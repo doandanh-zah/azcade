@@ -1,4 +1,4 @@
-# programs/jetpaint
+# programs/azcade
 
 Anchor 1.0 program with MagicBlock Ephemeral Rollups. Contract: `docs/ONCHAIN.md`.
 

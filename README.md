@@ -1,8 +1,8 @@
-# JetPaint
+# AZCADE
 
-**Launch, play and spray the world.** The game hub for Solana Mobile.
+**Many games. One world.** A community-powered mobile game publisher for Solana Mobile. Player app: Azcade Lobby.
 
-Play any game in the hub, earn paint, and spray it on one live onchain canvas for your faction. Indie devs get their Android games published on the Solana dApp Store and paid in USDC, with full credit.
+Win a verified round in any game in the hub, earn paint, and spray it on one live onchain canvas for your faction. Indie devs get their Android games published on the Solana dApp Store and paid in USDC, with full credit.
 
 > Status: pre-alpha. Docs and contracts first, code next. Devnet only.
 
@@ -21,7 +21,7 @@ No token. Paint cannot be bought, sold or transferred. Season Pass is cosmetic o
 | Path | What |
 |---|---|
 | `apps/mobile` | React Native + Expo app for Seeker |
-| `programs/jetpaint` | Anchor program |
+| `programs/azcade` | Anchor program |
 | `services/api` | Hono API on Supabase Edge Functions |
 | `supabase` | Database migrations and config |
 | `sdk/unity` | Unity SDK for partner games |
@@ -30,6 +30,7 @@ No token. Paint cannot be bought, sold or transferred. Season Pass is cosmetic o
 ## Docs
 
 - [Product and economy rules](docs/PRODUCT.md)
+- [Strategy, competitors, timeline](docs/STRATEGY.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [Tech stack](docs/TECH_STACK.md)
 - [API contract](docs/API.md)

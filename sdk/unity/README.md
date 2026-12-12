@@ -7,7 +7,7 @@ Status: not scaffolded yet.
 ## Scope for the hackathon
 
 - Start session, report result, show paint earned.
-- Open the JetPaint app for sign-in and purchases (deep link). The SDK never signs transactions itself.
+- Open the AZCADE app for sign-in and purchases (deep link). The SDK never signs transactions itself.
 
 ## Local rules
 

@@ -5,8 +5,10 @@ Read `AGENTS.md` first. It applies to humans and agents alike.
 ## Setup
 
 ```bash
-git clone https://github.com/doandanh-zah/jetpaint.git
-cd jetpaint
+export AZCADE_SSD_ROOT=/Volumes/<SSD name>/Developer   # all code lives on the SSD
+cd "$AZCADE_SSD_ROOT"
+git clone https://github.com/doandanh-zah/azcade.git
+cd azcade
 scripts/setup.sh
 ```
 

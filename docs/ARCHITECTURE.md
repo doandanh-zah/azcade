@@ -5,17 +5,17 @@
 ```mermaid
 flowchart LR
   subgraph Seeker["Seeker phone"]
-    App["JetPaint app<br/>(React Native + Expo)"]
-    Game["Partner game<br/>(Unity + JetPaint SDK)"]
+    App["AZCADE app<br/>(React Native + Expo)"]
+    Game["Partner game<br/>(Unity + AZCADE SDK)"]
     Wallet["Seed Vault wallet<br/>(MWA)"]
   end
 
-  API["JetPaint API<br/>(Hono on Supabase Edge Functions)"]
+  API["AZCADE API<br/>(Hono on Supabase Edge Functions)"]
   DB[("Supabase Postgres")]
   Helius["Helius RPC + DAS"]
   Router["MagicBlock Magic Router"]
   ER["Ephemeral Rollup<br/>(canvas + players during season)"]
-  Solana["Solana devnet<br/>(jetpaint program)"]
+  Solana["Solana devnet<br/>(azcade program)"]
 
   App -- sign in, tx signing --> Wallet
   App -- REST --> API

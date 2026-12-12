@@ -21,8 +21,8 @@ Rule: if a screen could be mistaken for one of these products at a glance, it is
 
 ## Brand direction (to be decided in Figma, step "00 Brief")
 
-- Name and tagline: **JetPaint**, "Launch, play and spray the world."
-- Mood: speed (jet) plus street spray paint, playful, competitive, mobile game energy.
+- Name and slogan: **AZCADE**, "Many games. One world." App name: **Azcade Lobby**.
+- Mood: arcade energy plus a territory war: many games feeding one shared world. Playful, competitive, mobile game feel.
 - Palette: our own. Present 3 palette options to the maintainer before building components. Avoid red-pink as the main accent (too close to GX) and avoid the Solana purple-green gradient as the main identity (every Solana app uses it).
 - Faction colors: the canvas needs a set of clearly different faction colors that stay readable on the canvas background and pass contrast for labels. Design these together with the palette.
 - Type: one display face for headings, one readable face for UI. Both must support Vietnamese diacritics.
@@ -32,7 +32,7 @@ Rule: if a screen could be mistaken for one of these products at a glance, it is
 1. Onboarding and sign-in (connect wallet, SGT check result, "not a Seeker" state)
 2. Pick your faction (season info, faction cards with live pixel counts)
 3. Home hub (featured game banner, game rails, your paint balance, season countdown)
-4. Game detail (cover, "Made by <Dev> · Published by JetPaint", play button, paint you can earn)
+4. Game detail (cover, "Made by <Dev> · Published by AZCADE", play button, paint you can earn)
 5. Canvas (zoom and pan, faction territories, spray mode, paint left today, pixel info sheet, overview map)
 6. Paint earned toast or sheet (after a game session reports a result)
 7. Faction leaderboard (pixels, players, rank)

@@ -47,7 +47,7 @@ Base URL: see `docs/ENVIRONMENTS.md`. All paths below are relative to it. All bo
   "status": "active",
   "startsAt": "2027-02-08T00:00:00Z",
   "endsAt": "2027-03-07T23:59:59Z",
-  "canvas": { "width": 512, "height": 512, "chunkSize": 64 },
+  "canvas": { "width": 128, "height": 128, "chunkSize": 64 },
   "paintPerPixel": 1,
   "dailyPaintCap": 0,
   "passPriceUsdc": "3000000"
@@ -62,12 +62,12 @@ Values above are shape examples, real values come from the onchain `Season` and 
 `200 { "games": [ { "slug": "...", "name": "...", "dev": { "name": "...", "profileUrl": "..." }, "dappStoreUrl": "...", "iconUrl": "..." } ] }`
 
 ### `GET /v1/games/:slug`
-Game detail, including credits (`"Made by <Dev> · Published by JetPaint"`).
+Game detail, including credits (`"Made by <Dev> · Published by AZCADE"`).
 
 ### `GET /v1/canvas/:seasonId/snapshot`
 Cached full canvas for first paint of the screen. Live updates come from subscribing to `CanvasChunk` accounts on the ER endpoint, not from this API.
 ```json
-{ "seasonId": 1, "width": 512, "height": 512, "chunkSize": 64, "slot": 0, "pixels": "<base64, 1 byte per pixel = faction id, 255 = empty>" }
+{ "seasonId": 0, "width": 128, "height": 128, "chunkSize": 64, "slot": 0, "pixels": "<base64, 1 byte per pixel = faction id, 255 = empty>" }
 ```
 
 ### `GET /v1/leaderboard/factions?season=<id>`
