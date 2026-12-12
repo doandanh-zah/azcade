@@ -1,0 +1,49 @@
+name: Task
+description: One unit of work for one area, one PR. Link it to the area epic (#4 contract, #5 backend, #6 frontend).
+title: "<area>: "
+labels: ["type:feature"]
+body:
+  - type: dropdown
+    id: lane
+    attributes:
+      label: Area
+      options: [frontend, backend, contract, docs, chore]
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why
+      description: The problem or the step in the epic this solves.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria
+      description: Checkable items, including the tests that must exist.
+      value: |
+        - [ ]
+        - [ ] Tests:
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: Scope
+      description: Paths that may change, and the contract sections implemented.
+    validations:
+      required: true
+  - type: input
+    id: deps
+    attributes:
+      label: Blocked by
+      placeholder: "#12, #13 (or none)"
+  - type: textarea
+    id: brief
+    attributes:
+      label: Agent brief
+      description: Filled copy of docs/agents/brief-template.md. This is the full prompt for the worker session.
+      render: text
+    validations:
+      required: true

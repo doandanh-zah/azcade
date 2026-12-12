@@ -3,7 +3,16 @@
 Rules for every coding agent and every human working in this repo.
 This file is the single source of truth. Tool-specific files (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/`) only point here. If they ever disagree with this file, this file wins.
 
-## 0. Read first
+## 0. Who you are in this repo
+
+Every session has exactly one role. Find yours before doing anything:
+
+- Started as an **orchestrator** for an area (frontend, backend or contract): read `docs/agents/orchestrator.md`, then `docs/agents/orchestrator-<area>.md`. You never write code.
+- Started with an **issue number**: you are that area's worker. Read `docs/agents/<area>.md`.
+- Started with a **PR number** to review: read `docs/agents/reviewer.md`.
+- No role given: ask the maintainer which one before you start.
+
+## 0.1 Read first
 
 Before writing any code, read in this order:
 
@@ -14,6 +23,7 @@ Before writing any code, read in this order:
 4. `docs/API.md` and `docs/ONCHAIN.md`: the contracts. Code follows these docs, not the other way around
 5. `docs/ENVIRONMENTS.md`: networks, RPC endpoints, env vars
 6. `docs/DESIGN.md`: design rules. Figma is the source of truth for UI
+   `docs/WORKFLOW.md`: roles, gates, areas, issues, PRs, review and merge rules
 7. The `README.md` of the folder you are about to touch
 
 ## 1. Hard rules (never break, never "just this once")
@@ -79,7 +89,7 @@ These come from `docs/PRODUCT.md`. Changing any of them needs an explicit decisi
 
 ### 2.3 Scope and size
 
-- One task, one branch, one PR. Keep PRs small (aim for under 400 changed lines, docs excluded).
+- One issue, one branch (`<area>/<issue>-<slug>`), one PR with `Closes #<issue>`. Never push to `main`. Stay in your area's paths. Keep PRs small (aim for under 400 changed lines, docs excluded).
 - Do not refactor, rename or reformat code outside the task.
 - Do not add new dependencies without approval. If you need one, explain why in the PR and check `docs/TECH_STACK.md` first.
 - Never delete files you did not create in this task without asking.
@@ -106,17 +116,14 @@ A task is done only when all of these are true:
 
 ### 2.6 Multi-agent workflow
 
-- There are three area orchestrators:
-  - **Frontend**: the Azcade Lobby app and Figma. It also does the overall project check.
-  - **Backend**: `services/api`, `supabase`, `sdk/unity`.
-  - **Smart contract**: `programs/azcade` with MagicBlock Ephemeral Rollups.
-- Orchestrators do not write code or edit files in the repo. They split work into GitHub issues and give each issue to a worker (a subagent or a separate session), so contexts stay separate.
-- Workers that write files use their own git worktree or branch.
-- Every task follows this flow: GitHub issue, then a branch named per `CONTRIBUTING.md`, then a PR whose description starts with `Closes #<issue>`, then merge.
-- The orchestrator of the area reviews the diff and merges when CI is green.
-- A PR waits for the maintainer's approval before merge if it touches anything in section 2.5 (dependencies, economy numbers, PDA seeds or account layouts, mainnet, deleting or moving files, CI or hooks, UI not in Figma) or changes `docs/API.md` or `docs/ONCHAIN.md`.
-- Labels: `area:frontend`, `area:backend`, `area:contract`, `area:docs`, and `epic` for an orchestrator's tracking issue. Each area has one epic issue: #4 contract, #5 backend, #6 frontend.
-- Cross-area changes (for example the program IDL used by the API) go through a PR in the owning area. The other orchestrator is told through a comment on its epic.
+The full rules live in `docs/WORKFLOW.md`. In short:
+
+- Three area orchestrators, each with one epic: **frontend** (#6, the lead: product flow, overall project check, Figma, `apps/`), **backend** (#5: `services/`, `supabase/`, `sdk/unity/`, owns `docs/API.md`), **contract** (#4: `programs/`, owns `docs/ONCHAIN.md`).
+- Orchestrators never write code or edit repo files. They split work into GitHub issues with an agent brief, start one worker session per issue (each in its own branch or worktree), start a separate reviewer session per PR, and merge by the merge rules.
+- Build order: frontend leads and its Gate 1 unlocks backend workers. The contract area runs in parallel from the start (decision 0004). Gates and dates: `docs/WORKFLOW.md`.
+- Orchestrators never talk directly: they draft messages (`docs/agents/handoff-message.md`) for the maintainer to forward, and post them on the receiver's epic.
+- Every task: issue, branch `<area>/<issue>-<slug>`, PR starting with `Closes #<issue>`, reviewer comment, merge. `scripts/check-lane.sh` checks in CI that a branch only touches its area.
+- A PR waits for the maintainer's `Approved by Zah` if it touches anything in section 2.5, `docs/API.md`, `docs/ONCHAIN.md`, auth or money flow.
 
 ## 3. Repo map
 
@@ -127,7 +134,8 @@ services/api/       Hono API, deployed as a Supabase Edge Function
 supabase/           Postgres migrations and Supabase config
 sdk/unity/          Unity C# SDK that games integrate
 docs/               Product, architecture, contracts, decisions
-scripts/            Repo tooling (hooks setup, attribution guard)
+scripts/            Repo tooling (setup, attribution and area guards, GitHub setup)
+.github/            CI, issue and PR templates
 ```
 
 Each folder has its own `README.md` with local rules. Read it before editing that folder.
@@ -145,4 +153,4 @@ Per-package commands are listed in each package `README.md` once the package is 
 - C# (Unity SDK): no blocking calls on the main thread, async APIs return `Task`.
 - Names: English, descriptive, no abbreviations except well known ones (`id`, `url`, `rpc`, `pda`).
 - User-facing copy: short, plain, English first. Do not use long dashes (the em dash or en dash characters). Use commas, colons, parentheses or periods instead.
-- Commits: Conventional Commits (`feat:`, `fix:`, `docs:`, `chore:`, `refactor:`, `test:`). Subject under 72 characters, imperative mood.
+- Commits and PR titles: Conventional Commits with the area as scope (`feat(contract): add spray_pixels`, `fix(backend): reject replayed session`). Subject under 72 characters, imperative mood.

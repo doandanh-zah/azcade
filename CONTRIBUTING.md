@@ -16,12 +16,13 @@ scripts/setup.sh
 
 ## Branches
 
-- `main` is protected. No direct pushes, no force pushes.
-- Branch names: `feat/<short-name>`, `fix/<short-name>`, `docs/<short-name>`, `chore/<short-name>`.
+- `main` is protected. No direct pushes, no force pushes, admins included.
+- Branch names: `frontend/<issue>-<slug>`, `backend/<issue>-<slug>`, `contract/<issue>-<slug>` for area work; `docs/<slug>` and `chore/<slug>` otherwise. CI rejects a branch that changes another area's paths (`docs/WORKFLOW.md`).
+- First setup on GitHub: the maintainer runs `scripts/setup-github.sh` once (labels, milestones, branch protection, squash merge only).
 
 ## Commits
 
-- Conventional Commits: `feat: add spray_pixels instruction`
+- Conventional Commits with the area as scope: `feat(contract): add spray_pixels`
 - Subject under 72 characters, imperative mood.
 - Author must be a human contributor with their own git identity.
 - No AI attribution of any kind: no `Co-authored-by` trailers naming an AI tool, no "Generated with ..." footers, no agent session links. The hook and CI reject these.
@@ -32,7 +33,7 @@ scripts/setup.sh
 - Fill in the PR template.
 - If you change behavior, update `docs/API.md` or `docs/ONCHAIN.md` in the same PR.
 - CI must be green.
-- Issues, branches, reviews and merges follow the multi-agent workflow in `AGENTS.md` section 2.6.
+- Issues, branches, reviews and merges follow `docs/WORKFLOW.md`.
 
 ## If the guard blocks you
 
