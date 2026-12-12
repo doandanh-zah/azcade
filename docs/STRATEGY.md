@@ -44,8 +44,18 @@ Solana Mobile reported 121,000+ activated Seekers, 793 developers and 2,130 dApp
 | Phase | Dates | Goal |
 |---|---|---|
 | Phase 0: foundation | 12/12/2026 to 27/12/2026 | Figma design, Anchor + ER program, interviews, written question to Solana Mobile |
-| Season 0: Canvas War | 28/12/2026 to 10/01/2027 (7-day season inside) | 2 own games, 2 to 3 Superteam chapters, canvas 128 x 128. Decision gate after |
-| Hub MVP | 11/01/2027 to 07/02/2027 | Unity SDK, anti-cheat API, dev portal, first third-party game if approved |
+| Season 0: Canvas War | 28/12/2026 to 10/01/2027 (7-day season inside) | 2 own games with the minimal Unity SDK and the `sdk/*` API, 2 to 3 Superteam chapters, canvas 128 x 128. Decision gate after |
+| Hub MVP | 11/01/2027 to 07/02/2027 | Full Unity SDK, hardened anti-cheat, dev portal, first third-party game if approved |
 | Season 1 + Season Pass | 08/02/2027 to 07/03/2027 | First player revenue, first USDC payout to devs |
 | Season 2 + sponsor test | 08/03/2027 to 04/04/2027 | One test sponsor, hackathon submission ready |
 | Colosseum hackathon 2027 | Not announced | Re-plan when dates are public |
+
+## Season 0 build scope
+
+Decision 0003 cuts the Season 0 build to what verified rounds and the canvas need. In short:
+
+- App builds 6 screens: sign-in, pick faction, home hub, canvas, paint earned, faction leaderboard (plus their states). Game detail, profile and the Season Pass sheet are designed in Figma but built in Season 1.
+- Program ships `buy_season_pass` with tests but no in-app purchase in Season 0. `settle_season`, `claim_dev_payout`, `rotate_wallet`, `update_config` and `set_game_status` move to Season 1.
+- API skips `pass/checkout` and the dev portal routes in Season 0.
+
+Full table: `docs/decisions/0003-season0-scope-and-er-delegation.md`.

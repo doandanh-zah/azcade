@@ -1,6 +1,6 @@
 # 0002: Rename to AZCADE and lock the hackathon scope
 
-Status: accepted
+Status: accepted (onchain default 1 replaced by 0003)
 Date: 2026-12-12
 
 ## Context
@@ -16,7 +16,7 @@ A competitor and feasibility draft proposed a sponsor-first model, a web or HTML
 - Dev pool split: by paint generated per game (capped per Seeker per day, only from verified rounds). The 50/30/20 multi-metric formula waits for real data.
 - Season 0: 7 days, canvas 128 x 128, faction colors only.
 - Onchain open questions from `docs/ONCHAIN.md` v0, resolved as defaults:
-  1. `GameSeasonStats` and `Season.total_paint_generated` are delegated to the ER during the season and committed at season end.
+  1. `GameSeasonStats` and `Season.total_paint_generated` are delegated to the ER during the season and committed at season end. (Replaced by 0003: `Season` is never delegated, `total_paint_generated` moves to the delegated `SeasonState` account.)
   2. Season Pass payment uses a separate non-delegated `PassReceipt` PDA, so payment stays on Solana while `Player` is delegated.
   3. Season 0 canvas is 128 x 128 (4 chunks of 64 x 64).
 - Admin can clear pixels for moderation (`moderate_pixels`), because onchain pixels cannot be deleted by players.

@@ -40,6 +40,8 @@ Rule: if a screen could be mistaken for one of these products at a glance, it is
 9. Season Pass sheet (cosmetics only, price, buy with USDC)
 10. Empty, loading, error and offline states for each screen above
 
+All 10 are designed in Figma. Season 0 builds only screens 1, 2, 3, 5, 6 and 7 with their states; 4, 8 and 9 are built in Season 1 (decision 0003). Until then the home hub launches a game directly.
+
 ## Canvas UX rules
 
 - Pixel color = the player's faction color for Season 1. No free palette.
