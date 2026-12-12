@@ -104,6 +104,20 @@ A task is done only when all of these are true:
 - change CI, hooks or `scripts/check-attribution.sh`
 - build a UI that is not in Figma yet
 
+### 2.6 Multi-agent workflow
+
+- There are three area orchestrators:
+  - **Frontend**: the Azcade Lobby app and Figma. It also does the overall project check.
+  - **Backend**: `services/api`, `supabase`, `sdk/unity`.
+  - **Smart contract**: `programs/azcade` with MagicBlock Ephemeral Rollups.
+- Orchestrators do not write code or edit files in the repo. They split work into GitHub issues and give each issue to a worker (a subagent or a separate session), so contexts stay separate.
+- Workers that write files use their own git worktree or branch.
+- Every task follows this flow: GitHub issue, then a branch named per `CONTRIBUTING.md`, then a PR whose description starts with `Closes #<issue>`, then merge.
+- The orchestrator of the area reviews the diff and merges when CI is green.
+- A PR waits for the maintainer's approval before merge if it touches anything in section 2.5 (dependencies, economy numbers, PDA seeds or account layouts, mainnet, deleting or moving files, CI or hooks, UI not in Figma) or changes `docs/API.md` or `docs/ONCHAIN.md`.
+- Labels: `area:frontend`, `area:backend`, `area:contract`, `area:docs`, and `epic` for an orchestrator's tracking issue. Each area has one epic issue: #4 contract, #5 backend, #6 frontend.
+- Cross-area changes (for example the program IDL used by the API) go through a PR in the owning area. The other orchestrator is told through a comment on its epic.
+
 ## 3. Repo map
 
 ```

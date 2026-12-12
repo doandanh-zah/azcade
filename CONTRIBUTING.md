@@ -32,6 +32,7 @@ scripts/setup.sh
 - Fill in the PR template.
 - If you change behavior, update `docs/API.md` or `docs/ONCHAIN.md` in the same PR.
 - CI must be green.
+- Issues, branches, reviews and merges follow the multi-agent workflow in `AGENTS.md` section 2.6.
 
 ## If the guard blocks you
 
