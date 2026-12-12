@@ -35,6 +35,7 @@ flowchart LR
 | Data | Lives in | Notes |
 |---|---|---|
 | Paint balance, daily counter | `Player` account (onchain, delegated to ER during season) | Source of truth for paint |
+| Live season status and totals | `SeasonState` account (onchain, delegated to ER during season) | Gate for every ER instruction. `Season` itself is never delegated |
 | Canvas pixels | `CanvasChunk` accounts (onchain, delegated to ER during season) | Committed back to Solana on a schedule and at season end |
 | Faction scores | `Faction` accounts | Updated in the same instruction that writes pixels |
 | Season Pass purchases, USDC | `Season` vault token account | Split at settlement |
@@ -50,7 +51,7 @@ flowchart LR
 1. App asks API for a challenge (`POST /v1/auth/challenge`).
 2. User signs it with MWA (Sign-In With Solana).
 3. API verifies the signature and checks that the wallet holds a Seeker Genesis Token via Helius.
-4. API returns a session token. If no `Player` account exists, API returns a co-signed `init_player` transaction for the app to submit.
+4. API returns a session token. If no `Player` account exists, API returns a co-signed `init_player` + `delegate_player` transaction for the app to submit, so the `Player` is on the ER from the start.
 
 ### Earn paint
 
@@ -67,9 +68,9 @@ flowchart LR
 
 ### Season end
 
-1. Admin calls `end_season`: canvas and players are committed and undelegated back to Solana.
-2. Admin calls `settle_season`: the vault splits into dev pool and platform share.
-3. Devs call `claim_dev_payout`, players receive their badge.
+1. Admin calls `close_season` on the ER in batches: the season is marked Ended, canvas, factions, stats and players are committed and undelegated back to Solana.
+2. Admin calls `end_season` on Solana once every account is back.
+3. Season 1 onward: admin calls `settle_season` (the vault splits into dev pool and platform share), devs call `claim_dev_payout`, players receive their badge.
 
 ## Trust model
 

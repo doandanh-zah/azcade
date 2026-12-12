@@ -53,7 +53,7 @@ Base URL: see `docs/ENVIRONMENTS.md`. All paths below are relative to it. All bo
   "passPriceUsdc": "3000000"
 }
 ```
-Values above are shape examples, real values come from the onchain `Season` and `Config` accounts.
+Values above are shape examples, real values come from the onchain `Season` and `SeasonState` accounts. `status` comes from `SeasonState` (`pending`, `active`, `ended`) while the season runs, and from `Season` after `end_season` (`ended`, `settled`).
 
 ### `GET /v1/factions?season=<id>`
 `200 { "factions": [ { "id": 0, "name": "Superteam Vietnam", "color": "#E63946", "pixels": 0, "players": 0 } ] }`
@@ -95,6 +95,7 @@ Server:
   "initPlayerTx": "<base64, co-signed by paint_authority, present only if hasPlayerAccount is false>"
 }
 ```
+`initPlayerTx` holds `init_player` followed by `delegate_player` (`docs/ONCHAIN.md`). A returning player whose `Player` was undelegated at the last season end gets a `delegate_player` transaction instead, in the same field.
 Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 
 ## Player (Bearer)
@@ -112,7 +113,7 @@ Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 `paint` is read from the onchain `Player` account, never from the DB.
 
 ### `POST /v1/factions/:id/join`
-Returns a `join_faction` transaction for the player to sign. One faction per season.
+Returns a `join_faction` transaction for the player to sign. It runs on the ER, so the app sends it through the Magic Router. One faction per season.
 `200 { "transaction": "<base64>" }` · `409 ALREADY_IN_FACTION`
 
 ### `POST /v1/spray/build`
@@ -121,6 +122,7 @@ Optional helper. Body: `{ "pixels": [ { "x": 10, "y": 20 } ] }` (max 32 per tx).
 The app may build this transaction itself from the IDL instead.
 
 ### `POST /v1/pass/checkout`
+Season 1 (not built for Season 0, decision 0003).
 Returns a `buy_season_pass` transaction (USDC transfer to the season vault).
 `200 { "transaction": "<base64>", "priceUsdc": "3000000" }`
 
@@ -148,6 +150,8 @@ Errors: `422 SESSION_REJECTED`, `429 PAINT_CAP_REACHED`.
 
 ## Dev portal (Bearer, role `dev`)
 
+Season 1 (not built for Season 0, decision 0003).
+
 ### `POST /v1/dev/games`
 Body: `{ "name": "...", "apkUrl": "...", "payoutWallet": "<base58>", "description": "...", "credits": "..." }`
 `201 { "id": "...", "status": "in_review" }`
@@ -161,13 +165,13 @@ Body: `{ "name": "...", "apkUrl": "...", "payoutWallet": "<base58>", "descriptio
 ## Internal (`X-Internal-Key`)
 
 ### `POST /internal/seasons/:id/commit`
-Triggers a commit of delegated canvas accounts from the ER to Solana. Called by cron.
+Calls `commit_season_accounts` on the ER for the canvas chunks and other season accounts. Called by cron; cadence decided in Step 3.
 
 ### `POST /internal/seasons/:id/end`
-Calls `end_season` (commit and undelegate all season accounts).
+Calls `close_season` on the ER in batches until every season account and player is undelegated, then `end_season` on Solana.
 
 ### `POST /internal/seasons/:id/settle`
-Calls `settle_season` after `end_season` is confirmed.
+Season 1. Calls `settle_season` after `end_season` is confirmed.
 
 ## Rate limits (defaults)
 
