@@ -30,7 +30,7 @@ Base URL: see `docs/ENVIRONMENTS.md`. All paths below are relative to it. All bo
 | 404 | `NOT_FOUND` | Unknown resource |
 | 409 | `ALREADY_IN_FACTION` | Player already joined a faction this season |
 | 409 | `SEASON_NOT_ACTIVE` | Action needs an active season |
-| 422 | `SESSION_REJECTED` | Anti-cheat rejected a game result |
+| 422 | `SESSION_REJECTED` | Invalid, expired or conflicting result, or failed anti-cheat |
 | 429 | `RATE_LIMITED` | Too many requests |
 | 429 | `PAINT_CAP_REACHED` | Daily paint cap reached |
 | 500 | `INTERNAL` | Unexpected error |
@@ -70,8 +70,12 @@ Cached full canvas for first paint of the screen. Live updates come from subscri
 { "seasonId": 0, "width": 128, "height": 128, "chunkSize": 64, "slot": 0, "pixels": "<base64, 1 byte per pixel = faction id, 255 = empty>" }
 ```
 
+Each pixel records only its faction or empty state. The snapshot slot identifies the read, not the placement time. Neither the snapshot nor a live chunk identifies the player or when a pixel was placed.
+
 ### `GET /v1/leaderboard/factions?season=<id>`
-`200 { "factions": [ { "id": 0, "pixels": 0, "rank": 1 } ] }`
+`200 { "factions": [ { "id": 0, "pixels": 0, "players": 0, "rank": 1 } ] }`
+
+Read both counts from the season's `Faction` account. `players` counts members, including those with no pixels.
 
 ## Auth
 
@@ -92,10 +96,19 @@ Server:
 {
   "token": "<session token>",
   "player": { "sgtMint": "...", "wallet": "...", "hasPlayerAccount": false },
-  "initPlayerTx": "<base64, co-signed by paint_authority, present only if hasPlayerAccount is false>"
+  "initPlayerTx": "<base64 transaction>"
 }
 ```
-`initPlayerTx` holds `init_player` followed by `delegate_player` (`docs/ONCHAIN.md`). A returning player whose `Player` was undelegated at the last season end gets a `delegate_player` transaction instead, in the same field.
+`hasPlayerAccount` describes the account before signing. Check for `initPlayerTx` separately.
+
+| Player state | `player.hasPlayerAccount` | `initPlayerTx` |
+|---|---|---|
+| No account for the verified SGT mint | `false` | `init_player` co-signed by `paint_authority`, then `delegate_player` in the same transaction |
+| Existing, undelegated | `true` | `delegate_player` only |
+| Already delegated | `true` | Field omitted |
+
+When present, the transaction carries the required authority signatures per `docs/ONCHAIN.md`. The player signs with MWA and sends through the Magic Router.
+
 Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 
 ## Player (Bearer)
@@ -110,7 +123,9 @@ Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
   "hasSeasonPass": false
 }
 ```
-`paint` is read from the onchain `Player` account, never from the DB.
+Always include `faction`. Return `"faction": null` if `Player.faction_id` is 255 or `Player.season_id` differs from the current season. Otherwise return the current faction's ID and name. Zero is a valid faction ID.
+
+Read balance and daily earnings from `Player` and the daily cap from `SeasonState`, never from the DB.
 
 ### `POST /v1/factions/:id/join`
 Returns a `join_faction` transaction for the player to sign. It runs on the ER, so the app sends it through the Magic Router. One faction per season.
@@ -130,23 +145,28 @@ Returns a `buy_season_pass` transaction (USDC transfer to the season vault).
 
 ### `POST /v1/sdk/sessions`
 Body: `{ "gameId": "<game public key>" }`
-`201 { "sessionId": "...", "startedAt": "..." }`
+`201 { "sessionId": "...", "startedAt": "...", "nonce": "..." }`
+
+Require `gameId` to match `X-Game-Key`. The server generates an unpredictable single-use nonce for this session, bound to the authenticated SGT mint and game. It expires one hour after the server's `startedAt`. This nonce is separate from the SIWS challenge.
 
 ### `POST /v1/sdk/sessions/:id/result`
 Body:
 ```json
-{ "outcome": "win", "score": 1200, "durationMs": 95000 }
+{ "nonce": "...", "outcome": "win", "score": 1200, "durationMs": 95000 }
 ```
 `outcome`: `win` | `loss` | `complete`.
 
-Server:
-1. Checks the session belongs to this player and game, is open, and is not older than 1 hour.
-2. Runs anti-cheat: per-game minimum duration, max sessions per hour, score sanity range.
-3. Computes paint with the per-game paint table (stored in DB, reviewed when the game is approved).
-4. Sends `grant_paint` as `paint_authority`. The program clamps to the daily cap.
+1. Authenticate every attempt, including retries. Check the session ID, SGT mint, game key and nonce together. Reject mismatches without consuming the rightful player's nonce.
+2. On first submission, atomically require an open, unexpired session, consume its nonce and persist the submitted fields. Only one request can claim a session. Reject an expired first submission or a changed result with `422 SESSION_REJECTED`.
+3. Treat all submitted fields as claims. Verify the result against server-side game rules and evidence, including elapsed server time, minimum duration, sessions per hour and score range. Reject unverifiable results with `422 SESSION_REJECTED`. Compute paint only from the approved per-game table.
+4. Persist the signed `grant_paint` transaction and signature before submitting as `paint_authority` through the Magic Router. If submission or confirmation is uncertain, reconcile that signature. Never sign a second grant for the same session.
+5. Store the terminal response before replying. On confirmation, use the actual `PaintGranted.amount` after the onchain cap clamp and read the updated paint as for `/v1/me`. A zero clamp returns `429 PAINT_CAP_REACHED`.
 
-`200 { "paintAwarded": 10, "paint": { "balance": 0, "earnedToday": 0, "dailyCap": 0 }, "txSignature": "..." }`
-Errors: `422 SESSION_REJECTED`, `429 PAINT_CAP_REACHED`.
+An identical retry (same bound session, nonce and result fields) retrieves the stored response even after nonce expiry. While processing or awaiting reconciliation, return `202 { "status": "pending" }`. Retry the same request with backoff. Neither concurrent requests nor retries start another grant. Only a confirmed success reports paint earned.
+
+`200 { "paintAwarded": 10, "paint": { "balance": 10, "earnedToday": 10, "dailyCap": 10 }, "txSignature": "..." }`
+
+These are example values only. The daily cap comes from the active season.
 
 ## Dev portal (Bearer, role `dev`)
 
