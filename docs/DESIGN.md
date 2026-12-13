@@ -4,7 +4,7 @@
 
 ## Figma
 
-- File: `[TBD: Figma file link]` (add it here once created)
+- File: [AZCADE on Figma](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE)
 - Pages: `00 Brief`, `01 Foundations` (color, type, spacing, radius, icons), `02 Components`, `03 Screens`, `04 Prototype`, `99 Archive`
 - Tokens: color, type scale, spacing and radius are exported to `docs/design/tokens.json` and used by the app. Never hardcode a color or size that is not a token.
 - Frame size: design for the Seeker screen. Take the exact resolution and safe areas from Solana Mobile docs before creating frames.
@@ -19,7 +19,17 @@
 
 Rule: if a screen could be mistaken for one of these products at a glance, it is too close. Change it.
 
-## Brand direction (to be decided in Figma, step "00 Brief")
+## Chosen direction
+
+**Board D "Blackout Blue"**, display font **Unbounded** (picked by Zah on 13/12/2026, see #21). Board D: [node 35-2](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=35-2), Home hub D reference: [node 39-59](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=39-59). Foundations live on page `01 Foundations` and in `docs/design/tokens.json` (format: `docs/design/README.md`).
+
+- Color: near-black base, blue leads every action, true red is the paint accent (paint moments only, never a button), error is orange-red and always comes with an icon and text.
+- Type, 3 roles: Unbounded (display and wordmark), Be Vietnam Pro (UI and body), JetBrains Mono (labels and every number).
+- Factions: A orchid square, B lilac circle, C chartreuse triangle. The shape always travels with the color.
+- Chips are not buttons: chips have near-square corners, an outline and a surface fill; buttons are solid blue with a rounded corner.
+- Wordmark: Unbounded Black with wide tracking plus a red pixel mark, never plain Unbounded caps.
+
+## Brand direction brief (input to the 00 Brief exploration)
 
 - Name and slogan: **AZCADE**, "Many games. One world." App name: **Azcade Lobby**.
 - Mood: arcade energy plus a territory war: many games feeding one shared world. Playful, competitive, mobile game feel.
