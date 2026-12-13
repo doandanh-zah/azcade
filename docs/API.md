@@ -29,6 +29,7 @@ Base URL: see `docs/ENVIRONMENTS.md`. All paths below are relative to it. All bo
 | 403 | `FORBIDDEN` | Wrong role or game key |
 | 404 | `NOT_FOUND` | Unknown resource |
 | 409 | `ALREADY_IN_FACTION` | Player already joined a faction this season |
+| 409 | `COMMIT_QUOTA_REACHED` | Mid-season commit quota exhausted |
 | 409 | `SEASON_NOT_ACTIVE` | Action needs an active season |
 | 422 | `SESSION_REJECTED` | Invalid, expired or conflicting result, or failed anti-cheat |
 | 429 | `RATE_LIMITED` | Too many requests |
@@ -72,6 +73,8 @@ Cached full canvas for first paint of the screen. Live updates come from subscri
 
 Each pixel records only its faction or empty state. The snapshot slot identifies the read, not the placement time. Neither the snapshot nor a live chunk identifies the player or when a pixel was placed.
 
+`PixelsSprayed` and `PixelsModerated` carry coordinates in ER transaction logs, separate from this response. A history indexer would need to track the spray's SGT mint, apply moderation and map ER slots to time. The events contain no placement timestamp.
+
 ### `GET /v1/leaderboard/factions?season=<id>`
 `200 { "factions": [ { "id": 0, "pixels": 0, "players": 0, "rank": 1 } ] }`
 
@@ -103,11 +106,13 @@ Server:
 
 | Player state | `player.hasPlayerAccount` | `initPlayerTx` |
 |---|---|---|
-| No account for the verified SGT mint | `false` | `init_player` co-signed by `paint_authority`, then `delegate_player` in the same transaction |
+| No account for the verified SGT mint | `false` | `init_player`, then `delegate_player` in the same transaction |
 | Existing, undelegated | `true` | `delegate_player` only |
 | Already delegated | `true` | Field omitted |
 
-When present, the transaction carries the required authority signatures per `docs/ONCHAIN.md`. The player signs with MWA and sends through the Magic Router.
+For either transaction, `paint_authority` co-signs and pays the transaction fee and delegation cost. It also pays rent for a new account. Fund this authority with devnet SOL. Season 0 players need no SOL. They sign with MWA and send through the Magic Router.
+
+Keep a durable server-side DB registry of every `sgt_mint` with a confirmed `Player`. Before issuing an initialization transaction, record the candidate mint separately for reconciliation. Issuing a transaction does not prove it landed. Verify the derived player PDA and mint on chain before upserting a confirmed entry, including for returning players. Recheck pending candidates even if the client never reports back. Retain confirmed entries across seasons for the close procedure below.
 
 Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 
@@ -125,16 +130,30 @@ Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 ```
 Always include `faction`. Return `"faction": null` if `Player.faction_id` is 255 or `Player.season_id` differs from the current season. Otherwise return the current faction's ID and name. Zero is a valid faction ID.
 
-Read `balance` from `Player.paint_balance` and `dailyCap` from `SeasonState.daily_paint_cap`. Return `Player.paint_earned_today` as `earnedToday` only when `Player.day_index` matches the current UTC day (Unix days since epoch). At midnight UTC, return zero until the first grant of the new day resets the stored counter. Never source these fields from the DB.
+Read `Player` through the Magic Router or, while delegated, directly from the ER. Never use Helius for this read. Read `balance` from `Player.paint_balance` and `dailyCap` from `SeasonState.daily_paint_cap`. Return `Player.paint_earned_today` as `earnedToday` only when `Player.day_index` matches the program's UTC day, `floor(unix_timestamp / 86400)` from the ER clock. At midnight UTC, return zero until the first grant of the new day resets the stored counter. Never source these fields from the DB.
 
 ### `POST /v1/factions/:id/join`
 Returns a `join_faction` transaction for the player to sign. It runs on the ER, so the app sends it through the Magic Router. One faction per season.
 `200 { "transaction": "<base64>" }` · `409 ALREADY_IN_FACTION`
 
 ### `POST /v1/spray/build`
-Optional helper. Body: `{ "pixels": [ { "x": 10, "y": 20 } ] }` (max 32 per tx).
-`200 { "transaction": "<base64 spray_pixels tx>" }`
-The app may build this transaction itself from the IDL instead.
+Optional helper. The app may build the same transactions from the IDL. One confirmation covers 1 to 32 pixels **total** across all chunks. Reject invalid counts and out-of-bounds coordinates with `400 BAD_REQUEST` before building any transaction.
+
+Body: `{ "pixels": [ { "x": 63, "y": 10 }, { "x": 64, "y": 10 } ] }`
+
+`200` always returns a `transactions` array, including for a single chunk.
+```json
+{
+  "transactions": [
+    { "cx": 0, "cy": 0, "transaction": "<base64>" },
+    { "cx": 1, "cy": 0, "transaction": "<base64>" }
+  ]
+}
+```
+
+Group by `cx = floor(x / chunkSize)`, `cy = floor(y / chunkSize)`. Build one `spray_pixels` transaction per touched chunk (64 x 64 in Season 0, at most four transactions). Keep absolute canvas coordinates in each group. Each transaction includes every season `Faction` PDA exactly once in `remaining_accounts`, in ascending `faction_id` order, with count equal to `SeasonState.faction_count`.
+
+Request signatures together in one MWA request. Send through the Magic Router and track each transaction independently. A successful build does not mean any pixel landed. Show confirmed pixels and their actual cost, distinguish failed chunks from pending ones and refresh `Player`. Reconcile uncertain signatures before retrying. Never resend confirmed groups.
 
 ### `POST /v1/pass/checkout`
 Season 1 (not built for Season 0, decision 0003).
@@ -187,10 +206,16 @@ Body: `{ "name": "...", "apkUrl": "...", "payoutWallet": "<base58>", "descriptio
 ## Internal (`X-Internal-Key`)
 
 ### `POST /internal/seasons/:id/commit`
-Calls `commit_season_accounts` on the ER for the canvas chunks and other season accounts. Called by cron; cadence decided in Step 3.
+The API cron calls this route once every 24 hours while the season is active and before `ends_at`. Sign `commit_season_accounts` with `SeasonState.paint_authority`. Submit one ER transaction containing `SeasonState`, all `Faction`, all `CanvasChunk` and all `GameSeasonStats` accounts for the season. Exclude `Player` until close. Accounts remain delegated.
+
+Serialize runs per season and reconcile a pending signature before scheduling another commit. Each successful commit increments `SeasonState.commits_done`. At 8, skip submission. On quota exhaustion, including an onchain `CommitQuotaReached`, return `409 COMMIT_QUOTA_REACHED` and stop mid-season commits for this season. Do not retry.
 
 ### `POST /internal/seasons/:id/end`
-Calls `close_season` on the ER in batches until every season account and player is undelegated, then `end_season` on Solana.
+Admin signatures are required for both instructions. Neither `X-Internal-Key` nor the cron's `paint_authority` alone authorizes these instructions.
+
+1. At or after `ends_at`, stop issuing delegation transactions for this season. Wait for outstanding co-signed transactions to land or expire, reconcile the mint registry with pending initializations and check each player PDA's delegation status. Solana `getProgramAccounts` on this program misses delegated players and the Magic Router does not support this query. Include every delegated player, even those without a faction.
+2. On the ER, the moderator (`Config.admin`) signs `close_season` in batches. The first batch changes Active to Ended. Commit and undelegate players and season accounts, keeping `SeasonState` until the last batch. Resolve outstanding delegations before that final batch.
+3. Only after confirming every account is back on Solana may `Config.admin` sign `end_season` on Solana.
 
 ### `POST /internal/seasons/:id/settle`
 Season 1. Calls `settle_season` after `end_season` is confirmed.
