@@ -18,8 +18,9 @@ Before scaffolding `programs/azcade`, the current MagicBlock docs (quickstart, A
 1. Versions: Anchor 1.0.2, `ephemeral-rollups-sdk` 0.18.2 with the `anchor` feature, ER region devnet Asia. Exact versions are pinned in lockfiles and in `docs/TECH_STACK.md` by the scaffold PR. Upgrade to SDK 0.20.x after Season 0.
 2. `paint_authority` is the fee payer, rent payer and delegation payer for the `init_player` + `delegate_player` transaction. Players only sign. Players never need SOL for Season 0.
 3. Season 0 commits season accounts once every 24 hours, without a delegated fee payer. `commit_season_accounts` commits every season account in one ER transaction and the program refuses more than 8 mid-season commits per season, so at least 2 commits stay free for `close_season`. `Player` is never committed mid-season, only at `close_season`.
-4. `CanvasChunk` becomes a zero-copy account (`#[account(zero_copy)]`, accessed with `AccountLoader`). Its size stays under MagicBlock's 10,240 byte commit limit.
+4. `CanvasChunk` becomes a zero-copy account (`#[account(zero_copy)]`, accessed with `AccountLoader`). Its size stays under MagicBlock's 10,240 byte commit limit. It carries an explicit `_padding: u8` so the struct has no implicit padding.
 5. `spray_pixels` and `moderate_pixels` write one `CanvasChunk` per transaction and take every `Faction` of the season once, through `remaining_accounts`, ordered by `faction_id`.
+6. `commit_season_accounts` can be signed by `paint_authority` (held by the API for its daily cron) or the admin, so the API never needs the admin key. The 8 commit cap keeps the final commits free whoever signs.
 
 ## Options considered
 

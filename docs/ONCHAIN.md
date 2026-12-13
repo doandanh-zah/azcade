@@ -12,7 +12,7 @@ Framework: Anchor 1.0.2 + MagicBlock `ephemeral-rollups-sdk` 0.18.2 (`anchor` fe
 - Accounts written at high frequency (`SeasonState`, `Player`, `Faction`, `CanvasChunk`, `GameSeasonStats`) are delegated to the Ephemeral Rollup (ER) during a season.
 - While an account is delegated, its owner on Solana is the MagicBlock Delegation Program, so our program cannot load it on Solana. Instructions that run on Solana must never need a delegated account, and instructions that run on the ER only write delegated accounts.
 - ER instructions read their season parameters from `SeasonState`, not from `Config` or `Season`. The MagicBlock FAQ says every Solana account is readable on the ER, but a non-delegated account seen from the ER is a clone that may be stale, so Season 0 does not depend on it.
-- `SeasonState` is the gate for every ER instruction: it must be delegated, `status` must be Active, and the clock must be before `ends_at`. On Solana the same instructions fail because `SeasonState` is owned by the Delegation Program (during the season) or is not Active (before and after).
+- `SeasonState` is the gate for every ER instruction except `start_season` and `close_season`: it must be delegated, `status` must be Active, and the clock must be before `ends_at`. `start_season` requires `status` Pending and `starts_at <= now < ends_at`. `close_season` requires `now >= ends_at` and `status` Active on the first call (which sets Ended), then `status` Ended for later batches. On Solana all ER instructions fail because `SeasonState` is owned by the Delegation Program (during the season) or is not in the required status (before and after).
 - `CanvasChunk` is a zero-copy account (`AccountLoader`), because a 4,096 byte array does not fit Anchor's stack limit for `Account<T>`.
 - Accounts with the `del` attribute in delegation instructions are `UncheckedAccount`, as the SDK requires. The handler checks their PDA seeds.
 - Every delegated account must stay under 10,240 bytes (MagicBlock commit limit).
@@ -27,7 +27,7 @@ Framework: Anchor 1.0.2 + MagicBlock `ephemeral-rollups-sdk` 0.18.2 (`anchor` fe
 | `SeasonState` | `["season_state", season_id: u32 LE]` | `season_id`, `status` (Pending, Active, Ended), `starts_at`, `ends_at`, `width`, `height`, `chunk_size`, `paint_per_pixel`, `daily_paint_cap`, `paint_authority`, `moderator` (= `Config.admin`), `total_paint_generated`, `faction_count` (u8, set by `create_faction`), `commits_done` (u8), `bump`. Values copied from `Season` and `Config` by `create_season` | yes |
 | `Faction` | `["faction", season_id, faction_id: u8]` | `faction_id`, `name` (max 32 bytes), `color` (u32 RGB), `pixels`, `players`, `bump` | yes |
 | `Player` | `["player", sgt_mint]` | `sgt_mint`, `wallet`, `season_id`, `faction_id` (255 = none), `paint_balance`, `paint_earned_today`, `day_index` (unix day of last grant), `bump` | yes, from `delegate_player` until `end_season` |
-| `CanvasChunk` | `["chunk", season_id, cx: u16 LE, cy: u16 LE]` | **Zero-copy.** `cx`, `cy`, `pixels: [u8; 4096]` (64 x 64, faction id per pixel, 255 = empty), `bump` | yes |
+| `CanvasChunk` | `["chunk", season_id, cx: u16 LE, cy: u16 LE]` | **Zero-copy.** The explicit `_padding` byte keeps the struct free of implicit padding, which zero-copy requires. `cx`, `cy`, `pixels: [u8; 4096]` (64 x 64, faction id per pixel, 255 = empty), `bump`, `_padding: u8` | yes |
 | `Game` | `["game", game_key]` | `game_key`, `payout_wallet`, `status` (Pending, Live, Paused), `bump` | never |
 | `GameSeasonStats` | `["gstats", season_id, game_key]` | `paint_generated`, `claimed`, `bump` | yes |
 | `PassReceipt` | `["pass", season_id, sgt_mint]` | `sgt_mint`, `season_id`, `paid_at`, `bump`. Cosmetic Season Pass ownership | never |
@@ -50,6 +50,8 @@ Column "S0" marks what ships for Season 0 (decision 0003). The rest ships in Sea
 
 ### Admin (`Config.admin`, or `SeasonState.moderator` on the ER)
 
+`commit_season_accounts` also accepts `SeasonState.paint_authority` (decision 0005).
+
 | Instruction | Does | Runs on | S0 |
 |---|---|---|---|
 | `initialize(paint_authority, usdc_mint, treasury, platform_pass_bps, daily_paint_cap)` | Creates `Config` | Solana | yes |
@@ -61,10 +63,10 @@ Column "S0" marks what ships for Season 0 (decision 0003). The rest ships in Sea
 | `create_game_stats(season_id, game_key)` | Creates `GameSeasonStats` for a Live game. Only while `SeasonState` is Pending | Solana | yes |
 | `set_game_status(game_key, status)` | Pause or go live | Solana | no |
 | `delegate_season_accounts(season_id, ...)` | Delegates a batch of season accounts to the ER validator. Batch size set at implementation (transaction size limit) | Solana | yes |
-| `start_season(season_id)` | Requires `now >= starts_at`. Sets `SeasonState.status = Active`. Called only after `delegate_season_accounts` finished (checked by the admin script); an account left undelegated cannot be written by ER instructions, so mistakes fail closed | ER | yes |
-| `commit_season_accounts(season_id)` | Commits every season account (`SeasonState`, all `Faction`, all `CanvasChunk`, all `GameSeasonStats`) in one ER transaction, without undelegating. Increments `SeasonState.commits_done`. Fails with `CommitQuotaReached` when `commits_done` is 8 | ER | yes |
-| `moderate_pixels(season_id, cx, cy, pixels: Vec<(u16, u16)>)` | Clears pixels to empty (255) and fixes `Faction.pixels`. For reported content only; every call emits an event. One chunk per transaction, every `Faction` of the season in `remaining_accounts` (same rule as `spray_pixels`) | ER | yes |
-| `close_season(season_id, ...)` | Sets `SeasonState.status = Ended` (first call), then schedules commit and undelegate for a batch of season accounts and players. `SeasonState` goes in the last batch, because later batches need it on the ER | ER | yes |
+| `start_season(season_id)` | Requires `status` Pending and `starts_at <= now < ends_at`. Sets Active. Called only after `delegate_season_accounts` finished (checked by the admin script); an account left undelegated cannot be written by ER instructions, so mistakes fail closed | ER | yes |
+| `commit_season_accounts(season_id)` | Commits every season account (`SeasonState`, all `Faction`, all `CanvasChunk`, all `GameSeasonStats`) in one ER transaction, without undelegating. Increments `SeasonState.commits_done`. Fails with `CommitQuotaReached` when `commits_done` is 8. Signed by `SeasonState.paint_authority` (the API cron) or `SeasonState.moderator` | ER | yes |
+| `moderate_pixels(season_id, cx, cy, pixels: Vec<(u16, u16)>)` | Clears pixels to empty (255) and fixes `Faction.pixels`. Same chunk, coordinate and `remaining_accounts` rules as `spray_pixels`, max 32 pixels per tx (`TooManyPixels`). For reported content only; every call emits an event | ER | yes |
+| `close_season(season_id, ...)` | Requires `now >= ends_at`. Sets `SeasonState.status = Ended` (first call, status Active), then schedules commit and undelegate for a batch of season accounts and players. `SeasonState` goes in the last batch, because later batches need it on the ER | ER | yes |
 | `end_season(season_id)` | After `close_season` finished: requires `SeasonState` back on Solana with status Ended, copies `total_paint_generated` to `Season`, sets `Season.status = Ended` | Solana | yes |
 | `settle_season(season_id)` | Moves `platform_pass_bps` of the vault to `treasury`, rest stays as the dev pool. Sets Settled | Solana | no |
 
@@ -73,9 +75,9 @@ Column "S0" marks what ships for Season 0 (decision 0003). The rest ships in Sea
 | Instruction | Does | Runs on | S0 |
 |---|---|---|---|
 | `init_player(sgt_mint)` | Creates `Player` (faction 255). `paint_authority` co-signs (the API verified SGT ownership) and pays the fee and rent | Solana | yes |
-| `delegate_player()` | Delegates `Player` to the ER validator. `paint_authority` is the delegation payer. Sent in the same transaction as `init_player`, or alone when a returning player starts a new season | Solana | yes |
+| `delegate_player()` | Delegates `Player` to the ER validator. `paint_authority` co-signs and is the delegation payer, both for a new player and for a returning player. Sent in the same transaction as `init_player`, or alone when a returning player starts a new season | Solana | yes |
 | `join_faction(season_id, faction_id)` | Requires `SeasonState` Active. If `Player.season_id` differs, resets `faction_id` for the new season. Sets `faction_id` once per season and increments `Faction.players` | ER | yes |
-| `spray_pixels(season_id, cx, cy, pixels: Vec<(u16, u16)>)` | Requires `SeasonState` Active and a faction. Every pixel must be inside chunk (`cx`, `cy`) and inside the canvas. `remaining_accounts` holds every `Faction` of the season once, ordered by `faction_id`, count equal to `SeasonState.faction_count`. Checks the total cost first, then for each pixel deducts `paint_per_pixel`, writes `faction_id`, and updates `Faction.pixels` for the old and new owner (no change when they are the same). Max 32 pixels per tx | ER | yes |
+| `spray_pixels(season_id, cx, cy, pixels: Vec<(u16, u16)>)` | Requires `SeasonState` Active and a faction. Every pixel must be inside chunk (`cx`, `cy`) and inside the canvas. Pixel coordinates (x, y) are absolute canvas coordinates. A pixel must satisfy `cx * chunk_size <= x < (cx + 1) * chunk_size`, the same for y, and `x < width`, `y < height`, else `PixelOutOfBounds`. `remaining_accounts` holds every `Faction` of the season once, ordered by `faction_id`, count equal to `SeasonState.faction_count`. Checks the total cost first, then for each pixel deducts `paint_per_pixel`, writes `faction_id`, and updates `Faction.pixels` for the old and new owner (no change when they are the same). Max 32 pixels per tx | ER | yes |
 | `buy_season_pass(season_id)` | Requires `Season.status` Draft (season not ended) and `now < ends_at`. Transfers `pass_price` USDC to the season vault and creates `PassReceipt`. Cosmetic only, never touches paint. Never reads `Player` | Solana | yes (no app UI) |
 | `rotate_wallet(new_wallet)` | Moves the player to a new wallet. Co-signed by `paint_authority` | Solana, player undelegated | no |
 
@@ -94,6 +96,8 @@ Column "S0" marks what ships for Season 0 (decision 0003). The rest ships in Sea
 ## Errors
 
 `Unauthorized`, `SeasonNotActive`, `SeasonNotEnded`, `SeasonNotPending`, `AlreadyInFaction`, `NoFaction`, `InsufficientPaint`, `PixelOutOfBounds`, `TooManyPixels`, `DailyCapReached`, `GameNotLive`, `AlreadyClaimed`, `MathOverflow`, `InvalidSplit`, `InvalidFactionAccounts`, `InvalidChunk`, `CommitQuotaReached`.
+
+Error conditions: `InvalidChunk`: (`cx`, `cy`) is outside the chunk grid (`cx >= width / chunk_size` or `cy >= height / chunk_size`), or the `CanvasChunk` account is not the PDA for (`season_id`, `cx`, `cy`). `InvalidFactionAccounts`: `remaining_accounts` length differs from `SeasonState.faction_count`, or account i is not the `Faction` PDA for (`season_id`, i). `CommitQuotaReached`: `SeasonState.commits_done` is already 8.
 
 ## Events
 
