@@ -25,7 +25,7 @@ Rule: if a screen could be mistaken for one of these products at a glance, it is
 
 - Color: near-black base, blue leads every action, true red is the paint accent (paint moments only, never a button), error is orange-red and always comes with an icon and text.
 - Type, 3 roles: Unbounded (display and wordmark), Be Vietnam Pro (UI and body), JetBrains Mono (labels and every number).
-- Factions: A orchid square, B lilac circle, C chartreuse triangle. The shape always travels with the color.
+- Factions: A orchid square, B lilac circle, C pale lime triangle. The shape always travels with the color.
 - Chips are not buttons: chips have near-square corners, an outline and a surface fill; buttons are solid blue with a rounded corner.
 - Wordmark: Unbounded Black with wide tracking plus a red pixel mark, never plain Unbounded caps.
 
