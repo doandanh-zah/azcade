@@ -6,8 +6,8 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 
 | Layer | Choice | Why | Pinned version |
 |---|---|---|---|
-| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | [TBD at scaffold] |
-| Real-time canvas | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Free, millisecond pixel writes, state commits back to Solana | [TBD at scaffold] |
+| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | 1.0.2 (decision 0005, lockfile at scaffold) |
+| Real-time canvas | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Free, millisecond pixel writes, state commits back to Solana | 0.18.2, `anchor` feature (decision 0005, lockfile at scaffold) |
 | Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | [TBD at scaffold] |
 | Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | [TBD at scaffold] |
 | Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | [TBD at scaffold] |
