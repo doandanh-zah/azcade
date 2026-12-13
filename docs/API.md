@@ -125,7 +125,7 @@ Errors: `401 UNAUTHORIZED`, `403 NO_SGT`.
 ```
 Always include `faction`. Return `"faction": null` if `Player.faction_id` is 255 or `Player.season_id` differs from the current season. Otherwise return the current faction's ID and name. Zero is a valid faction ID.
 
-Read balance and daily earnings from `Player` and the daily cap from `SeasonState`, never from the DB.
+Read `balance` from `Player.paint_balance` and `dailyCap` from `SeasonState.daily_paint_cap`. Return `Player.paint_earned_today` as `earnedToday` only when `Player.day_index` matches the current UTC day (Unix days since epoch). At midnight UTC, return zero until the first grant of the new day resets the stored counter. Never source these fields from the DB.
 
 ### `POST /v1/factions/:id/join`
 Returns a `join_faction` transaction for the player to sign. It runs on the ER, so the app sends it through the Magic Router. One faction per season.
@@ -163,6 +163,8 @@ Body:
 5. Store the terminal response before replying. On confirmation, use the actual `PaintGranted.amount` after the onchain cap clamp and read the updated paint as for `/v1/me`. A zero clamp returns `429 PAINT_CAP_REACHED`.
 
 An identical retry (same bound session, nonce and result fields) retrieves the stored response even after nonce expiry. While processing or awaiting reconciliation, return `202 { "status": "pending" }`. Retry the same request with backoff. Neither concurrent requests nor retries start another grant. Only a confirmed success reports paint earned.
+
+The stored receipt preserves the original `paint` snapshot. An identical retry returns that snapshot unchanged, even after a spray, another grant or a UTC day change. Read `Player` again for the live balance.
 
 `200 { "paintAwarded": 10, "paint": { "balance": 10, "earnedToday": 10, "dailyCap": 10 }, "txSignature": "..." }`
 
