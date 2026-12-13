@@ -1,11 +1,11 @@
 {
   "expo": {
-    "name": "expo-kit-minimal",
-    "slug": "expo-kit-minimal",
-    "version": "1.0.0",
+    "name": "Azcade Lobby",
+    "slug": "azcade-lobby",
+    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "expo-kit-minimal",
+    "scheme": "azcade",
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true
@@ -19,7 +19,7 @@
       },
       "blockedPermissions": ["android.permission.SYSTEM_ALERT_WINDOW"],
       "predictiveBackGestureEnabled": false,
-      "package": "com.anonymous.expo_kit_minimal"
+      "package": "com.azcade.lobby"
     },
     "web": {
       "output": "static",

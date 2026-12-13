@@ -1,16 +1,9 @@
 import { DappIdentity } from '@solana-mobile/seeker-connect-react-native'
-import {
-  createSolanaDevnet,
-  createSolanaLocalnet,
-  createSolanaTestnet,
-  SolanaCluster,
-} from '@wallet-ui/react-native-kit'
+import { createSolanaDevnet, SolanaCluster } from '@wallet-ui/react-native-kit'
 
 export class AppConfig {
-  static identity: DappIdentity = { name: 'expo-kit-minimal', uri: 'https://expo-kit-minimal.example.com' }
-  static networks: SolanaCluster[] = [
-    createSolanaDevnet({ url: 'https://api.devnet.solana.com' }),
-    createSolanaLocalnet({ url: 'http://localhost:8899' }),
-    createSolanaTestnet({ url: 'https://api.testnet.solana.com' }),
-  ]
+  // Devnet only until the maintainer approves mainnet in writing (AGENTS.md 1.2, docs/ENVIRONMENTS.md).
+  static cluster: SolanaCluster = createSolanaDevnet({ url: 'https://api.devnet.solana.com' })
+  // [TBD: real dApp identity URI] Wallets show this on approval. Replace before any dApp Store build.
+  static identity: DappIdentity = { name: 'Azcade Lobby', uri: 'https://azcade.example.com' }
 }
