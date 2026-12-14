@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-13
 
+Note (2026-12-14): item 5 (faction accounts in `remaining_accounts`) is replaced by 0007, which removes factions.
+
 ## Context
 
 Before scaffolding `programs/azcade`, the current MagicBlock docs (quickstart, Anchor how-to, FAQ, fees and commit economics, runtime limits, Magic Router) and the Anchor 1.0 release notes were read on 2026-12-13. They show problems in `docs/ONCHAIN.md` v1:
