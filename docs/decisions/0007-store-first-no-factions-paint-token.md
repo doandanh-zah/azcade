@@ -1,6 +1,6 @@
 # 0007: Store first, no factions, world map canvas, Paint token, achievements
 
-Status: proposed (needs "Approved by Zah")
+Status: accepted
 Date: 2026-12-14
 
 ## Context

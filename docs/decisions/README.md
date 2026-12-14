@@ -13,7 +13,7 @@ File name: `NNNN-short-title.md` (for example `0002-use-pass-receipt-pda.md`).
 | [0003](0003-season0-scope-and-er-delegation.md) | Season 0 build scope and Ephemeral Rollup delegation fixes | accepted, partly replaced by 0007 |
 | [0004](0004-orchestrators-gates-and-license.md) | Area orchestrators, build gates, license | accepted |
 | [0005](0005-er-findings-and-program-versions.md) | Ephemeral Rollup findings and program versions for Season 0 | accepted, item 5 replaced by 0007 |
-| [0007](0007-store-first-no-factions-paint-token.md) | Store first, no factions, world map canvas, Paint token, achievements | proposed |
+| [0007](0007-store-first-no-factions-paint-token.md) | Store first, no factions, world map canvas, Paint token, achievements | accepted |
 
 ## Template
 
