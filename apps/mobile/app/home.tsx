@@ -22,6 +22,7 @@ import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { type Game, TBD } from '@/features/data/types'
 import { gameArt, imageSource, useStoreLink } from '@/features/store/catalog'
+import { RoundNotice } from '@/features/store/round'
 import { cardMetrics as m, colors, radius, spacing as s } from '@/theme'
 import { gameHeader } from '@/theme/gradients'
 
@@ -223,6 +224,7 @@ export default function Home() {
           <LargeTitleHeader compact title="Home" trailing={profile} />
         </View>
       )}
+      <RoundNotice />
       <Modal visible={sheet} transparent onRequestClose={() => setSheet(false)}>
         <Pressable style={styles.scrim} onPress={() => setSheet(false)}>
           <Sheet>
