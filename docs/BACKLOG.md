@@ -9,7 +9,7 @@ Decision 0007 removes factions and makes the app store first. Items below that n
 | Id | Type | Task | Blocked by |
 |---|---|---|---|
 | T1 | design | Figma `00 Brief`: patterns from the 3 references, Seeker frame size and safe areas from Solana Mobile docs | none |
-| T2 | design | 3 brand directions, one board each: palette, Vietnamese-ready fonts, ≥ 3 faction colors passing AA, sample Home hub | T1, Zah picks |
+| T2 | design | 3 brand directions, one board each: palette, Vietnamese-ready fonts, sample Home hub (faction colors removed by 0007) | T1, Zah picks |
 | T3 | design + docs | Foundations, export `docs/design/tokens.json`, Figma link in `docs/DESIGN.md` | T2 |
 | T4 | design | Components: game card, rail, banner, paint chip, countdown, spray bar, pixel sheet, toast, leaderboard row (faction card dropped by 0007) | T3 |
 | T5 | design | Store flow screens (decision 0007) with loading and error states, prototype of the Gate 1 flow | T4, Zah approves |

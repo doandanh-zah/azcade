@@ -15,8 +15,6 @@ File name: `NNNN-short-title.md` (for example `0002-use-pass-receipt-pda.md`).
 | [0005](0005-er-findings-and-program-versions.md) | Ephemeral Rollup findings and program versions for Season 0 | accepted, item 5 replaced by 0007 |
 | [0007](0007-store-first-no-factions-paint-token.md) | Store first, no factions, world map canvas, Paint token, achievements | proposed |
 
-Other files in this folder (`issue-*`, `pr-*`) are worker handovers and review notes, not decision records.
-
 ## Template
 
 ```markdown
