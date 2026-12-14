@@ -131,7 +131,7 @@ export default function Home() {
               {panels.map((game, i) => (
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={game.name}
+                  accessibilityLabel={`View ${game.name}`}
                   key={game.id}
                   onPress={open(game)}
                   style={{

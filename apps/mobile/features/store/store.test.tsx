@@ -1,0 +1,73 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render } from '@testing-library/react-native'
+import { router } from 'expo-router'
+import { afterEach, expect, it, vi } from 'vitest'
+import GameRoute from '@/app/game'
+import Home from '@/app/home'
+import { AchievementToast } from '@/components/ui/toast'
+import { setClient } from '../data/client'
+import { createMockClient } from '../data/mock/mock-client'
+
+vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
+vi.mock('expo-image', () => ({ Image: () => null }))
+vi.mock('expo-router', () => ({
+  router: { push: vi.fn() },
+  useFocusEffect: () => undefined,
+  useLocalSearchParams: () => ({ slug: 'comet-courier' }),
+  useSitemap: () => ({ children: [{ href: '/device-game' }] }),
+}))
+
+afterEach(async () => {
+  await cleanup()
+  setClient(undefined)
+  vi.clearAllMocks()
+})
+
+it('opens installed game detail and keeps local games out of the earn loop', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  setClient(client)
+  const cache = new QueryClient()
+  const screen = await render(
+    <QueryClientProvider client={cache}>
+      <Home />
+    </QueryClientProvider>,
+  )
+  await fireEvent.press(await screen.findByLabelText('Comet Courier'))
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'comet-courier' } })
+  expect(screen.queryByLabelText('Paper Sky')).toBeNull()
+  await client.deviceGames.setEnabled(true)
+  await cache.invalidateQueries({ queryKey: ['device-games'] })
+  await fireEvent.press(await screen.findByLabelText('Paper Sky'))
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: '/device-game', params: { slug: 'mock.device.papersky' } })
+})
+
+it('refreshes the player after completing a mock game and unlocking an achievement', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  setClient(client)
+  const cache = new QueryClient()
+  const screen = await render(
+    <QueryClientProvider client={cache}>
+      <GameRoute />
+    </QueryClientProvider>,
+  )
+  await fireEvent.press(await screen.findByText('Play'))
+  await fireEvent.press(await screen.findByText('Finish round'))
+  await screen.findByText('+10 paint', {}, { timeout: 4000 })
+  expect(cache.getQueryData(['player'])).toMatchObject({ paint: { balance: 255, earnedToday: 55, dailyCap: 100 } })
+})
+
+it('displays the cap explanation below the title instead of squeezing it into a reward chip', async () => {
+  const message = 'Daily paint cap reached. No paint today.'
+  const screen = await render(
+    <AchievementToast
+      variant="sdkOverlay"
+      name="First delivery"
+      icon={null}
+      reward="Cap reached"
+      capReached
+      capMessage={message}
+    />,
+  )
+  expect(screen.getByText(message)).toBeTruthy()
+  expect(screen.queryByText('Cap reached')).toBeNull()
+})

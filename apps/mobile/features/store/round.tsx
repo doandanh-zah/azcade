@@ -1,6 +1,6 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image } from 'expo-image'
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
@@ -19,7 +19,7 @@ type Notice = { kind: ToastKind; title: string; body: string }
 export function RoundNotice() {
   const cache = useQueryClient()
   const insets = useSafeAreaInsets()
-  const { data } = useQuery<Notice | null>({ queryKey: noticeKey, enabled: false, initialData: null })
+  const { data } = useQuery<Notice | null>({ queryKey: noticeKey, queryFn: skipToken, initialData: null })
   return (
     data && (
       <View style={{ position: 'absolute', left: s[5], right: s[5], top: insets.top + s[4] }}>
@@ -36,6 +36,11 @@ export function useRound(game: Game) {
   const [session, setSession] = useState<RoundSession>()
   const [checking, setChecking] = useState(false)
   const [unlock, setUnlock] = useState<AchievementUnlockEvent>()
+  useEffect(() => {
+    if (!unlock || session) return
+    const timer = setTimeout(() => setUnlock(undefined), 4000)
+    return () => clearTimeout(timer)
+  }, [session, unlock])
   const art = gameArt(game)
   const notify = (notice: Notice | null) => cache.setQueryData(noticeKey, notice)
   const dismiss = () => {
@@ -103,7 +108,8 @@ export function useRound(game: Game) {
       variant={session ? 'sdkOverlay' : 'inApp'}
       icon={<Image source={art.icon} style={{ flex: 1, backgroundColor: art.colors.base }} />}
       name={unlock.achievement.title ?? '[TBD]'}
-      reward={capped ? 'Daily paint cap reached. No paint today.' : `+${unlock.grant.awarded} paint`}
+      capMessage="Daily paint cap reached. No paint today."
+      reward={capped ? 'Cap reached' : `+${unlock.grant.awarded} paint`}
       capReached={capped}
     />
   )
