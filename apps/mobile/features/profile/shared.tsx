@@ -29,14 +29,20 @@ export function Page({
   children,
   sheet,
   back = router.back,
-}: PropsWithChildren<{ title: string; sheet?: boolean; back?: () => void }>) {
+  locked = false,
+}: PropsWithChildren<{ title: string; sheet?: boolean; locked?: boolean; back?: () => void }>) {
   const [compact, setCompact] = useState(false)
   const header = (
     <LargeTitleHeader
       title={title}
       compact={compact}
       trailing={
-        <IconButton icon={sheet ? 'close' : 'back'} accessibilityLabel={sheet ? 'Close' : 'Back'} onPress={back} />
+        <IconButton
+          icon={sheet ? 'close' : 'back'}
+          accessibilityLabel={sheet ? 'Close' : 'Back'}
+          disabled={locked}
+          onPress={back}
+        />
       }
     />
   )

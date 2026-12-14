@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { router, useLocalSearchParams } from 'expo-router'
+import { router, useLocalSearchParams, usePreventRemove } from 'expo-router'
 import { useMemo, useState } from 'react'
 import { View } from 'react-native'
 import { Button, ButtonPair } from '@/components/ui/button'
@@ -15,6 +15,8 @@ export default function Purchase() {
   const client = getClient()
   const cache = useQueryClient()
   const [result, setResult] = useState<PurchaseState>()
+  const approving = !!result && 'step' in result && result.step === 'approving'
+  usePreventRemove(approving)
   const { data, error, refetch, isFetching } = useQuery({
     queryKey: ['quote', slug],
     queryFn: async () => ({ game: await client.getGame(slug), quote: await client.quotePurchase(slug) }),
@@ -42,7 +44,10 @@ export default function Purchase() {
   const state = result ?? review(data.quote)
   const { price, balance } = data.quote
   const cost = displayAmount(price.amount, price.currency)
-  const available = displayAmount(price.currency === 'SOL' ? balance.solLamports : balance.usdc, price.currency)
+  const available =
+    'status' in state && state.status === 'insufficientBalance'
+      ? displayAmount(state.have, state.currency)
+      : displayAmount(price.currency === 'SOL' ? balance.solLamports : balance.usdc, price.currency)
   const title =
     'step' in state
       ? state.step === 'review'
@@ -54,7 +59,7 @@ export default function Purchase() {
           ? 'Payment failed'
           : 'Not enough balance'
   return (
-    <Page title={title} sheet>
+    <Page title={title} sheet locked={approving}>
       <View style={styles.row}>
         <MockBadge />
         <Text variant="ui.title">{data.game.name}</Text>
