@@ -30,3 +30,11 @@ it.each([true, false])('remembers the local device games choice %s across launch
   expect(await restoreDeviceGames()).toBe(enabled)
   expect((await getClient().deviceGames.list()).enabled).toBe(enabled)
 })
+
+it('clears previous consent even when saving Not now fails', async () => {
+  await setDeviceGamesEnabled(true)
+  vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Storage full'))
+  await expect(setDeviceGamesEnabled(false)).rejects.toThrow('Storage full')
+  expect(await restoreDeviceGames()).toBeNull()
+  expect(await getClient().deviceGames.list()).toEqual({ enabled: false, games: [] })
+})

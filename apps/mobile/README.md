@@ -2,8 +2,7 @@
 
 React Native + Expo app for Seeker: game hub, live canvas, wallet sign-in.
 
-Status: scaffolded from the official Solana Mobile template, no screens yet. The app opens to one
-unstyled placeholder until Figma frames are approved (`docs/DESIGN.md`).
+Status: mock sign-in and a floating tab shell. Only routes included in the build can open.
 
 ## Origin
 
@@ -62,7 +61,14 @@ Run every command from `apps/mobile`.
 - `components/app-providers.tsx` sets up React Query and `SeekerWalletProvider`
   (`components/seeker-wallet-provider.tsx`), which keeps the wallet authorization in React state.
   `useSeekerWallet()` works anywhere below `AppProviders`.
-- `app/index.tsx` is the unstyled placeholder screen.
+- `app/index.tsx` opens Figma 1a. Connect wallet, sign in and create a player are simulated. The
+  mock only reads `getClient().getPlayer()`. It never calls a real wallet, signs or sends a transaction.
+  For development, open `/?wallet=cancelled`, `/?wallet=unavailable` or `/?wallet=noSeeker` to preview
+  the corresponding state. The dev gallery remains at `/dev/gallery`.
+- After sign-in, the device games sheet (11a) saves only the opt-in boolean on the phone using
+  AsyncStorage. Declining keeps device games off. Library and Settings call `setDeviceGamesEnabled`
+  in `features/auth/device-games.ts`, then invalidate the `['device-games']` query. Disconnect via
+  `useSession().disconnect()` in `features/auth/session.tsx`. The wallet session stays in memory.
 - Tests: `*.test.ts(x)` files run with Vitest (`vitest.config.mts`). Plain TS logic needs no mocks;
   React Native components run through `vitest-native`.
 
