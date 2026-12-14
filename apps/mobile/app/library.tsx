@@ -12,6 +12,7 @@ import { DeviceGamesSheet } from '@/features/auth/device-games-sheet'
 import { getClient } from '@/features/data/client'
 import { visibleGames } from '@/features/library/catalog'
 import { GameRow, Page, Status, useDeviceGames } from '@/features/library/shared'
+import { imageSource } from '@/features/store/catalog'
 import { colors, spacing } from '@/theme'
 
 const filters = [
@@ -84,7 +85,10 @@ export default function Library() {
               return (
                 <RowCard
                   key={game.packageName}
-                  game={{ colors: colors.game.cometCourier }}
+                  game={{
+                    icon: game.icon.kind === 'mock' ? imageSource(game.icon) : undefined,
+                    colors: { ...colors.game.cometCourier, base: colors.surface.raised },
+                  }}
                   name={game.name}
                   onDevice
                   subtitle="On device"

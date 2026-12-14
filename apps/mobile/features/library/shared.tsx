@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { router, useFocusEffect, useSitemap } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
 import { useCallback, type ReactNode, useState } from 'react'
 import { ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -10,7 +10,8 @@ import { Icon } from '@/components/ui/icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
-import type { Game } from '@/features/data/types'
+import { gameArt } from '@/features/store/catalog'
+import type { CategoryId, Game } from '@/features/data/types'
 import { cardMetrics, colors, spacing } from '@/theme'
 
 export function Page({
@@ -77,29 +78,27 @@ export function useDeviceGames() {
   return query
 }
 
-export function art(game: Game): GameArt {
-  const palette = colors.game[game.themeKey as keyof typeof colors.game]
-  const shot = game.screenshots[0]
-  return {
-    colors: typeof palette === 'object' ? palette : colors.game.cometCourier,
-    icon: game.icon.kind === 'url' ? { uri: game.icon.url } : undefined,
-    screenshot: shot?.kind === 'url' ? { uri: shot.url } : undefined,
-  }
+export function categoryIcons(games: Game[], id: CategoryId): [GameArt, GameArt] {
+  const [first, second] = games.filter((game) => game.category === id)
+  // Empty categories have no matching app icon. Preserve the tile tints without advertising unrelated games.
+  const tile = colors.category[id]
+  return [
+    second ? gameArt(second) : { colors: { ...colors.game.cometCourier, base: tile.cardTop } },
+    first ? gameArt(first) : { colors: { ...colors.game.cometCourier, base: tile.card } },
+  ]
 }
 
-export function useGameLink() {
-  const present = useSitemap()?.children.some((route) => route.href === '/game')
-  return (game: Game) => (present ? () => router.push({ pathname: '/game', params: { slug: game.id } }) : undefined)
-}
+export const openGame = (game: Game) => () => router.push({ pathname: '/game', params: { slug: game.id } })
 
 export function GameRow({ game }: { game: Game }) {
-  const open = useGameLink()(game)
+  const open = openGame(game)
+  const playable = game.owned && (game.installed || game.price.kind === 'paid')
   return (
     <RowCard
-      game={art(game)}
+      game={gameArt(game)}
       name={game.name}
       subtitle={game.description}
-      action={{ label: game.installed ? 'Play' : 'View', onPress: open }}
+      action={{ label: playable ? 'Play' : 'View', onPress: open }}
       onPress={open}
     />
   )

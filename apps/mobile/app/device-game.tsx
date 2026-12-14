@@ -1,3 +1,5 @@
+import { Image } from 'expo-image'
+import { imageSource } from '@/features/store/catalog'
 import { useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
@@ -13,6 +15,7 @@ export default function DeviceGame() {
   const { slug } = useLocalSearchParams<{ slug: string }>()
   const device = useDeviceGames()
   const game = visibleGames(device.isError ? undefined : device.data).find((item) => item.packageName === slug)
+  const icon = game?.icon.kind === 'mock' ? imageSource(game.icon) : undefined
   const [opened, setOpened] = useState(false)
   return (
     <Page title="On this device" back>
@@ -23,7 +26,11 @@ export default function DeviceGame() {
       ) : (
         <>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[4] }}>
-            <Icon name="seeker" size={spacing[10]} color={colors.text.muted} />
+            {icon ? (
+              <Image source={icon} style={{ width: spacing[10], height: spacing[10] }} />
+            ) : (
+              <Icon name="seeker" size={spacing[10]} color={colors.text.muted} />
+            )}
             <View style={{ flex: 1, gap: spacing[2] }}>
               <Text variant="ui.sectionTitle">{game.name}</Text>
               <OnDeviceBadge />

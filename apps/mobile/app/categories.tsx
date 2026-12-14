@@ -1,12 +1,16 @@
+import { useQuery } from '@tanstack/react-query'
+import { Image } from 'expo-image'
+import { getClient } from '@/features/data/client'
 import { router } from 'expo-router'
-import { Pressable, View } from 'react-native'
+import { Pressable } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
-import { Page, Status, useCategories } from '@/features/library/shared'
+import { categoryIcons, Page, Status, useCategories } from '@/features/library/shared'
 import { colors, radius, spacing } from '@/theme'
 
 export default function Categories() {
   const categories = useCategories()
+  const { data: games = [] } = useQuery({ queryKey: ['games'], queryFn: getClient().getGames, retry: false })
   return (
     <Page title="Categories" back>
       {categories.data?.map(({ id, name, gameCount }) => (
@@ -16,7 +20,8 @@ export default function Categories() {
           onPress={() => router.push({ pathname: '/search', params: { slug: id } })}
           style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[4], minHeight: spacing.touchTargetMin }}
         >
-          <View
+          <Image
+            source={categoryIcons(games, id)[1].icon}
             style={{
               width: spacing.touchTargetMin,
               height: spacing.touchTargetMin,

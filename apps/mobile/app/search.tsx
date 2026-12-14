@@ -10,7 +10,8 @@ import { SectionHeader } from '@/components/ui/section-header'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { searchFilters } from '@/features/library/catalog'
-import { art, GameRow, Page, Status, useCategories, useGameLink } from '@/features/library/shared'
+import { gameArt, imageSource } from '@/features/store/catalog'
+import { categoryIcons, GameRow, Page, Status, useCategories, openGame } from '@/features/library/shared'
 import { colors, radius, spacing, typography } from '@/theme'
 
 export default function Search() {
@@ -20,7 +21,6 @@ export default function Search() {
   const browse = !query.text && !query.category
   const categories = useCategories()
   const results = useQuery({ queryKey: ['search', query], queryFn: () => getClient().searchGames(query), retry: false })
-  const open = useGameLink()
   const select = (key: string) => router.setParams({ slug: key })
   const games = results.data ?? []
   const failed = categories.isError || results.isError
@@ -73,7 +73,7 @@ export default function Search() {
                         name={name}
                         tile={colors.category[id]}
                         onPress={() => select(id)}
-                        icons={[{ colors: colors.game.cometCourier }, { colors: colors.game.blockBloom }]}
+                        icons={categoryIcons(games, id)}
                       />
                     ))}
                   </View>
@@ -88,12 +88,12 @@ export default function Search() {
                   {games.slice(index, index + 2).map((g) => (
                     <MediaCard2Column
                       key={g.id}
-                      game={art(g)}
+                      game={{ ...gameArt(g), screenshot: imageSource(g.screenshots[0]) ?? imageSource(g.keyArt) }}
                       name={g.name}
                       eyebrow={categories.data?.find((c) => c.id === g.category)?.name ?? ''}
                       subtitle={g.description}
-                      action={{ label: 'View', onPress: open(g) }}
-                      onPress={open(g)}
+                      action={{ label: 'View', onPress: openGame(g) }}
+                      onPress={openGame(g)}
                     />
                   ))}
                   {!games[index + 1] && <View style={{ flex: 1 }} />}
