@@ -130,17 +130,27 @@ Every screen lives on `03 Screens` in its own section; the frame codes below mat
 | Home | [2 Home](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=863-4471) | 2a Default, 2b Full scroll, 2c Loading, 2d Error, 2e First visit, 2f Paint chip sheet, 2g Scrolled (sticky glass header) | MOCK. Games from `GET /v1/games`; hero, picks, charts, live card and categories API `[TBD]`; paint from `GET /v1/me` |
 | Game detail | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423) | Free: 3a Not installed (Get on dApp Store), 3b Installed (Play). Paid: 3d Not bought (price), 3i Purchased (Play). 3c Offline, 3k Scrolled. Achievements card on 3b, 3i, 3k | MOCK. `GET /v1/games/:slug`; price and owned state API `[TBD]`; installed state read on the device `[TBD]` |
 | Purchase sheet | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423), component [Purchase sheet](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2043-29561) | 3e Review, 3f Approve in wallet, 3g Purchase complete. Edge cases: 3h Not enough balance, 3j Payment failed | MOCK price. Currency `[TBD: USDC or SOL]` (decision 0007); purchase endpoint `[TBD]`; signing through Mobile Wallet Adapter |
-| Play and paint earned | [4 Play and paint earned](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=869-9558) | 4a Mock round, 4b Checking your round, 4c Paint earned, 4d Daily cap reached, 4e Round not verified, 4f Could not check, 4g Toast on Home | `POST /v1/sdk/sessions`, `POST /v1/sdk/sessions/:id/result`; `PAINT_CAP_REACHED` from `docs/API.md`; other error codes `[TBD]` |
+| Play and paint earned | [4 Play and paint earned](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=869-9558) | 4a Mock round, 4b Checking your round, 4c Paint earned, 4d Daily cap reached, 4e Round not verified, 4f Could not check, 4g Toast on Home. Paint pending: no frame yet, see [Paint pending](#paint-pending) | `POST /v1/sdk/sessions`, `POST /v1/sdk/sessions/:id/result`; `PAINT_CAP_REACHED` from `docs/API.md`; pending (HTTP 202) and other codes `[TBD]` (backend #5) |
 | Library | [5 Library](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-15916) | 5a Default, 5b Sort menu, 5c Loading, 5d Empty, 5e Scrolled. Device games: 5f All, 5g On device filter, 5h None found, 5i Device games off (Turn on) | MOCK. Played and owned games API `[TBD]`; device games from the phone only (opt in, never uploaded) |
 | Search | [6 Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-16294) | 6a Categories (no query), 6b Results, 6c No results | MOCK. Search and `games[].category` API `[TBD]` |
 | Categories | [10 Categories](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-34375) | 10a All (12 list rows) | MOCK. Category list and counts API `[TBD]` |
-| Canvas map | [7 Canvas](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=866-8801) | Zooms: 7w World (heat dots, pixels hidden), 7a City (pixels visible), 7c Spray zoom. Spray: 7d 3 pixels selected, 7e Approve in wallet, 7f Signing 2 of 3, 7g Partial success, 7h Not enough paint, 7i Sprayed. Pixel info: 7j Painted, 7k Empty. 7m Loading tiles, 7n Offline | MOCK map and pixels. `GET /v1/canvas/:seasonId/snapshot`, `POST /v1/spray/build` (to change for the world map, backend #5 and contract #4); map tiles provider `[TBD]` |
+| Canvas map | [7 Canvas](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=866-8801) | Zooms: 7w World (heat dots, pixels hidden), 7a City (pixels visible), 7c Spray zoom. Spray: 7d 3 pixels selected, 7e Approve in wallet, 7f Signing 2 of 3, 7g Partial success, 7h Not enough paint, 7i Sprayed. Pixel info: 7j Painted (color, last sprayed by, when), 7k Empty. 7m Loading tiles, 7n Offline | MOCK map and pixels. `GET /v1/canvas/:seasonId/snapshot`, `POST /v1/spray/build` (to change for the world map, backend #5 and contract #4); map tiles provider `[TBD]` |
 | Ranks | [7 Canvas](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=866-8801) | 7o Default (player leaderboard), 7p Loading, 7q Error, 7r Empty | MOCK. Player leaderboard by pixels sprayed, API `[TBD]` |
 | Profile | [8 Profile](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=865-6230) | 8a Default (with Profile achievements), 8b Loading, 8c Error, 8e Disconnect confirm, 8f Offline | `GET /v1/me`; achievements and paint from achievements `[TBD]` |
 | Settings | [9 Settings](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2041-22551) | 9a Top, 9b Full scroll, 9c Open source licenses, 9d Disconnect confirm, 9e Scrolled. Achievements toggle; "Show games on this device", off by default | Local settings on the device |
 | Device games | [11 Games on this device](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-34511) | 11a Opt in sheet after sign in, 11b Opt in sheet from Library, 11c Device game detail (Open on the right, Paint note, no paint and no achievements) | The phone's installed app list, read only after opt in, kept on the device. "Played" needs usage access `[TBD]` |
 | Achievements | [12 Achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-35296) | 12a List (unlocked, locked with progress, secret), 12b SDK overlay toast, 12c Daily cap reached (unlocks, no paint), 12d In app toast | AZCADE SDK games, API `[TBD]`. Paint per achievement and rarity `[TBD]` (decision 0007) |
 | Season Pass | Not in Figma v4.1 | `[TBD]` | `[TBD]`. Cosmetic only (`docs/PRODUCT.md`) |
+
+### Paint pending
+
+A round result can come back as **pending** (HTTP 202) before the paint is confirmed onchain. No Figma frame exists for it yet, so build it by this rule until one does:
+
+- On the paint earned screen (section 4), show "Paint pending" in place of the confirmed amount. The exact layout waits for a Figma frame.
+- Do not add the paint to the paint chip or balance while it is pending.
+- When the result confirms, update the paint chip (and the screen, if still open) to the confirmed amount; if it confirms as capped or rejected, show the matching state (4d, 4e).
+- Pending never blocks the player: they can leave the screen, and the chip updates when the paint confirms.
+- The response shape, polling or push, and timeout are `[TBD]` (backend #5).
 
 Copy on every screen is English first, plain and short. Toast copy for the cap: "Daily paint cap reached. No paint today."
 
@@ -150,7 +160,7 @@ Copy on every screen is English first, plain and short. Toast copy for the cap: 
 - Spraying always shows the cost before confirm, and the remaining paint after.
 - Placing many pixels: select up to 32 pixels, then confirm. Pixels across map chunks may need more than one signature (7f).
 - Live updates from other players get a short pulse on changed pixels, but never move the player's viewport.
-- Tap a pixel: show the color, time and the player (short wallet or display name), never personal data.
+- Tap a pixel: the pixel info sheet shows the color (palette name and index), "Last sprayed by" (short wallet, display name `[TBD]`) and when (`[TBD API]`). An empty cell says nobody has sprayed it yet. Never show personal data.
 - At world zoom pixels are hidden and shown as heat dots; they appear from city zoom in.
 
 ## References (learn the pattern, never copy the look)
