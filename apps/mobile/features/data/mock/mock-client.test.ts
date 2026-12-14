@@ -173,18 +173,19 @@ describe('mock canvas', () => {
     const chunks = await client.getCanvasChunks()
     expect(chunks.map(({ cx, cy }) => [cx, cy])).toEqual([
       [2, 1],
-      [3, 1],
-      [5, 2],
+      [2, 2],
+      [2, 3],
+      [3, 3],
     ])
     expect(chunks[0].pixels).toHaveLength(grid.chunkSize * grid.chunkSize)
     expect(chunks[0].pixels.every((value) => value < 32 || value === PIXEL_EMPTY)).toBe(true)
 
-    const x = 131
-    const y = 64
+    const x = 128 + 35
+    const y = 64 + 30
     expect(mockSeedPixel(x, y)).not.toBeNull()
     expect(await client.getPixelInfo(x, y)).toMatchObject({
       color: mockSeedPixel(x, y),
-      lastSprayedBy: 'mock-wallet-7',
+      lastSprayedBy: 'mock-wallet-6',
     })
     expect(await client.getPixelInfo(0, 0)).toEqual({ x: 0, y: 0, color: null, lastSprayedBy: null, sprayedAt: null })
     await expect(client.getPixelInfo(grid.width, 0)).rejects.toMatchObject({ code: 'BAD_REQUEST' })
