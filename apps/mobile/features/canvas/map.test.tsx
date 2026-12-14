@@ -6,6 +6,11 @@ import { setClient } from '../data/client'
 import { createMockClient } from '../data/mock/mock-client'
 import { MapView } from './map'
 
+vi.mock('./art', () => ({
+  worldArt: { width: 1200, height: 931 },
+  cityArt: { width: 412, height: 917 },
+  avatar: () => 1,
+}))
 vi.mock('expo-router', () => ({ useSitemap: () => null }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@shopify/react-native-skia', () => ({
@@ -79,4 +84,27 @@ it('shows busy, failed and empty rank states and returns to Canvas', async () =>
   expect(await screen.findByText('No pixels yet')).toBeTruthy()
   await fireEvent.press(screen.getByText('Open the canvas'))
   expect(screen.getByTestId('canvas-frame')).toBeTruthy()
+})
+
+it('opens painted and empty cells at the approved 7a heart coordinates', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  setClient(client)
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MapView />
+    </QueryClientProvider>,
+  )
+  await fireEvent(screen.getByTestId('canvas-frame'), 'layout', {
+    nativeEvent: { layout: { width: 412, height: 917 } },
+  })
+  const surface = await screen.findByTestId('canvas-gestures')
+  async function tap(locationX: number) {
+    await fireEvent(surface, 'responderGrant', { nativeEvent: { touches: [{ locationX, locationY: 183 }] } })
+    await fireEvent(surface, 'responderRelease')
+  }
+  await tap(213)
+  expect(await screen.findByText(/crimson/)).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Close'))
+  await tap(225)
+  expect(await screen.findByText('Nobody has sprayed this cell yet.')).toBeTruthy()
 })

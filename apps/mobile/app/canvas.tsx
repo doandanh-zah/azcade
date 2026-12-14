@@ -1,18 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { router, useSitemap } from 'expo-router'
 import { useEffect, useState } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Image, Pressable, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
 import { LargeTitleHeader } from '@/components/ui/chrome'
 import { Icon } from '@/components/ui/icon'
 import { PaintChip } from '@/components/ui/paint-chip'
 import { Text } from '@/components/ui/text'
+import { avatar } from '@/features/canvas/art'
 import { MapView } from '@/features/canvas/map'
 import { shortWallet, sortRanks } from '@/features/canvas/model'
 import { getClient } from '@/features/data/client'
 import { TBD, type PlayerRank } from '@/features/data/types'
-import { colors, radius, spacing } from '@/theme'
+import { colors, metrics, radius, spacing } from '@/theme'
 
 export default function CanvasScreen() {
   const [ranks, setRanks] = useState(false)
@@ -138,13 +139,24 @@ function Ranks({ onOpen }: { onOpen: () => void }) {
               if (!row && !loading) return null
               return (
                 <View key={i} style={{ flex: 1, gap: spacing[2], alignItems: 'center' }}>
-                  <Icon name="me" color={row?.isYou ? colors.action.text : colors.text.muted} />
+                  <View
+                    style={{
+                      width: metrics.settingsRowHeight,
+                      height: metrics.settingsRowHeight,
+                      borderRadius: radius.full,
+                      backgroundColor: colors.surface.raised,
+                    }}
+                  >
+                    {row && <Image source={avatar(row.wallet)} style={{ width: '100%', height: '100%' }} />}
+                  </View>
                   {row && (
                     <>
                       <Text variant="mono.value" numberOfLines={1}>
                         {name(row)}
                       </Text>
-                      <Text variant="mono.numberMd">{row.pixelsSprayed}</Text>
+                      <Text variant="ui.caption">
+                        <Text variant="mono.numberMd">{row.pixelsSprayed.toLocaleString('en-US')}</Text> pixels
+                      </Text>
                     </>
                   )}
                   <View
@@ -185,7 +197,7 @@ function Ranks({ onOpen }: { onOpen: () => void }) {
                     }}
                   >
                     <Text variant="mono.numberLg">{row.rank}</Text>
-                    <Icon name="me" color={colors.text.muted} />
+                    <Image source={avatar(row.wallet)} style={{ width: spacing[8], height: spacing[8] }} />
                     <Text variant="mono.value" style={{ flex: 1 }}>
                       {shortWallet(row.wallet)}
                     </Text>

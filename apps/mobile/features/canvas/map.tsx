@@ -1,4 +1,4 @@
-import { Canvas, Circle, Group, Image, Path, Skia, useImage } from '@shopify/react-native-skia'
+import { Canvas, Group, Image, Path, Skia, useImage } from '@shopify/react-native-skia'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native'
@@ -11,19 +11,12 @@ import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 import { TBD } from '@/features/data/types'
 import { colors, metrics, radius, spacing } from '@/theme'
+import { cityArt, worldArt } from './art'
 import { decode, move, project, shortWallet, type Camera, type Point } from './model'
 
 const paletteKey = (n: number) => String(n).padStart(2, '0') as keyof typeof colors.canvas.palette
 // Figma 0 Map layers: City cells are a quarter of the spray zoom grid.
-const pixel = spacing[7],
-  city = pixel / 4
-
-// 03 Screens > 0 Map layers (MOCK, screens only). Only wire the approved PNG exports.
-const mapBases: Record<string, number | null> = {
-  'Map base · World (MOCK, own vector style)': null,
-  'Map base · City (MOCK, own vector style)': null,
-  'Map base · City, no labels (spray zoom, MOCK)': null,
-}
+const city = spacing[7] / 4
 
 async function loadMap() {
   const client = getClient()
@@ -38,7 +31,7 @@ async function loadMap() {
   const lines = Skia.PathBuilder.Make()
   for (let x = 0; x <= grid.width; x++) lines.moveTo(x, 0).lineTo(x, grid.height)
   for (let y = 0; y <= grid.height; y++) lines.moveTo(0, y).lineTo(grid.width, y)
-  return { grid, paths, heat: art.heat, lines: lines.detach() }
+  return { grid, paths, lines: lines.detach() }
 }
 
 export function MapView() {
@@ -89,12 +82,24 @@ function Viewport({
   frame: { width: number; height: number }
   data: Awaited<ReturnType<typeof loadMap>>
 }) {
-  const { grid, paths, heat, lines } = data
+  const { grid, paths, lines } = data
+  const cityBase = useImage(cityArt.base)
+  const detail = useImage(cityArt.detail)
+  const worldBase = useImage(worldArt.base)
+  const heat = useImage(worldArt.heat)
+  const origin = { x: 2 * grid.chunkSize, y: grid.chunkSize }
+  const bounds = { width: cityArt.width / city, height: cityArt.height / city }
   const center = { x: frame.width / 2, y: frame.height / 2 }
-  const world = Math.min(frame.width / grid.width, frame.height / grid.height)
-  const [view, setView] = useState<Camera>(() =>
-    move({ x: 0, y: 0, scale: 1 }, heat[0] ?? { x: grid.width / 2, y: grid.height / 2 }, center, city, grid, frame),
-  )
+  // The Figma world and city are independent mock illustrations, not real map tiles.
+  const world = Math.max(1, frame.width / worldArt.width, frame.height / worldArt.height)
+  const minCity = Math.max(city, frame.width / bounds.width, frame.height / bounds.height)
+  const maxCity = minCity * 4
+  function initial(scale: number) {
+    const overview = scale < minCity
+    const target = overview ? { x: 633, y: worldArt.height / 2 } : { x: bounds.width / 2, y: bounds.height / 2 }
+    return move({ x: 0, y: 0, scale: 1 }, target, center, scale, overview ? worldArt : bounds, frame)
+  }
+  const [view, setView] = useState<Camera>(() => initial(minCity))
   const [cell, setCell] = useState<Point>()
   const gesture = useRef<{ start: ReturnType<typeof touches>; view: Camera; drag: boolean } | null>(null)
   function update(event: GestureResponderEvent) {
@@ -107,45 +112,59 @@ function Viewport({
     const { start } = g
     if (!g.drag && Math.hypot(start.x - now.x, start.y - now.y) < spacing[3]) return
     g.drag = true
-    const scale = g.view.scale * (start.span ? now.span / start.span : 1)
-    setView(move(g.view, start, now, Math.max(world, Math.min(pixel, scale)), grid, frame))
+    const ratio = start.span ? now.span / start.span : 1
+    const wasWorld = g.view.scale < minCity
+    // Snap only after a deliberate pinch. The illustrations have separate coordinate systems.
+    if (wasWorld ? ratio > 1.2 : g.view.scale * ratio < minCity * 0.8) {
+      const next = initial(wasWorld ? minCity : world)
+      gesture.current = { start: now, view: next, drag: true }
+      setView(next)
+    } else {
+      const scale = wasWorld ? world : Math.max(minCity, Math.min(maxCity, g.view.scale * ratio))
+      setView(move(g.view, start, now, scale, wasWorld ? worldArt : bounds, frame))
+    }
   }
-  const overview = view.scale < city
-  const base = useImage(
-    overview
-      ? mapBases['Map base · World (MOCK, own vector style)']
-      : view.scale < pixel
-        ? mapBases['Map base · City (MOCK, own vector style)']
-        : mapBases['Map base · City, no labels (spray zoom, MOCK)'],
-  )
+  const overview = view.scale < minCity
+  const base = view.scale >= maxCity ? detail : cityBase
   function release() {
     const g = gesture.current
     gesture.current = null
     if (!g || g.drag || overview) return
     const { x, y } = project(view, g.start)
-    if (x >= 0 && y >= 0 && x < grid.width && y < grid.height) setCell({ x: Math.floor(x), y: Math.floor(y) })
+    if (x >= 0 && y >= 0 && x < bounds.width && y < bounds.height) setCell({ x: Math.floor(x), y: Math.floor(y) })
   }
-  const zoom = (scale: number) => setView(move(view, center, center, scale, grid, frame))
+  function zoom(plus: boolean) {
+    if (!plus && view.scale <= minCity) return setView(initial(world))
+    if (overview) return setView(initial(minCity))
+    // 7c focuses the 7a heart. A manual pinch always uses the actual midpoint.
+    const focus = plus && view.scale === minCity ? { x: view.x + 37.5 * minCity, y: view.y + 33 * minCity } : center
+    setView(move(view, focus, center, plus ? maxCity : minCity, bounds, frame))
+  }
   return (
     <>
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
         <Group transform={[{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }]}>
-          {base && <Image image={base} x={0} y={0} width={grid.width} height={grid.height} fit="fill" />}
           {overview ? (
-            heat.map(({ x, y }, i) => (
-              <Circle key={i} cx={x} cy={y} r={spacing[3] / view.scale} color={colors.paint.accent} />
-            ))
+            <>
+              {worldBase && <Image image={worldBase} x={0} y={0} width={worldArt.width} height={worldArt.height} />}
+              {heat && <Image image={heat} x={0} y={0} width={worldArt.width} height={worldArt.height} />}
+            </>
           ) : (
             <>
-              {paths.map((path, i) => (
-                <Path key={i} path={path} color={colors.canvas.palette[paletteKey(i)]} />
-              ))}
-              <Path
-                path={lines}
-                style="stroke"
-                strokeWidth={metrics.borderWidth / view.scale}
-                color={colors.map.grid}
-              />
+              {base && <Image image={base} x={0} y={0} width={bounds.width} height={bounds.height} />}
+              <Group transform={[{ translateX: -origin.x }, { translateY: -origin.y }]}>
+                {paths.map((path, i) => (
+                  <Path key={i} path={path} color={colors.canvas.palette[paletteKey(i)]} />
+                ))}
+                {view.scale > minCity && (
+                  <Path
+                    path={lines}
+                    style="stroke"
+                    strokeWidth={metrics.borderWidth / view.scale}
+                    color={colors.map.grid}
+                  />
+                )}
+              </Group>
             </>
           )}
         </Group>
@@ -187,7 +206,8 @@ function Viewport({
             key={String(plus)}
             accessibilityRole="button"
             accessibilityLabel={plus ? 'Zoom in' : 'Zoom out'}
-            onPress={() => zoom(plus ? (overview ? city : pixel) : view.scale > city ? city : world)}
+            onPress={() => zoom(plus)}
+            disabled={plus ? view.scale >= maxCity : view.scale === world}
             style={{
               minHeight: spacing.touchTargetMin,
               minWidth: spacing.touchTargetMin,
@@ -213,7 +233,7 @@ function Viewport({
       </Text>
       {cell && (
         <PixelSheet
-          cell={cell}
+          cell={{ x: cell.x + origin.x, y: cell.y + origin.y }}
           close={() => setCell(undefined)}
           center={() => {
             setView(
@@ -222,7 +242,7 @@ function Viewport({
                 { x: view.x + (cell.x + 0.5) * view.scale, y: view.y + (cell.y + 0.5) * view.scale },
                 center,
                 view.scale,
-                grid,
+                bounds,
                 frame,
               ),
             )

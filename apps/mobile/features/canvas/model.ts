@@ -40,7 +40,7 @@ export function move(
   from: Point,
   to: Point,
   scale: number,
-  grid: CanvasGrid,
+  grid: Pick<CanvasGrid, 'width' | 'height'>,
   frame: { width: number; height: number },
 ) {
   const anchor = project(view, from)
