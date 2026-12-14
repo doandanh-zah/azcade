@@ -72,7 +72,7 @@ export function AchievementToast({
         </View>
       </View>
       <View style={styles.text}>
-        <Text variant="ui.caption" color={colors.achievement.text}>
+        <Text variant="ui.caption" color={colors.achievement.text} numberOfLines={1}>
           Achievement unlocked
         </Text>
         <Text variant="ui.title" numberOfLines={1}>

@@ -364,7 +364,7 @@ const styles = StyleSheet.create({
   rankedActions: { paddingTop: spacing[3], flexDirection: 'row', justifyContent: 'flex-end' },
   bigIcon: { width: m.bigIcon, height: m.bigIcon, borderRadius: radius.cardLarge, overflow: 'hidden' },
   bigIconEdge: { borderWidth: metrics.borderWidth, borderColor: colors.border.default },
-  bigRow: { gap: m.bigIconGap, paddingLeft: spacing[5] },
+  bigRow: { gap: m.bigIconGap, paddingLeft: spacing[5], paddingBottom: spacing[2] },
   tile: { width: m.tileWidth, height: m.tileHeight, borderRadius: radius.card, overflow: 'hidden' },
   tileIcon: {
     position: 'absolute',
