@@ -1,4 +1,4 @@
-import { Canvas, Circle, Group, Path, Skia } from '@shopify/react-native-skia'
+import { Canvas, Circle, Group, Image, Path, Skia, useImage } from '@shopify/react-native-skia'
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native'
@@ -17,6 +17,13 @@ const paletteKey = (n: number) => String(n).padStart(2, '0') as keyof typeof col
 // Figma 0 Map layers: City cells are a quarter of the spray zoom grid.
 const pixel = spacing[7],
   city = pixel / 4
+
+// 03 Screens > 0 Map layers (MOCK, screens only). Only wire the approved PNG exports.
+const mapBases: Record<string, number | null> = {
+  'Map base · World (MOCK, own vector style)': null,
+  'Map base · City (MOCK, own vector style)': null,
+  'Map base · City, no labels (spray zoom, MOCK)': null,
+}
 
 async function loadMap() {
   const client = getClient()
@@ -41,6 +48,7 @@ export function MapView() {
   return (
     <View
       style={{ flex: 1, backgroundColor: colors.map.land }}
+      testID="canvas-frame"
       onLayout={({ nativeEvent: { layout } }) => setFrame({ width: layout.width, height: layout.height })}
     >
       {map.data && frame.width > 0 && frame.height > 0 ? (
@@ -103,6 +111,13 @@ function Viewport({
     setView(move(g.view, start, now, Math.max(world, Math.min(pixel, scale)), grid, frame))
   }
   const overview = view.scale < city
+  const base = useImage(
+    overview
+      ? mapBases['Map base · World (MOCK, own vector style)']
+      : view.scale < pixel
+        ? mapBases['Map base · City (MOCK, own vector style)']
+        : mapBases['Map base · City, no labels (spray zoom, MOCK)'],
+  )
   function release() {
     const g = gesture.current
     gesture.current = null
@@ -115,6 +130,7 @@ function Viewport({
     <>
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
         <Group transform={[{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }]}>
+          {base && <Image image={base} x={0} y={0} width={grid.width} height={grid.height} fit="fill" />}
           {overview ? (
             heat.map(({ x, y }, i) => (
               <Circle key={i} cx={x} cy={y} r={spacing[3] / view.scale} color={colors.paint.accent} />
@@ -136,6 +152,7 @@ function Viewport({
       </Canvas>
       <View
         style={StyleSheet.absoluteFill}
+        testID="canvas-gestures"
         onStartShouldSetResponder={() => true}
         onResponderGrant={update}
         onResponderMove={update}

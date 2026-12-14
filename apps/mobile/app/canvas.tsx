@@ -83,10 +83,16 @@ function Countdown() {
   return (
     <View style={{ alignItems: 'center' }}>
       <Text variant="ui.caption">Season ends in</Text>
-      <Text variant="mono.numberLg">
-        {minutes === null
-          ? TBD
-          : Math.floor(minutes / 1440) + 'D ' + (Math.floor(minutes / 60) % 24) + 'H ' + (minutes % 60) + 'M'}
+      <Text variant="ui.title">
+        {minutes === null ? (
+          TBD
+        ) : (
+          <>
+            <Text variant="mono.numberLg">{Math.floor(minutes / 1440)}</Text>D{' '}
+            <Text variant="mono.numberLg">{Math.floor(minutes / 60) % 24}</Text>H{' '}
+            <Text variant="mono.numberLg">{minutes % 60}</Text>M
+          </>
+        )}
       </Text>
     </View>
   )
