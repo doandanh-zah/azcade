@@ -9,4 +9,7 @@ config.cacheStores = ({ FileStore }) => [
   new FileStore({ root: path.join(__dirname, 'node_modules', '.cache', 'metro') }),
 ]
 
+// The theme reads docs/design/tokens.json, the single source of design tokens, from outside the app.
+config.watchFolders = [...(config.watchFolders ?? []), path.resolve(__dirname, '../../docs/design')]
+
 module.exports = config
