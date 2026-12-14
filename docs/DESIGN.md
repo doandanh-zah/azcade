@@ -130,7 +130,7 @@ Every screen lives on `03 Screens` in its own section; the frame codes below mat
 | Home | [2 Home](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=863-4471) | 2a Default, 2b Full scroll, 2c Loading, 2d Error, 2e First visit, 2f Paint chip sheet, 2g Scrolled (sticky glass header) | MOCK. Games from `GET /v1/games`; hero, picks, charts, live card and categories API `[TBD]`; paint from `GET /v1/me` |
 | Game detail | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423) | Free: 3a Not installed (Get on dApp Store), 3b Installed (Play). Paid: 3d Not bought (price), 3i Purchased (Play). 3c Offline, 3k Scrolled. Achievements card on 3b, 3i, 3k | MOCK. `GET /v1/games/:slug`; price and owned state API `[TBD]`; installed state read on the device `[TBD]` |
 | Purchase sheet | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423), component [Purchase sheet](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2043-29561) | 3e Review, 3f Approve in wallet, 3g Purchase complete. Edge cases: 3h Not enough balance, 3j Payment failed | MOCK price. Currency `[TBD: USDC or SOL]` (decision 0007); purchase endpoint `[TBD]`; signing through Mobile Wallet Adapter |
-| Play and paint earned | [4 Play and paint earned](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=869-9558) | 4a Mock round, 4b Checking your round, 4c Paint earned, 4d Daily cap reached, 4e Round not verified, 4f Could not check, 4g Toast on Home. Paint pending: no frame yet, see [Paint pending](#paint-pending) | `POST /v1/sdk/sessions`, `POST /v1/sdk/sessions/:id/result`; `PAINT_CAP_REACHED` from `docs/API.md`; pending (HTTP 202) and other codes `[TBD]` (backend #5) |
+| Play and paint earned | [4 Play and paint earned](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=869-9558) | 4a Mock round, 4b Checking your round, 4c Paint earned, 4d Daily cap reached, 4e Round not verified, 4f Could not check, 4g Toast on Home. Paint pending: no frame yet, see [Paint pending](#paint-pending) | `POST /v1/sdk/sessions`, `POST /v1/sdk/sessions/:id/result`; `PAINT_CAP_REACHED` from `docs/API.md`; pending (HTTP 202) from open PR #36, not in `docs/API.md` yet; other codes `[TBD]` (backend #5) |
 | Library | [5 Library](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-15916) | 5a Default, 5b Sort menu, 5c Loading, 5d Empty, 5e Scrolled. Device games: 5f All, 5g On device filter, 5h None found, 5i Device games off (Turn on) | MOCK. Played and owned games API `[TBD]`; device games from the phone only (opt in, never uploaded) |
 | Search | [6 Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-16294) | 6a Categories (no query), 6b Results, 6c No results | MOCK. Search and `games[].category` API `[TBD]` |
 | Categories | [10 Categories](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-34375) | 10a All (12 list rows) | MOCK. Category list and counts API `[TBD]` |
@@ -144,13 +144,13 @@ Every screen lives on `03 Screens` in its own section; the frame codes below mat
 
 ### Paint pending
 
-A round result can come back as **pending** (HTTP 202) before the paint is confirmed onchain. No Figma frame exists for it yet, so build it by this rule until one does:
+A round result can come back as **pending** (HTTP 202) before the paint is confirmed onchain. Source: the open backend PR #36 (`202 { "status": "pending" }`, retry the same request with backoff). It is not in `docs/API.md` yet; follow `docs/API.md` once #36 merges. No Figma frame exists for it yet, so build it by this rule until one does:
 
 - On the paint earned screen (section 4), show "Paint pending" in place of the confirmed amount. The exact layout waits for a Figma frame.
 - Do not add the paint to the paint chip or balance while it is pending.
 - When the result confirms, update the paint chip (and the screen, if still open) to the confirmed amount; if it confirms as capped or rejected, show the matching state (4d, 4e).
 - Pending never blocks the player: they can leave the screen, and the chip updates when the paint confirms.
-- The response shape, polling or push, and timeout are `[TBD]` (backend #5).
+- The final response shape and the retry timeout follow `docs/API.md` after #36 merges; the timeout is `[TBD]` (backend #5).
 
 Copy on every screen is English first, plain and short. Toast copy for the cap: "Daily paint cap reached. No paint today."
 
