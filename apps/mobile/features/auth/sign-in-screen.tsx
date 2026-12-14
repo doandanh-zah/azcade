@@ -1,0 +1,244 @@
+import Clipboard from '@react-native-clipboard/clipboard'
+import { useState } from 'react'
+import { ScrollView, StyleSheet, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
+import { Button, IconButton } from '@/components/ui/button'
+import { MockBadge, StatusChip } from '@/components/ui/chip'
+import { Icon } from '@/components/ui/icon'
+import { Text } from '@/components/ui/text'
+import { getClient } from '@/features/data/client'
+import { colors, metrics, radius, spacing as s } from '@/theme'
+import { type SignInStep, type WalletScenario, verifySeeker } from './sign-in'
+
+// Frames 1a to 1j. Delays simulate switching to the wallet, never a real signature.
+const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
+const actions = {
+  idle: ['Connect wallet', 'You need a Seeker with its Seeker Genesis Token. One Seeker is one player.'],
+  connecting: ['Approve in wallet', 'Your wallet app is open. Come back here when you approve.'],
+  cancelled: ['Try again', 'No problem. Connect again when you are ready.'],
+  unavailable: [
+    'Try again',
+    'Install a Solana wallet app that supports Mobile Wallet Adapter, then come back and try again.',
+    'Install a wallet app first',
+  ],
+  connected: ['Sign in', 'Your wallet shows a sign-in message. Signing it is free: no transaction, no fee.'],
+  signing: ['Approve in wallet', 'Your wallet app is open with the sign-in message.'],
+  checking: ['Checking your Seeker', 'This takes a few seconds.'],
+  create: [
+    'Create my player',
+    'One last approval creates your player account on Devnet. AZCADE pays the fee and the rent.',
+    'Create your player',
+  ],
+  noSeeker: [
+    'Try another wallet',
+    'AZCADE is one player per Seeker. Connect the wallet that holds your Seeker Genesis Token.',
+    'Seeker required',
+  ],
+}
+
+function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
+  const active = ['idle', 'connecting', 'cancelled', 'unavailable'].includes(step)
+    ? 0
+    : ['connected', 'signing'].includes(step)
+      ? 1
+      : 2
+  const details = [
+    active > 0
+      ? 'Connected on Devnet.'
+      : step === 'connecting'
+        ? 'Approve AZCADE in your wallet app.'
+        : step === 'cancelled'
+          ? 'Wallet closed. Nothing was signed or sent.'
+          : step === 'unavailable'
+            ? 'No wallet app on this phone supports Mobile Wallet Adapter.'
+            : 'Opens your wallet app. AZCADE never sees your keys.',
+    active > 1
+      ? 'Signed. No fee was charged.'
+      : step === 'signing'
+        ? 'Sign the message in your wallet app. It is free.'
+        : 'A free message signature. No transaction, no fee.',
+    step === 'create'
+      ? 'Seeker verified. One Seeker is one player.'
+      : step === 'noSeeker'
+        ? 'No Seeker Genesis Token in this wallet.'
+        : step === 'checking'
+          ? 'Checking this wallet for a Seeker Genesis Token.'
+          : 'We check that this wallet holds a Seeker Genesis Token.',
+  ]
+  return (
+    <View style={styles.card}>
+      <Text variant="ui.eyebrow">Sign in in 3 steps</Text>
+      {['Connect wallet', 'Sign in', 'Verify your Seeker'].map((label, index) => {
+        const done = index < active || step === 'create'
+        const failed = index === active && (step === 'unavailable' || step === 'noSeeker')
+        const loading = index === active && ['connecting', 'signing', 'checking'].includes(step)
+        const backgroundColor = done
+          ? colors.status.success
+          : failed
+            ? colors.status.error
+            : index === active && !loading
+              ? colors.action.primary
+              : colors.surface.raised
+        return (
+          <View key={label} style={styles.row}>
+            <View style={[styles.badge, { backgroundColor }]}>
+              {done || failed || loading ? (
+                <Icon
+                  name={done ? 'check' : failed ? 'alert' : 'spinner'}
+                  spin={loading}
+                  size={metrics.icon.lg}
+                  color={loading ? colors.text.primary : colors.text.onAccent}
+                />
+              ) : (
+                <Text variant="mono.numberMd" color={index === active ? colors.text.onAccent : colors.text.muted}>
+                  {index + 1}
+                </Text>
+              )}
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text variant="ui.bodyStrong" color={index > active ? colors.text.muted : colors.text.primary}>
+                {label}
+              </Text>
+              <Text variant="ui.caption" color={colors.text.muted}>
+                {details[index]}
+              </Text>
+            </View>
+          </View>
+        )
+      })}
+    </View>
+  )
+}
+
+export function SignIn({ scenario, enter }: { scenario: WalletScenario; enter: () => Promise<void> }) {
+  const [step, setStep] = useState<SignInStep>('idle')
+  const [wallet, setWallet] = useState('')
+  const [busy, setBusy] = useState(false)
+  async function advance() {
+    if (busy) return
+    setBusy(true)
+    try {
+      if (step === 'create') await enter()
+      else if (step === 'connected') {
+        setStep('signing')
+        await pause()
+        setStep('checking')
+        setStep(await verifySeeker(scenario))
+      } else {
+        setWallet('')
+        setStep('connecting')
+        await pause()
+        if (step === 'idle' && (scenario === 'cancelled' || scenario === 'unavailable')) setStep(scenario)
+        else {
+          setWallet((await getClient().getPlayer()).wallet)
+          setStep('connected')
+        }
+      }
+    } catch {
+      setStep('error')
+    } finally {
+      setBusy(false)
+    }
+  }
+  if (step === 'error')
+    return (
+      <SafeAreaView style={styles.error}>
+        <View style={[styles.card, { alignItems: 'center' }]}>
+          <Icon name="alert" color={colors.status.error} />
+          <Text variant="ui.title" accessibilityRole="alert">
+            Could not sign in
+          </Text>
+          <Text variant="ui.body" color={colors.text.muted}>
+            Check your connection and try again.
+          </Text>
+          <Button fullWidth label="Try again" onPress={advance} />
+        </View>
+      </SafeAreaView>
+    )
+  const [label, hint, title] = actions[step]
+  return (
+    <SafeAreaView style={{ flex: 1 }}>
+      <ScrollView contentContainerStyle={styles.page}>
+        <View style={styles.row}>
+          <Text variant="wordmark">AZCADE</Text>
+          <View style={{ gap: s[1] }}>
+            {[0, 1].map((i) => (
+              <View key={i} style={{ flexDirection: 'row', gap: s[1] }}>
+                <View style={styles.pixel} />
+                <View style={styles.pixel} />
+              </View>
+            ))}
+          </View>
+          <View style={{ flex: 1 }} />
+          <StatusChip kind="neutral" label="Devnet" />
+        </View>
+        <View style={{ gap: s[3] }}>
+          <Text variant="display.md">Many games. One world.</Text>
+          <Text variant="ui.body" color={colors.text.muted}>
+            Play verified rounds, earn paint, and spray any of 32 colors on one shared onchain canvas.
+          </Text>
+        </View>
+        {!wallet && (
+          <View style={styles.map}>
+            <Text variant="ui.micro" color={colors.map.label}>
+              River (MOCK)
+            </Text>
+          </View>
+        )}
+        <Steps step={step} />
+        {!!wallet && (
+          <>
+            <View style={styles.row}>
+              <Icon name="wallet" color={colors.text.primary} />
+              <Text variant="ui.bodyStrong" style={{ flex: 1 }}>
+                Wallet
+              </Text>
+              <Text variant="mono.value">
+                {wallet.slice(0, 4)}...{wallet.slice(-4)}
+              </Text>
+              <IconButton
+                icon="doc"
+                accessibilityLabel="Copy wallet address"
+                onPress={() => Clipboard.setString(wallet)}
+              />
+            </View>
+            <View style={styles.row}>
+              <MockBadge />
+              {step === 'create' && <StatusChip kind="success" label="Seeker verified" />}
+            </View>
+          </>
+        )}
+        <View style={{ flex: 1 }} />
+        <View style={{ gap: s[3] }}>
+          {title && <Text variant="ui.title">{title}</Text>}
+          <Text variant="ui.caption" color={colors.text.muted}>
+            {hint}
+          </Text>
+        </View>
+        <Button
+          label={label}
+          fullWidth
+          loading={busy}
+          onPress={advance}
+          icon={['idle', 'cancelled', 'noSeeker'].includes(step) ? 'wallet' : undefined}
+        />
+      </ScrollView>
+    </SafeAreaView>
+  )
+}
+
+const styles = StyleSheet.create({
+  error: { flex: 1, justifyContent: 'center', padding: s[5] },
+  page: { flexGrow: 1, padding: s[5], gap: s[6] },
+  row: { flexDirection: 'row', alignItems: 'center', gap: s[4] },
+  card: { padding: s[5], gap: s[5], backgroundColor: colors.surface.default, borderRadius: radius.cardLarge },
+  badge: { width: s[8], height: s[8], borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
+  pixel: { width: s[3], height: s[3], backgroundColor: colors.paint.accent },
+  map: {
+    aspectRatio: 380 / 180,
+    backgroundColor: colors.map.land,
+    borderRadius: radius.cardLarge,
+    justifyContent: 'flex-end',
+    padding: s[5],
+  },
+})

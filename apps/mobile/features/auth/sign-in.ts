@@ -4,14 +4,7 @@ import { isClientError } from '@/features/data/client-error'
 // Mock MWA outcomes for frames 1a to 1j. No wallet requests or signatures leave the app.
 export type WalletScenario = 'normal' | 'cancelled' | 'unavailable' | 'noSeeker'
 export type SignInStep =
-  | 'idle'
-  | 'connecting'
-  | 'connected'
-  | 'signing'
-  | 'checking'
-  | 'create'
-  | 'error'
-  | Exclude<WalletScenario, 'normal'>
+  'idle' | 'connecting' | 'connected' | 'signing' | 'checking' | 'create' | 'error' | Exclude<WalletScenario, 'normal'>
 
 export async function verifySeeker(scenario: WalletScenario): Promise<SignInStep> {
   try {

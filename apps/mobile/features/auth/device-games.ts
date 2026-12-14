@@ -12,8 +12,14 @@ export async function restoreDeviceGames() {
 
 export async function setDeviceGamesEnabled(enabled: boolean) {
   const source = getClient().deviceGames
-  // Never grant access if the user choice could not be persisted.
-  if (!enabled) await source.setEnabled(false)
+  if (!enabled) {
+    // Revoke locally and clear stale consent even when persisting the new value fails.
+    try {
+      await source.setEnabled(false)
+    } finally {
+      await AsyncStorage.removeItem(preference)
+    }
+  }
   await AsyncStorage.setItem(preference, String(enabled))
   if (enabled) await source.setEnabled(true)
 }
