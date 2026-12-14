@@ -40,7 +40,12 @@ export function RowCard({
   onDevice?: boolean
 }) {
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={styles.rowCard}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={`${name}, ${subtitle}`}
+      onPress={onPress}
+      style={styles.rowCard}
+    >
       <View>
         <Art source={game.icon} fill={game.colors.base} style={styles.rowIcon} />
         {onDevice ? (
@@ -81,6 +86,7 @@ export function MediaCard({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={`${eyebrow}, ${name}, ${subtitle}`}
       onPress={onPress}
       style={[styles.media, { backgroundColor: game.colors.bar }]}
     >
@@ -123,6 +129,7 @@ export function MediaCard2Column({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={`${eyebrow}, ${name}, ${subtitle}`}
       onPress={onPress}
       style={[styles.media2, { backgroundColor: game.colors.bar }]}
     >
@@ -165,6 +172,7 @@ export function RankedChartCard({
   return (
     <Pressable
       accessibilityRole="button"
+      accessibilityLabel={`Rank ${rank}, ${name}, ${subtitle}`}
       onPress={onPress}
       style={[styles.ranked, { backgroundColor: game.colors.card }]}
     >
@@ -203,7 +211,12 @@ export function CategoryTile({
 }) {
   const [back, front] = icons
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={[styles.tile, { backgroundColor: tile.card }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name}
+      onPress={onPress}
+      style={[styles.tile, { backgroundColor: tile.card }]}
+    >
       <View style={[styles.tileIcon, tileIcon(m.tileIconBack)]}>
         <Art source={back.icon} fill={back.colors.base} style={styles.fill} />
       </View>
