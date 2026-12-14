@@ -8,7 +8,7 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { colors, metrics, radius, spacing as s } from '@/theme'
-import { type SignInStep, type WalletScenario, verifySeeker } from './sign-in'
+import { type SignInStep, type WalletScenario, ineligibleWallet, signInFailure, verifySeeker } from './sign-in'
 
 // Frames 1a to 1j. Delays simulate switching to the wallet, never a real signature.
 const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
@@ -110,7 +110,13 @@ function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
   )
 }
 
-export function SignIn({ scenario, enter }: { scenario: WalletScenario; enter: () => Promise<void> }) {
+export function SignIn({
+  scenario,
+  enter,
+}: {
+  scenario: WalletScenario
+  enter: (mode: 'create' | 'returning') => Promise<void>
+}) {
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
   const [busy, setBusy] = useState(false)
@@ -118,24 +124,27 @@ export function SignIn({ scenario, enter }: { scenario: WalletScenario; enter: (
     if (busy) return
     setBusy(true)
     try {
-      if (step === 'create') await enter()
+      if (step === 'create') await enter('create')
       else if (step === 'connected') {
         setStep('signing')
         await pause()
         setStep('checking')
-        setStep(await verifySeeker(scenario))
+        const result = await verifySeeker(wallet)
+        if (result === 'returning') await enter(result)
+        else setStep(result)
       } else {
         setWallet('')
         setStep('connecting')
         await pause()
         if (step === 'idle' && (scenario === 'cancelled' || scenario === 'unavailable')) setStep(scenario)
         else {
-          setWallet((await getClient().getPlayer()).wallet)
+          const player = await getClient().getPlayer()
+          setWallet(step === 'idle' && scenario === 'noSeeker' ? ineligibleWallet : player.wallet)
           setStep('connected')
         }
       }
-    } catch {
-      setStep('error')
+    } catch (error) {
+      setStep(signInFailure(error))
     } finally {
       setBusy(false)
     }
