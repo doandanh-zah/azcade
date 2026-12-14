@@ -55,6 +55,7 @@ This replaces the Season 0 canvas size of 128 x 128 (decision 0002, default 3).
 - Achievements come from games that use the AZCADE SDK.
 - The paint per achievement is set in AZCADE config, not by the game developer, so a game cannot inflate paint. Amounts: `[TBD]`.
 - Achievement paint counts toward the same onchain daily cap as round paint. Once the cap is reached, the achievement still unlocks but gives no paint that day.
+- Achievement paint does **not** count toward a game's share of the Season Pass dev pool. Only paint from verified rounds counts there, as before. This stops a game from growing its pool share through achievements.
 
 ### 6. Device games
 
@@ -66,7 +67,7 @@ This replaces the Season 0 canvas size of 128 x 128 (decision 0002, default 3).
 
 - Some games cost money. The price is shown together with the wallet balance (SOL, USDC and Paint). Paint is shown as a balance only, with no buy or sell action.
 - Currency: `[TBD: USDC or SOL]`.
-- The in-game purchase split stays 90% dev, 10% platform, from config. These numbers do not change.
+- A paid game purchase uses the existing in-game purchase split: 90% dev, 10% platform, from config. These numbers do not change.
 
 ### 8. Unchanged
 
@@ -93,11 +94,10 @@ Design pointers (owned by the frontend lane in `docs/DESIGN.md`, not by this rec
 
 ## Consequences
 
-- **Contract (#4) updates `docs/ONCHAIN.md`:** remove `Faction`, `create_faction`, `join_faction` and the faction fields; pixels store a palette index; `spray_pixels` takes a color per pixel and burns Paint; `Player` gains pixels sprayed this season; a Paint mint (Token-2022, NonTransferable) with `grant_paint` minting under the daily cap; an achievement paint grant under the same cap; world map grid and chunk opening on first spray. Open questions for the contract lane, all `[TBD]` until tested on devnet:
+- **Contract (#4) updates `docs/ONCHAIN.md`:** remove `Faction`, `create_faction`, `join_faction` and the faction fields; pixels store a palette index; `spray_pixels` takes a color per pixel and burns Paint; `Player` gains pixels sprayed this season; a Paint mint (Token-2022, NonTransferable) with `grant_paint` minting under the daily cap; an achievement paint grant under the same cap that is kept out of `GameSeasonStats.paint_generated` (or its equivalent), so it never counts for the dev pool; world map grid and chunk opening on first spray. Open questions for the contract lane, all `[TBD]` until tested on devnet:
   - How Token-2022 mint and burn work with accounts delegated to the Ephemeral Rollup, and where spray burns run.
   - Who owns the Paint token account, given that `Player` is keyed by the SGT mint and `rotate_wallet` can change the wallet, while a non-transferable token cannot follow it.
   - Chunk rent, payer, first spray latency and spam limits.
-  - Whether achievement paint counts in `GameSeasonStats` for the Season Pass dev pool split.
 - **Backend (#5) updates `docs/API.md`:** remove faction routes; player leaderboard by pixels sprayed; pixel info with "last sprayed by" from indexed events; Paint balance read from the token; achievement routes in the SDK flow with paint from config; game store data (game detail, library, search, categories, paid game price); builder routes for the MCP server, the agent skill and submissions.
 - **Frontend (#6):** `docs/DESIGN.md` and `docs/design/tokens.json` follow Figma v4.1 (#49). The builder web portal (`apps/web`) is a new frontend surface; its Figma is #44.
 - Device game listing needs Android package visibility access. The exact permission and whether the Solana dApp Store accepts it: `[TBD]`, checked before it is built.

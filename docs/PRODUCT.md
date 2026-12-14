@@ -45,7 +45,7 @@ The store is the front door and the canvas is a secondary tab (decision 0007). P
 |---|---|
 | Paint | Token-2022 mint with the NonTransferable extension, shown in the player's wallet. Earning mints it, spraying burns it. Cannot be sold, transferred or bridged. Never redeemable for USDC or anything else. Any future transferability or value needs its own decision record |
 | Earning paint | Only from game rounds verified by the server and from achievements in AZCADE SDK games. Never for just opening the app. Never from device games |
-| Achievement paint | Set per achievement in AZCADE config, never by the game developer. Amounts `[TBD]` |
+| Achievement paint | Set per achievement in AZCADE config, never by the game developer. Amounts `[TBD]`. Counts toward the daily cap, not toward the Season Pass dev pool |
 | Daily paint cap | Onchain config `daily_paint_cap`, enforced by the program at mint. Covers round and achievement paint together. At the cap, an achievement still unlocks but gives no paint that day |
 | Spending paint | 1 paint = 1 pixel (default, set per season) |
 | Pixel color | Any of the 32 palette colors. A later spray overwrites |
@@ -53,9 +53,9 @@ The store is the front door and the canvas is a secondary tab (decision 0007). P
 | Identity | One Seeker = one player via the Seeker Genesis Token (SGT) |
 | Project token | No tradable project token and no other fungible token. Paint is the only project token, and it is non-transferable |
 | Season Pass | Cosmetic only (frames, effects, badge styles). Never more paint. Planning price: about 3 USDC |
-| Season Pass split | 60% dev pool, split by paint each game generated in the season; 40% platform |
+| Season Pass split | 60% dev pool, split by paint each game generated from verified rounds in the season (achievement paint does not count); 40% platform |
 | In-game purchases | 90% dev, 10% platform, split at purchase time onchain |
-| Paid games | Price in `[TBD: USDC or SOL]`, shown with the wallet balance (SOL, USDC, Paint). Split 90% dev, 10% platform from config. Paint is shown as a balance only, never bought or sold |
+| Paid games | Price in `[TBD: USDC or SOL]`, shown with the wallet balance (SOL, USDC, Paint). Uses the in-game purchase split: 90% dev, 10% platform, from config. Paint is shown as a balance only, never bought or sold |
 | Cash prizes | None funded by player money. No wagering, no paid chance. |
 | Season end | Canvas frozen and archived, players ranked by pixels sprayed, contributors get a non-transferable badge with no financial value |
 | Sponsors | Not before the hackathon. Post-hackathon hypothesis: protected canvas zones and branded challenges, never selling a win |

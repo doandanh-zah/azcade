@@ -53,7 +53,7 @@ flowchart LR
 | Achievement definitions and paint per achievement | AZCADE config | Never set by the game developer |
 | Installed games list | The phone only | Opt in, never uploaded, never earns paint |
 | Season Pass purchases, USDC | `Season` vault token account | Split at settlement |
-| Paint generated per game | `GameSeasonStats` accounts | Drives the 60% dev pool split |
+| Paint generated per game | `GameSeasonStats` accounts | Drives the 60% dev pool split. Round paint only, achievement paint is not counted (decision 0007) |
 | Game sessions, anti-cheat signals | Postgres | Raw events, never the source of truth for paint |
 | Builder submissions, review status | Postgres | Offchain workflow, fed by the builder web portal, agent skill and MCP server |
 | Sessions, nonces | Postgres | Short-lived |
@@ -73,7 +73,7 @@ flowchart LR
 2. Game reports the result (`POST /v1/sdk/sessions/:id/result`).
 3. API runs anti-cheat checks (min duration, rate limits, per-game rules).
 4. API, as `paint_authority`, sends `grant_paint` through the Magic Router. The program mints Paint and enforces the daily cap.
-5. Achievements unlocked in the game go through the same path, with the paint amount from AZCADE config. At the cap, the achievement unlocks with no paint.
+5. Achievements unlocked in the game go through the same path, with the paint amount from AZCADE config. At the cap, the achievement unlocks with no paint. Achievement paint is not added to the game's dev pool count.
 
 ### Spray
 
