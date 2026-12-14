@@ -128,7 +128,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
   },
   inline: {
     height: metrics.badge.inlineHeight,
@@ -138,7 +137,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     flexDirection: 'row',
     alignItems: 'center',
-    alignSelf: 'flex-start',
     backgroundColor: colors.control.secondary,
   },
   onIcon: {

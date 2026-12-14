@@ -33,7 +33,9 @@ export default function GalleryScreen() {
     <SafeAreaView style={styles.screen}>
       <ScrollView contentContainerStyle={styles.content}>
         <Text variant="ui.largeTitle">Components</Text>
-        <MockBadge />
+        <Row>
+          <MockBadge />
+        </Row>
 
         <Section title="Button (primary, ghost)">
           <Button label="Play" icon="play" />
@@ -86,7 +88,9 @@ export default function GalleryScreen() {
             <StatusChip kind="neutral" label="Mock round" />
           </Row>
           <View style={styles.art}>
-            <StatusChip kind="onColor" label="Earns paint" />
+            <Row>
+              <StatusChip kind="onColor" label="Earns paint" />
+            </Row>
           </View>
         </Section>
 
