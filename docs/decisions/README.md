@@ -4,6 +4,19 @@ Any change to the stack, the economy rules, PDA seeds or the hard rules in `AGEN
 
 File name: `NNNN-short-title.md` (for example `0002-use-pass-receipt-pda.md`).
 
+## Index
+
+| Record | Title | Status |
+|---|---|---|
+| [0001](0001-initial-stack-and-economy.md) | Initial stack and economy | accepted |
+| [0002](0002-azcade-scope-and-rename.md) | Rename to AZCADE and lock the hackathon scope | accepted, partly replaced by 0003 and 0007 |
+| [0003](0003-season0-scope-and-er-delegation.md) | Season 0 build scope and Ephemeral Rollup delegation fixes | accepted, partly replaced by 0007 |
+| [0004](0004-orchestrators-gates-and-license.md) | Area orchestrators, build gates, license | accepted |
+| [0005](0005-er-findings-and-program-versions.md) | Ephemeral Rollup findings and program versions for Season 0 | accepted, item 5 replaced by 0007 |
+| [0007](0007-store-first-no-factions-paint-token.md) | Store first, no factions, world map canvas, Paint token, achievements | proposed |
+
+Other files in this folder (`issue-*`, `pr-*`) are worker handovers and review notes, not decision records.
+
 ## Template
 
 ```markdown

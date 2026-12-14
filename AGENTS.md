@@ -47,11 +47,11 @@ Before writing any code, read in this order:
 
 These come from `docs/PRODUCT.md`. Changing any of them needs an explicit decision record in `docs/decisions/`, approved by the maintainer.
 
-- **Paint is not a token.** Paint is a `u64` counter on the player account. It is not an SPL token, it cannot be transferred, sold or bridged.
-- **No project token.** Do not add a fungible token, points-to-token conversion or airdrop logic.
+- **Paint is a non-transferable token.** Paint is a Token-2022 mint with the NonTransferable extension (decision 0007). Earning mints it, spraying burns it. It cannot be transferred, sold or bridged, and is never redeemable for anything. Any future transferability or value needs its own decision record.
+- **No tradable project token.** Do not add a tradable token, any other fungible token, points-to-token conversion or an airdrop of a tradable token. Paint is the only project token, and it is non-transferable.
 - **Season Pass is cosmetic only.** It never grants extra paint or any gameplay advantage.
 - **One Seeker = one player.** A player account is keyed by the Seeker Genesis Token (SGT) mint, not by the wallet.
-- **Daily paint cap** is enforced onchain, not only in the app.
+- **Daily paint cap** is enforced onchain at mint, not only in the app. It covers paint from rounds and from achievements.
 - **No cash prizes funded by player money.** No wagering, no pots, no loot boxes with paid entry.
 - **Revenue splits** (Season Pass 60% devs / 40% platform, in-game purchases 90% dev / 10% platform) live in config and in `docs/PRODUCT.md`. Do not hardcode different numbers.
 

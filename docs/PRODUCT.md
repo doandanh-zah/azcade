@@ -6,53 +6,59 @@ Full strategy, competitor research and reasoning: see `docs/STRATEGY.md`.
 
 ## One-line pitch
 
-Indie and vibe-coded mobile games get published on the Solana dApp Store through AZCADE. Every verified round in any of those games earns paint. Players spray that paint on one live onchain canvas for their faction, so the canvas also sends players to new games.
+Azcade Lobby is a game store for Seeker. Indie and vibe-coded mobile games get published on the Solana dApp Store through AZCADE. Every verified round and every achievement in those games earns paint. Players spray that paint on one live onchain world map canvas that everyone shares, so the canvas also sends players back to the store.
 
-The narrow difference from existing products: paint comes from verified rounds of indie games, which turns the canvas into a distribution channel. Do not claim "first onchain canvas" or "first faction war": those exist.
+The narrow difference from existing products: paint comes from verified play in indie games, which turns the canvas into a distribution channel. Do not claim "first onchain canvas" or "first pixel war": those exist.
 
 ## Who it is for
 
 | User | What they get |
 |---|---|
-| Player (Seeker owner) | One account across many games, paint earned by playing, a faction to fight for, a badge at season end |
-| Game dev | AZCADE reviews, integrates the SDK and publishes their Android game (APK) on the Solana dApp Store. They keep ownership, get full credit and are paid in USDC |
-| Faction | A community (first factions: Superteam chapters) that holds territory on the canvas during a season |
+| Player (Seeker owner) | A game store, one account across many games, paint earned by playing, a place on the shared world map, a rank and a badge at season end |
+| Game dev (builder) | A builder web portal with the agent skill, the MCP server and the Unity SDK. They submit a game, AZCADE reviews it and publishes their Android game (APK) on the Solana dApp Store. They keep ownership, get full credit and are paid in USDC |
+| Community | A group (for example a Superteam chapter) that rallies its members to draw together. No onchain team and no team score |
 
 ## Core loop
 
-1. Discover a game in Azcade Lobby.
-2. Play a round. The server verifies the result.
-3. Earn paint, up to a daily cap.
-4. Spray paint on the canvas in the faction's color.
-5. Share a canvas moment, pull teammates in to hold the zone.
+1. Discover a game in the Azcade Lobby store.
+2. Play a round. The server verifies the result. Unlock achievements.
+3. Earn paint (a non-transferable token in the wallet), up to a daily cap.
+4. Spray paint on the world map canvas in any of the 32 palette colors. Later sprays overwrite.
+5. Share a canvas moment, pull friends in to draw together and climb the ranks.
 6. Come back, try another game to earn more paint.
 
-If the canvas becomes a side tab, AZCADE is just a game aggregator. Every feature must push players from games to the canvas and from the canvas to new games.
+The store is the front door and the canvas is a secondary tab (decision 0007). Paint is what makes AZCADE more than a game list, so every feature should still lead from games to the canvas and from the canvas back to new games.
 
 ## Hackathon scope (decided)
 
 - **First games:** 2 native Unity games made by the founder. No third-party game is required for the demo.
 - **Publishing route for third-party games (later):** one APK per game, published by AZCADE with the dev's written consent, linked to the Lobby through the SDK and deep links. No HTML5 bundles and no WebView loading remote URLs (Publisher Policy risk). Only after Solana Mobile confirms the model in writing.
-- **Canvas:** fully onchain on MagicBlock Ephemeral Rollups, committed to Solana.
-- **Season 0 "Canvas War":** 7 days, canvas 128 x 128, 2 to 3 factions, from about 28/12/2026.
+- **App:** a game store that follows Apple Games patterns (structure and flow only, `AGENTS.md` 1.5): Home, Library, Canvas, Search, game detail and a Profile sheet. Screens live in Figma and `docs/DESIGN.md`.
+- **Builder web portal (desktop):** shows the agent skill, the MCP server and the Unity SDK. Shipping a game is submit and review, never instant deploy. Commands, package names and URLs are `[TBD]` until the backend owns them.
+- **Canvas:** one shared world map: a pixel grid on a geographic grid, over our own vector map style. Fully onchain on MagicBlock Ephemeral Rollups, committed to Solana. A chunk opens the first time someone sprays in it. Map provider, grid size and chunk costs: `[TBD]`.
+- **Season 0:** 7 days, one shared canvas, no factions. Start date: from about 28/12/2026, may move once the Gate 1 date is set (decision 0007).
+- **Device games:** opt in only. The app can list games installed on the phone; the list stays on the device and is never uploaded. Device games never earn paint.
 
 ## Economy rules (do not change without a decision record)
 
 | Rule | Value |
 |---|---|
-| Paint | `u64` counter on the player account. Not a token. Not transferable. Never redeemable for USDC. |
-| Earning paint | Only from game rounds verified by the server. Never for just opening the app. |
-| Daily paint cap | Onchain config `daily_paint_cap`, enforced by the program |
+| Paint | Token-2022 mint with the NonTransferable extension, shown in the player's wallet. Earning mints it, spraying burns it. Cannot be sold, transferred or bridged. Never redeemable for USDC or anything else. Any future transferability or value needs its own decision record |
+| Earning paint | Only from game rounds verified by the server and from achievements in AZCADE SDK games. Never for just opening the app. Never from device games |
+| Achievement paint | Set per achievement in AZCADE config, never by the game developer. Amounts `[TBD]` |
+| Daily paint cap | Onchain config `daily_paint_cap`, enforced by the program at mint. Covers round and achievement paint together. At the cap, an achievement still unlocks but gives no paint that day |
 | Spending paint | 1 paint = 1 pixel (default, set per season) |
-| Pixel color | The player's faction color (Seasons 0 and 1) |
+| Pixel color | Any of the 32 palette colors. A later spray overwrites |
+| Ranking | Players ranked by pixels sprayed in the season |
 | Identity | One Seeker = one player via the Seeker Genesis Token (SGT) |
-| Project token | None |
+| Project token | No tradable project token and no other fungible token. Paint is the only project token, and it is non-transferable |
 | Season Pass | Cosmetic only (frames, effects, badge styles). Never more paint. Planning price: about 3 USDC |
 | Season Pass split | 60% dev pool, split by paint each game generated in the season; 40% platform |
 | In-game purchases | 90% dev, 10% platform, split at purchase time onchain |
+| Paid games | Price in `[TBD: USDC or SOL]`, shown with the wallet balance (SOL, USDC, Paint). Split 90% dev, 10% platform from config. Paint is shown as a balance only, never bought or sold |
 | Cash prizes | None funded by player money. No wagering, no paid chance. |
-| Season end | Canvas frozen and archived, factions ranked, contributors get a non-transferable badge with no financial value |
-| Sponsors | Not before the hackathon. Post-hackathon hypothesis: protected canvas zones and branded challenges, never selling a faction's win |
+| Season end | Canvas frozen and archived, players ranked by pixels sprayed, contributors get a non-transferable badge with no financial value |
+| Sponsors | Not before the hackathon. Post-hackathon hypothesis: protected canvas zones and branded challenges, never selling a win |
 
 ## Honest wording for pitch and UI
 
@@ -65,7 +71,7 @@ If the canvas becomes a side tab, AZCADE is just a game aggregator. Every featur
 Before and during Season 0:
 
 - Interview 5 devs with a playable mobile game and 10 Seeker owners (ask about behavior and past spend, not "do you like the idea")
-- Commit 3 faction leaders (Superteam chapters)
+- Line up 3 community partners (for example Superteam chapters) to rally players in Season 0
 - Ask Solana Mobile in writing about third-party publishing, updates and user-generated canvas content
 - Test SGT verification on a real Seeker
 
@@ -85,7 +91,7 @@ These are self-set thresholds, not industry benchmarks. Only real numbers from t
 
 | Result | Action |
 |---|---|
-| GO | Retention and cross-game play hit or trend toward thresholds, factions recruit on their own, at least 1 outside dev wants in |
+| GO | Retention and cross-game play hit or trend toward thresholds, communities rally players on their own, at least 1 outside dev wants in |
 | PIVOT 1 | Canvas is fun but does not send players to other games: standalone community game or event |
 | PIVOT 2 | Devs want publishing but the canvas is weak: mobile publisher service |
 | NO-GO | No publishing route, fraud not controllable, or low retention after 2 to 3 rounds |
@@ -93,7 +99,7 @@ These are self-set thresholds, not industry benchmarks. Only real numbers from t
 ## Out of scope for the hackathon build
 
 - Sponsors on the canvas
-- Buying paint with money, tradable paint or any token
+- Buying paint with money, tradable paint or any tradable token
 - Third-party games before written confirmation from Solana Mobile
 - Non-Seeker Android devices, web games
 - Marketplace, own chain, desktop launcher, DAO
