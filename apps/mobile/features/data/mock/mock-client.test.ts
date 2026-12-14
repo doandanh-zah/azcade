@@ -122,6 +122,16 @@ describe('mock achievements', () => {
     expect(event.grant).toMatchObject({ awarded: 0, capReached: true, paint: { balance: 240 } })
     await expect(client.unlockAchievement('cc-secret')).rejects.toMatchObject({ code: 'BAD_REQUEST' })
   })
+
+  it('shares one daily cap with round paint (decision 0007)', async () => {
+    const client = mock({ paint: { earnedToday: 92 } })
+    const event = await client.unlockAchievement('cc-streak')
+    expect(event.grant).toMatchObject({ requested: 5, awarded: 5, capReached: false, paint: { earnedToday: 97 } })
+    const clamped = await playRound(client)
+    expect(clamped).toMatchObject({ status: 'confirmed', grant: { requested: 10, awarded: 3, capReached: true } })
+    const capped = await playRound(client)
+    expect(capped).toMatchObject({ status: 'capReached', paint: { balance: 248, earnedToday: 100, dailyCap: 100 } })
+  })
 })
 
 describe('mock purchase', () => {

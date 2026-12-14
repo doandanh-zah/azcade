@@ -72,6 +72,7 @@ function mockGame(
   }
 }
 
+// MOCK: categories, prices and descriptions are placeholders. Names and theme keys come from Figma v4.1.
 export const MOCK_GAMES: readonly Game[] = [
   mockGame(
     'comet-courier',
@@ -89,7 +90,7 @@ export const MOCK_GAMES: readonly Game[] = [
     'emberRun',
     'Ember Run',
     'action',
-    usdc('2990000'),
+    usdc('2990000'), // MOCK price, real price [TBD]
     false,
     'Outrun the fire, one tap at a time.',
   ),
@@ -99,7 +100,7 @@ export const MOCK_GAMES: readonly Game[] = [
     'runeRunner',
     'Rune Runner',
     'adventure',
-    usdc('4990000'),
+    usdc('4990000'), // MOCK price, real price [TBD]
     false,
     'Run old ruins and collect runes.',
   ),
@@ -179,9 +180,9 @@ export const MOCK_OTHER_PLAYERS = [1240, 980, 865, 702, 540, 418, 276].map((pixe
 
 export const MOCK_CANVAS_GRID: CanvasGrid = {
   width: 512, // MOCK, real grid size [TBD: contract lane]
-  height: 256,
-  chunkSize: 64,
-  bounds: { west: -180, south: -85, east: 180, north: 85 },
+  height: 256, // MOCK
+  chunkSize: 64, // docs/ONCHAIN.md CanvasChunk (64 x 64)
+  bounds: { west: -180, south: -85, east: 180, north: 85 }, // MOCK
 }
 
 /** Chunks opened at start. (2,1) and (3,1) touch, so a selection can cross their border. */
@@ -206,6 +207,6 @@ export const MOCK_DEVICE_GAMES: readonly DeviceGame[] = [
   'Leaf Grid',
   'Knight Board',
 ].map((name) => {
-  const slug = name.toLowerCase().replace(' ', '')
+  const slug = name.toLowerCase().replace(/\s+/g, '')
   return { packageName: `mock.device.${slug}`, name, icon: { kind: 'mock', key: `device/${slug}` }, earnsPaint: false }
 })

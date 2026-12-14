@@ -230,7 +230,7 @@ export const MAX_PIXELS_PER_SPRAY = 32
 /** 0 to 31, the `color.canvas.palette.<nn>` tokens. */
 export type PaletteIndex = number
 
-/** Pixel grid laid over a geographic grid. Size and chunk size are `[TBD: contract lane]`. */
+/** Pixel grid laid over a geographic grid. Grid size is `[TBD: contract lane]`; chunk size follows `docs/ONCHAIN.md` (64 x 64) today. */
 export interface CanvasGrid {
   width: number
   height: number
