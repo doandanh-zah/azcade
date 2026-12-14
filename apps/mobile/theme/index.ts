@@ -39,4 +39,4 @@ export const spacing = buildDimensions(root, 'spacing') as unknown as Spacing
 export const radius = buildDimensions(root, 'radius') as unknown as Radius
 export const effects = buildEffects(root) as unknown as Effects
 
-export { metrics } from '@/theme/metrics'
+export { cardMetrics, metrics } from '@/theme/metrics'

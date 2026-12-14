@@ -43,3 +43,46 @@ export const metrics = {
     inlinePaddingStart: 6,
   },
 } as const
+
+/** Part 2 (store components). Same rule: Figma fixed sizes without a dimension variable yet. */
+export const cardMetrics = {
+  /** Row card and media card icon (2217:6746, 2217:6743). */
+  rowIcon: 56,
+  /** Big icon row tile and its gap (2228:6504). */
+  bigIcon: 96,
+  bigIconGap: 14,
+  /** Media card screenshot heights (2217:6743, 2217:6749). */
+  mediaShot: 214,
+  mediaShot2Col: 136,
+  /** Media card 2 column bottom row icon and its top padding (2217:6749). */
+  smallIcon: 32,
+  actionsPaddingTop: 10,
+  /** Ranked chart card size and icon tilt (2217:6542). */
+  rankedWidth: 182,
+  rankedHeight: 300,
+  rankedTilt: '-8deg',
+  /** Category tile size and its two tilted icons (2229:6540). */
+  tileWidth: 180,
+  tileHeight: 112,
+  tileIconBack: { size: 52, left: 82, top: 22, tilt: '-14deg' },
+  tileIconFront: { size: 56, left: 122, top: 6, tilt: '12deg' },
+  tileNameTop: 74,
+  tilePaddingStart: 14,
+  /** Feature card illustration height, glow size and badge (2229:6497). */
+  featureArt: 180,
+  featureGlow: 360,
+  featureBadge: 96,
+  /** Live card art height (2229:6541). */
+  liveArt: 260,
+  /** Toast leading icon and achievement art (811:2238, 2266:6782). */
+  toastIcon: 36,
+  achievementArt: 52,
+  achievementIcon: 44,
+  achievementBadge: 26,
+  /** Tab bar v4 item height and icon (2217:6479). */
+  tabItemHeight: 54,
+  tabIcon: 22,
+  /** Sheet grabber (2255:6725). */
+  grabberWidth: 36,
+  grabberHeight: 5,
+} as const
