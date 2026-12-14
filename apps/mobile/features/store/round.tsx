@@ -1,6 +1,6 @@
 import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image } from 'expo-image'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
@@ -14,15 +14,23 @@ import { gameArt } from './catalog'
 import { finishMockRound, unlockMockAchievement } from './round-result'
 
 const noticeKey = ['round-notice']
-type Notice = { kind: ToastKind; title: string; body: string }
+type Notice = { owner: string; kind: ToastKind; title: string; body: string }
 
-export function RoundNotice() {
+export function RoundNotice({ owner }: { owner?: string }) {
   const cache = useQueryClient()
   const insets = useSafeAreaInsets()
   const { data } = useQuery<Notice | null>({ queryKey: noticeKey, queryFn: skipToken, initialData: null })
+  useEffect(() => {
+    if (!data) return
+    const timer = setTimeout(() => {
+      if (cache.getQueryData(noticeKey) === data) cache.setQueryData(noticeKey, null)
+    }, 5000)
+    return () => clearTimeout(timer)
+  }, [cache, data])
   return (
-    data && (
-      <View style={{ position: 'absolute', left: s[5], right: s[5], top: insets.top + s[4] }}>
+    data &&
+    (!owner || owner === data.owner) && (
+      <View style={{ position: 'absolute', left: s[5], right: s[5], top: insets.top + s[5] + s.touchTargetMin + s[3] }}>
         <Toast {...data} onClose={() => cache.setQueryData(noticeKey, null)} />
       </View>
     )
@@ -42,7 +50,15 @@ export function useRound(game: Game) {
     return () => clearTimeout(timer)
   }, [session, unlock])
   const art = gameArt(game)
-  const notify = (notice: Notice | null) => cache.setQueryData(noticeKey, notice)
+  const owner = useId()
+  const activeKey = ['round-owner']
+  useEffect(() => {
+    cache.setQueryData(['round-owner'], owner)
+    cache.setQueryData(noticeKey, null)
+  }, [cache, owner])
+  const notify = (notice: Omit<Notice, 'owner'> | null) => {
+    if (cache.getQueryData(activeKey) === owner) cache.setQueryData(noticeKey, notice && { ...notice, owner })
+  }
   const dismiss = () => {
     setSession(undefined)
     setUnlock(undefined)
@@ -79,7 +95,9 @@ export function useRound(game: Game) {
         notify({ kind: 'error', title: 'Round not verified', body: 'No paint added. Play a full round to earn paint.' })
         return
       }
-      if (result.status === 'pending') return
+      cache.setQueryData<string[]>(['played-games'], (previous) =>
+        previous ? [...new Set([game.id, ...previous])] : undefined,
+      )
       const event = await unlockMockAchievement(client, game.id, result).catch(() => undefined)
       setUnlock(event)
       if (result.status === 'confirmed') {
@@ -137,10 +155,10 @@ export function useRound(game: Game) {
           fullWidth
           label={checking ? 'Checking your round' : 'Finish round'}
           loading={checking}
-          onPress={finish}
+          onPress={() => void finish()}
         />
       </SafeAreaView>
     </Modal>
   )
-  return { play, checking, overlay, achievement }
+  return { play, checking, overlay, achievement, owner }
 }

@@ -1,5 +1,5 @@
-import { useQuery } from '@tanstack/react-query'
-import { router, useFocusEffect } from 'expo-router'
+import { skipToken, useQuery } from '@tanstack/react-query'
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Image } from 'expo-image'
@@ -29,6 +29,13 @@ import { gameHeader } from '@/theme/gradients'
 export default function Home() {
   const client = getClient()
   const link = useStoreLink()
+  const { visit } = useLocalSearchParams<{ visit?: string }>()
+  // Gate 1 mock history. A first visit starts empty even when the phone has preinstalled games.
+  const { data: played } = useQuery<string[] | null>({
+    queryKey: ['played-games'],
+    queryFn: skipToken,
+    initialData: visit === 'first' ? [] : null,
+  })
   const insets = useSafeAreaInsets()
   const [compact, setCompact] = useState(false)
   const [sheet, setSheet] = useState(false)
@@ -95,18 +102,19 @@ export default function Home() {
     action: { label: 'View', onPress: open(game) },
   })
   const games = library
-    .filter((g) => g.installed)
+    .filter((g) => (played ? played.includes(g.id) : g.installed))
     .map((g) => ({ ...gameArt(g), name: g.name, key: g.id, onPress: open(g) }))
-  const local = device.data?.enabled
-    ? device.data.games.map((g) => ({
-        key: g.packageName,
-        name: g.name,
-        onDevice: true,
-        icon: imageSource(g.icon),
-        colors: colors.game.tideTiles,
-        onPress: link('/device-game', g.packageName),
-      }))
-    : []
+  const local =
+    played?.length !== 0 && device.data?.enabled
+      ? device.data.games.map((g) => ({
+          key: g.packageName,
+          name: g.name,
+          onDevice: true,
+          icon: imageSource(g.icon),
+          colors: colors.game.tideTiles,
+          onPress: link('/device-game', g.packageName),
+        }))
+      : []
   const [featured, ...more] = discovery.newOnAzcade
   const [lead, second] = discovery.topCharts
   const panels = discovery.hero.flatMap((collection) => collection.games).slice(0, 3)

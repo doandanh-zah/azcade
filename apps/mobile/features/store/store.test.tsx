@@ -8,18 +8,21 @@ import { AchievementToast } from '@/components/ui/toast'
 import { setClient } from '../data/client'
 import { createMockClient } from '../data/mock/mock-client'
 
+const params = vi.hoisted(() => ({ slug: 'comet-courier', visit: 'returning' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
-  router: { push: vi.fn() },
+  router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true },
   useFocusEffect: () => undefined,
-  useLocalSearchParams: () => ({ slug: 'comet-courier' }),
+  useLocalSearchParams: () => params,
   useSitemap: () => ({ children: [{ href: '/device-game' }] }),
 }))
 
 afterEach(async () => {
   await cleanup()
   setClient(undefined)
+  params.slug = 'comet-courier'
+  params.visit = 'returning'
   vi.clearAllMocks()
 })
 
@@ -70,4 +73,60 @@ it('displays the cap explanation below the title instead of squeezing it into a 
   )
   expect(screen.getByText(message)).toBeTruthy()
   expect(screen.queryByText('Cap reached')).toBeNull()
+})
+
+it('hides preinstalled games on the first visit, including opted-in local games', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  await client.deviceGames.setEnabled(true)
+  setClient(client)
+  const cache = new QueryClient()
+  cache.setQueryData(['played-games'], [])
+  const screen = await render(
+    <QueryClientProvider client={cache}>
+      <Home />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Built for Seeker')
+  expect(screen.queryByText('Continue playing')).toBeNull()
+  expect(screen.queryByLabelText('Paper Sky')).toBeNull()
+})
+
+it('returns Home during a delayed poll and leaves the next game free of the old notice', async () => {
+  const client = createMockClient({ latencyMs: 0, roundResult: 'pending' })
+  setClient(client)
+  const cache = new QueryClient()
+  params.visit = 'first'
+  const submit = vi.spyOn(client, 'submitRoundResult')
+  const poll = vi
+    .spyOn(client, 'getRoundResult')
+    .mockImplementationOnce(async (sessionId) => ({ status: 'pending', sessionId }))
+  const home = (
+    <QueryClientProvider client={cache}>
+      <Home />
+    </QueryClientProvider>
+  )
+  const game = (
+    <QueryClientProvider client={cache}>
+      <GameRoute />
+    </QueryClientProvider>
+  )
+  const screen = await render(home)
+  await screen.findByText('Built for Seeker')
+  expect(screen.queryByText('Continue playing')).toBeNull()
+  await screen.rerender(game)
+  await fireEvent.press(await screen.findByText('Play'))
+  await fireEvent.press(await screen.findByText('Finish round'))
+  await screen.findByText('Paint pending')
+  await fireEvent.press(screen.getByLabelText('Back'))
+  expect(router.back).toHaveBeenCalledOnce()
+  await screen.rerender(home)
+  await screen.findByText('+10 paint')
+  await screen.findByLabelText('Paint balance 255')
+  expect(screen.getByText('Continue playing')).toBeTruthy()
+  expect(submit).toHaveBeenCalledOnce()
+  expect(poll).toHaveBeenCalledTimes(2)
+  params.slug = 'block-bloom'
+  await screen.rerender(game)
+  await screen.findByText('Block Bloom')
+  expect(screen.queryByText('+10 paint')).toBeNull()
 })

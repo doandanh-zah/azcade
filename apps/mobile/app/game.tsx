@@ -194,7 +194,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
         </View>
       </ScrollView>
       {offline && <Toast kind="offline" title="You are offline" body="Reconnect to play and earn paint." />}
-      <RoundNotice />
+      <RoundNotice owner={round.owner} />
       {round.overlay}
     </SafeAreaView>
   )

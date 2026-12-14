@@ -1,6 +1,6 @@
 import type { AzcadeClient, RoundResult, RoundSession } from '../data/types'
 
-/** Gate 1 only. The mock confirms a pending result on its next read. Never submit the same session twice. */
+/** Gate 1 only. Poll the same session with backoff, including after the player returns Home. */
 export async function finishMockRound(client: AzcadeClient, session: RoundSession, onPending: () => void) {
   let result = await client.submitRoundResult(session.sessionId, {
     outcome: 'complete',
@@ -9,7 +9,14 @@ export async function finishMockRound(client: AzcadeClient, session: RoundSessio
   })
   if (result.status === 'pending') {
     onPending()
-    result = await client.getRoundResult(session.sessionId)
+    let delay = 250
+    do {
+      result = await client.getRoundResult(session.sessionId)
+      if (result.status === 'pending') {
+        await new Promise((resolve) => setTimeout(resolve, delay))
+        delay = Math.min(4000, delay * 2)
+      }
+    } while (result.status === 'pending')
   }
   return result
 }
