@@ -51,3 +51,5 @@ export function move(
     scale,
   }
 }
+
+export const shortWallet = (wallet: string) => wallet.slice(0, 4) + '…' + wallet.slice(-4)
