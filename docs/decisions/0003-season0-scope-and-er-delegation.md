@@ -3,6 +3,8 @@
 Status: accepted
 Date: 2026-12-12
 
+Note (2026-12-14): partly replaced by 0007. Faction instructions, routes and screens (`create_faction`, `join_faction`, factions, faction join, Pick your faction, faction leaderboard) no longer apply, and the app build scope follows the store flow.
+
 ## Context
 
 Season 0 starts around 28/12/2026, 16 days after this record. To produce verified rounds, Season 0 needs the program, the API (`sdk/*` routes), the Unity SDK and the app with a live canvas. `docs/STRATEGY.md` had placed the Unity SDK and the anti-cheat API in the Hub MVP phase, after Season 0. A solo founder cannot build every screen and instruction in the docs in that time.
