@@ -1,5 +1,5 @@
 // Dev only: every shared component and its Figma states on one screen (issue #27).
-import { Redirect } from 'expo-router'
+import { Link, Redirect } from 'expo-router'
 import { useState, type ReactNode } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -35,6 +35,11 @@ export default function GalleryScreen() {
         <Text variant="ui.largeTitle">Components</Text>
         <Row>
           <MockBadge />
+          <Link href="/dev/gallery-store">
+            <Text variant="ui.body" color={colors.action.text}>
+              Store parts
+            </Text>
+          </Link>
         </Row>
 
         <Section title="Button (primary, ghost)">
