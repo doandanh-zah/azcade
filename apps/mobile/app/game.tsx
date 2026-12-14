@@ -167,7 +167,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
             <View style={styles.card}>
               <View style={styles.row}>
                 <Text variant="ui.title">Achievements</Text>
-                <PillButton label="See all" disabled={!seeAll} onPress={seeAll} />
+                <PillButton label="See all" disabled={!seeAll || !achievements.length} onPress={seeAll} />
               </View>
               <Text variant="mono.numberMd">
                 {unlocked.length} of {achievements.length} unlocked
