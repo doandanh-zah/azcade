@@ -44,12 +44,10 @@ export function Icon({ name, color, size = GRID, spin = false }: IconProps) {
   return spin ? <Spin>{glyph}</Spin> : glyph
 }
 
-const SPIN_MS = 900
-
 function Spin({ children }: { children: React.ReactNode }) {
   const turn = useSharedValue(0)
   useEffect(() => {
-    turn.value = withRepeat(withTiming(360, { duration: SPIN_MS, easing: Easing.linear }), -1)
+    turn.value = withRepeat(withTiming(360, { duration: metrics.spinDurationMs, easing: Easing.linear }), -1)
     return () => cancelAnimation(turn)
   }, [turn])
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }))

@@ -31,6 +31,8 @@ export const metrics = {
   },
   /** Settings row height (2040:28254). */
   settingsRowHeight: 56,
+  /** One turn of the loading spinner, in ms. Figma has no motion tokens yet. */
+  spinDurationMs: 900,
   /** Glass edge and hairline strokes (2218:6478, 2254:6674). */
   borderWidth: 1,
   /** Price button and glass pill button height (2041:31066, 2218:6478). */
