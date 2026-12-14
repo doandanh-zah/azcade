@@ -1,3 +1,6 @@
+import type { ImageSource } from 'expo-image'
+import { Image } from 'react-native'
+import { mockArt } from './mock-art'
 import { type Href, router, useSitemap } from 'expo-router'
 import type { Game, ImageRef, PaidPrice } from '../data/types'
 import { colors } from '@/theme'
@@ -11,7 +14,12 @@ export function useStoreLink() {
   }
 }
 
-export const imageSource = (image?: ImageRef) => (image?.kind === 'url' ? { uri: image.url } : undefined)
+export function imageSource(image?: ImageRef): ImageSource | undefined {
+  if (!image) return
+  if (image.kind === 'url') return { uri: image.url }
+  const asset = mockArt[image.key]
+  return asset === undefined ? undefined : Image.resolveAssetSource(asset)
+}
 
 export function gameArt(game: Game) {
   const palette = colors.game[game.themeKey as keyof typeof colors.game]

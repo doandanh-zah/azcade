@@ -2,6 +2,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { afterEach, expect, it, vi } from 'vitest'
+import { imageSource } from './catalog'
+import { mockArt } from './mock-art'
 import GameRoute from '@/app/game'
 import Home from '@/app/home'
 import { AchievementToast } from '@/components/ui/toast'
@@ -129,4 +131,17 @@ it('returns Home during a delayed poll and leaves the next game free of the old 
   await screen.rerender(game)
   await screen.findByText('Block Bloom')
   expect(screen.queryByText('+10 paint')).toBeNull()
+})
+
+it('bundles every catalog icon and cover and preserves remote image URLs', async () => {
+  const discovery = await createMockClient({ latencyMs: 0 }).getDiscovery()
+  for (const game of [...discovery.topCharts, ...discovery.topPaid]) {
+    for (const ref of [game.icon, game.keyArt]) {
+      expect(ref.kind === 'mock' && mockArt[ref.key] !== undefined).toBe(true)
+    }
+  }
+  expect(imageSource({ kind: 'url', url: 'https://example.org/art.png' })).toEqual({
+    uri: 'https://example.org/art.png',
+  })
+  expect(imageSource({ kind: 'mock', key: 'unknown' })).toBeUndefined()
 })

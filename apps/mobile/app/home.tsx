@@ -117,7 +117,7 @@ export default function Home() {
       : []
   const [featured, ...more] = discovery.newOnAzcade
   const [lead, second] = discovery.topCharts
-  const panels = discovery.hero.flatMap((collection) => collection.games).slice(0, 3)
+  const panels = [discovery.topPaid[0], lead, discovery.topCharts[3]].filter(Boolean)
   const picks = { kind: 'picks', label: 'AZCADE picks' } as const
   const ranked = (list: Game[]) => (
     <View style={styles.grid}>
@@ -134,9 +134,8 @@ export default function Home() {
       >
         {lead && (
           <View style={gameHeader(gameArt(lead).colors)}>
-            {header}
-            <View style={styles.fan}>
-              {panels.map((game, i) => (
+            <View style={[StyleSheet.absoluteFill, styles.fan]}>
+              {panels.map((game) => (
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`View ${game.name}`}
@@ -145,13 +144,34 @@ export default function Home() {
                   style={{
                     flex: 1,
                     backgroundColor: gameArt(game).colors.card,
-                    transform: [{ rotate: [m.tileIconFront.tilt, m.rankedTilt, m.tileIconBack.tilt][i] }],
                   }}
                 >
                   <Image source={imageSource(game.keyArt)} style={StyleSheet.absoluteFill} />
                 </Pressable>
               ))}
             </View>
+            <View
+              pointerEvents="none"
+              style={[
+                StyleSheet.absoluteFill,
+                {
+                  backgroundImage: [
+                    {
+                      type: 'linear-gradient',
+                      direction: 'to bottom',
+                      colorStops: [
+                        { color: colors.scrim.art },
+                        { color: colors.scrim.artClear },
+                        { color: colors.scrim.art },
+                        { color: colors.base.bg },
+                      ],
+                    },
+                  ],
+                },
+              ]}
+            />
+            {header}
+            <View pointerEvents="none" style={{ height: m.featureGlow }} />
             <View style={styles.hero}>
               <Text variant="ui.eyebrowCaps">AZCADE picks</Text>
               <Text variant="display.hero">Built for Seeker</Text>
@@ -282,7 +302,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.cardLarge,
     alignItems: 'center',
   },
-  fan: { flexDirection: 'row', height: m.featureGlow, overflow: 'hidden' },
+  fan: { flexDirection: 'row', overflow: 'hidden' },
   hero: { alignItems: 'center', padding: s[8], gap: s[3], justifyContent: 'center' },
   grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: s[4] },
   sticky: { position: 'absolute', width: '100%' },

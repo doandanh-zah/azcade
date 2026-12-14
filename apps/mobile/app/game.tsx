@@ -99,6 +99,25 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
       <ScrollView onScroll={(e) => setCompact(e.nativeEvent.contentOffset.y > m.featureGlow)}>
         <View style={[styles.header, gameHeader(art.colors)]}>
           <Image source={imageSource(game.keyArt)} style={StyleSheet.absoluteFill} />
+          <View
+            pointerEvents="none"
+            style={[
+              StyleSheet.absoluteFill,
+              {
+                backgroundImage: [
+                  {
+                    type: 'linear-gradient',
+                    direction: 'to bottom',
+                    colorStops: [
+                      { color: colors.scrim.artClear },
+                      { color: colors.scrim.art },
+                      { color: colors.base.bg },
+                    ],
+                  },
+                ],
+              },
+            ]}
+          />
           <View style={{ alignSelf: 'flex-start' }}>{back}</View>
           <Image
             source={art.icon}
