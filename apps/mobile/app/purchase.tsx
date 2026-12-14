@@ -65,7 +65,9 @@ export default function Purchase() {
         <Text variant="ui.title">{data.game.name}</Text>
       </View>
       {'status' in state && state.status === 'success' ? (
-        <Button label="Done" onPress={router.back} />
+        <View style={{ alignItems: 'flex-end' }}>
+          <Button label="Done" onPress={router.back} />
+        </View>
       ) : (
         <>
           <View style={styles.card}>
@@ -92,7 +94,9 @@ export default function Purchase() {
           ) : (
             <>
               <StatusChip kind="error" label={title} />
-              <Button label="Try again" onPress={retry} />
+              <View style={{ alignItems: 'flex-end' }}>
+                <Button label="Try again" onPress={retry} />
+              </View>
             </>
           )}
         </>

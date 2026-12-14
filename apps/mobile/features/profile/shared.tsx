@@ -35,7 +35,7 @@ export function Page({
   const header = (
     <LargeTitleHeader
       title={title}
-      compact={compact}
+      compact={compact || locked || title === 'Open source licenses' || (sheet && title !== 'Profile')}
       trailing={
         <IconButton
           icon={sheet ? 'close' : 'back'}
