@@ -66,6 +66,34 @@ Run every command from `apps/mobile`.
 - Tests: `*.test.ts(x)` files run with Vitest (`vitest.config.mts`). Plain TS logic needs no mocks;
   React Native components run through `vitest-native`.
 
+## Data layer (mock until Gate 2)
+
+Screens read data only through `getClient()` from `features/data/client.ts`, which returns an `AzcadeClient`
+(`features/data/types.ts`). Switching to the real API and program later changes the client, not the screens.
+
+- `features/data/types.ts`: every data shape plus the client interface. **Provisional**: `docs/API.md` and
+  `docs/ONCHAIN.md` still describe factions and change after decision 0007, then these types follow them.
+- `features/data/mock/`: a deterministic in-memory client. `fixtures.ts` holds all MOCK data (the 6 Figma games,
+  the 6 device games, 12 categories, player, ranks, canvas). Every value there is fake; unknown values are `[TBD]`.
+- `features/data/paint-cap.ts`: the daily paint cap rule, the same as `grant_paint` onchain.
+
+Pick the source and mode with env vars (in `.env.local`, or inline before `pnpm run dev`):
+
+| Variable                  | Values                                    | Default  |
+| ------------------------- | ----------------------------------------- | -------- |
+| `EXPO_PUBLIC_DATA_SOURCE` | `mock`, `api` (`api` throws until Gate 2) | `mock`   |
+| `EXPO_PUBLIC_MOCK_MODE`   | `normal`, `slow`, `error`, `offline`      | `normal` |
+
+- `normal`: answers after about 300 ms. `slow`: 3 s, for loading states. `error`: every call rejects with
+  `ClientError` code `INTERNAL`. `offline`: rejects with `NETWORK`.
+- Other states (round pending or rejected, payment failed, partial spray, low balance) are options of
+  `createMockClient()`. Tests and previews build their own client and install it with `setClient()`.
+- The mock keeps state in memory: paint, purchases and sprays reset when the app restarts.
+
+```bash
+EXPO_PUBLIC_MOCK_MODE=slow pnpm run dev
+```
+
 ## Local rules
 
 - Figma first: build only screens approved in Figma (`docs/DESIGN.md`). Use tokens from `docs/design/tokens.json`, never hardcoded colors or sizes.
