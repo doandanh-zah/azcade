@@ -37,6 +37,14 @@ Create reward-eligible GameSeasonStats while the season is Pending and freeze th
 
 ## Consequences
 
-Stage 1 needs real ownership, artifact custody, immutable revisions, review audit, publication/withdrawal and failure recovery before it can be called a working MVP. Existing mock screens are reusable views, not implementation evidence. Acceptance must demonstrate authorized submission through catalog visibility and withdrawal with real validated test artifacts, including cross-owner denial and revision integrity.
+Stage 1 needs real ownership, artifact custody, immutable revisions, review audit, publication/withdrawal and failure recovery before it can be called a working MVP. Existing mock screens are reusable views, not implementation evidence. Stage 1 acceptance requires evidence of the complete flow with a real validated test APK:
+
+1. An authenticated builder submits an immutable revision.
+2. A separately authorized admin reviews that exact artifact and metadata, then publishes the approved revision to the AZCADE catalog.
+3. The player catalog resolves the exact approved APK destination under the validated distribution policy; install and open that build on a physical Seeker.
+4. Withdrawal removes the public catalog pointer while preserving history.
+5. Unauthorized and cross-owner access is denied; reviewed bytes/metadata cannot be replaced; pending/failed publication survives reload and a replacement draft does not hide the previous live revision.
+
+A catalog entry alone does not satisfy this acceptance while its launch path is unresolved. Record actual revision/hash, device and outcome evidence without inventing participating teams or artifacts. Existing mocks and these documents do not establish MVP completion.
 
 This proposal adds no dependency, payment settlement, economy change, gate declaration or fixed delivery date. Existing gates and Season dates are not changed. API, ONCHAIN, TECH_STACK and ENVIRONMENTS changes remain in their owning lanes. Figma approval is required before building new publication UI.
