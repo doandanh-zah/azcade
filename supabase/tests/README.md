@@ -173,3 +173,47 @@ projections, append-only audit/receipts, idempotency uniqueness and transaction
 rollback. Fixtures are synthetic and rolled back. This is local DB evidence,
 not hosted Supabase, PostgREST, provider or browser acceptance. A separate reviewer
 must review the exact PR head before the parent applies the migration to dev.
+
+## Private approved serving-art registry (#148)
+
+`20261215220141_approved_assets.sql` was created with Supabase CLI 3.6.0
+`migration new approved_assets`. Apply it after the P1 auth migration only.
+It creates an **empty** private registry. Existing mock artwork establishes no
+approval. No HTTP/options/PATCH contract, provisioning endpoint, public bucket,
+URL fetching or actual rights/approval record is introduced.
+
+Repeat the disposable PostgreSQL setup above with a fresh SSD directory
+`AZCADE_TEST_ROOT="$AZCADE_SSD_ROOT/.azcade-tests/148"` and port `56148`
+(including the matching `PGPORT`). Create the three test roles, then run:
+
+```bash
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215180000_builder_auth.sql -f supabase/migrations/20261215220141_approved_assets.sql -f supabase/tests/approved_assets.sql
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -c 'select count(*) from azcade_builder.approved_assets;'
+"$AZCADE_PG_BIN/pg_ctl" -D "$AZCADE_TEST_ROOT/data" stop
+```
+
+The final count must be zero. Tests use synthetic `.invalid` URLs and identities,
+roll back fixtures and temporary grants, and verify role/URL/provenance/time
+constraints, owner foreign keys, global and owner-specific uniqueness, separate
+role approvals, revocation/future exclusion, browser privilege denial and RLS
+with temporarily granted access. Verified locally on PostgreSQL 15.15, not hosted
+Supabase, PostgREST, browser, provider or deployment acceptance.
+
+Only trusted service provisioning may insert actual maintainer-approved art.
+A null owner means **explicit global approval**, never unknown ownership. The
+opaque ID is not authorization. Nonsecret approval references point to private
+rights records; never store credentials, personal data or capability URLs here.
+URLs deliberately accept only lowercase DNS hosts, default-port HTTPS and literal
+unreserved path characters (plus `/`). Credentials, query strings, fragments,
+percent escapes and dot-segments are rejected. This narrower syntax is intentional;
+syntax alone cannot establish permanence, host trust, safe contents or rights.
+Trusted provisioning must establish these before approval without arbitrary URL
+fetching. Revoked rows retain provenance and the same URL/role/owner uniqueness.
+
+`service_role` bypasses RLS and can read every owner. This database role does
+**not** isolate builders. Every future API lookup must authenticate the subject
+and explicitly filter `(owner_id IS NULL OR owner_id = current_builder_id) AND
+approved_at <= clock_timestamp() AND revoked_at IS NULL`, plus the requested
+asset ID and role. Recheck approval on PATCH/submit; never trust client URLs or
+prior options results. Keep source/rights records private. New metadata/options
+wire work remains blocked on frontend agreement under #144.
