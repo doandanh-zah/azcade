@@ -35,9 +35,17 @@ The store is the front door and the canvas is a secondary tab (decision 0007). P
 - **Publishing route for third-party games (later):** one APK per game, published by AZCADE with the dev's written consent, linked to the Lobby through the SDK and deep links. No HTML5 bundles and no WebView loading remote URLs (Publisher Policy risk). Only after Solana Mobile confirms the model in writing.
 - **App:** a game store that follows Apple Games patterns (structure and flow only, `AGENTS.md` 1.5): Home, Library, Canvas, Search, game detail and a Profile sheet. Screens live in Figma and `docs/DESIGN.md`.
 - **Builder web portal (desktop):** shows the agent skill, the MCP server and the Unity SDK. Shipping a game is submit and review, never instant deploy. Commands, package names and URLs are `[TBD]` until the backend owns them.
-- **Canvas:** one shared world map: a pixel grid on a geographic grid, over our own vector map style. Fully onchain on MagicBlock Ephemeral Rollups, committed to Solana. A chunk opens the first time someone sprays in it. Map provider, grid size and chunk costs: `[TBD]`.
+- **Canvas** uses one shared world map with a pixel grid on a geographic grid, over our own vector map style. The merged [ONCHAIN v3 proposal](ONCHAIN.md) targets sponsored Solana transactions for Season 0, with Paint burns and same-chunk pixel writes in one atomic transaction. A chunk opens inline on its first spray. Solana snapshots and subscriptions supply live reads. Map provider, production grid approval, chunk costs and measured confirmation latency remain `[TBD]`.
 - **Season 0:** 7 days, one shared canvas, no factions. Start date: from about 28/12/2026, may move once the Gate 1 date is set (decision 0007).
 - **Device games:** opt in only. The app can list games installed on the phone; the list stays on the device and is never uploaded. Device games never earn paint.
+
+### Season 0 integration status
+
+[Decision 0008](decisions/0008-paint-token-and-canvas-onchain.md) is merged but still marked proposed. It replaces the earlier ER execution direction for the proposed Season 0 path. It does not establish a deployed program, validated wallet behavior or permission to activate real transactions. Keep real execution disabled until the decision status is resolved, the owning lanes align their contracts and environment guidance, and the required devnet and Seeker checks pass. There is no automatic ER fallback or cross-ledger burn and later pixel write. See the [frontend integration checklist](frontend-integration.md).
+
+The proposal keeps Paint in the verified wallet's Token-2022 associated token account, whose confirmed amount supplies the displayed balance. It binds one wallet per SGT and one SGT per wallet, with no Season 0 wallet rotation or recovery by reassignment. This restriction must be disclosed and approved before real onboarding. An external wallet burn grants no pixels or ranking credit and never restores daily allowance.
+
+The API's `paint_authority` would sponsor player network fees, onboarding and ATA rent, and first-use chunk rent. Sponsorship is subject to available budget and validation, and never pays the game price. Each chunk confirms independently, so a multi-chunk spray can remain pending or finish with partial success. A failed transaction can still cost the sponsor a network fee. These operational costs are separate from the commercial sponsors described below.
 
 ## Economy rules (do not change without a decision record)
 
