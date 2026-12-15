@@ -145,7 +145,7 @@ async function httpFixture() {
     limiter: {
       take: () => {
         if (broken) throw new Error('private limiter detail')
-        return Promise.resolve({ allowed, retryAfter: 30 })
+        return Promise.resolve({ allowed, retryAfter: allowed ? 0 : 30 })
       },
     },
   }
@@ -321,4 +321,18 @@ Deno.test('expired challenge and storage failure have safe error envelopes', asy
     response.status === 500 && !(await response.text()).includes('storage'),
   )
   assert((await h.send('logout')).status === 401)
+})
+
+Deno.test('SQL limiter allowed zero-wait shape succeeds while denied zero-wait fails closed', async () => {
+  const h = await httpFixture()
+  // Matches consume_auth_limit allowed=true, retry_after=0 after SQL row mapping.
+  h.options.limiter.take = () =>
+    Promise.resolve({ allowed: true, retryAfter: 0 })
+  const success = await h.send('challenge', { wallet: h.f.builder.wallet })
+  assert(success.status === 200 && success.headers.get('Retry-After') === null)
+  h.options.limiter.take = () =>
+    Promise.resolve({ allowed: false, retryAfter: 0 })
+  assert(
+    (await h.send('challenge', { wallet: h.f.builder.wallet })).status === 500,
+  )
 })

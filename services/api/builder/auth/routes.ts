@@ -122,7 +122,8 @@ export function installBuilderRoutes(
       const decision = await options.limiter.take(key)
       if (
         typeof decision.allowed !== 'boolean' ||
-        !Number.isInteger(decision.retryAfter) || decision.retryAfter < 1 ||
+        !Number.isInteger(decision.retryAfter) ||
+        decision.retryAfter < (decision.allowed ? 0 : 1) ||
         decision.retryAfter > 60
       ) throw new Error('limiter')
       if (!decision.allowed) {
