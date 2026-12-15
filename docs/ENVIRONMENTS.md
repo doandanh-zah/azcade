@@ -56,6 +56,12 @@ All variables are listed in `.env.example`. Never commit real values.
 | `SUPABASE_URL` | api | no | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | api | yes | Server-side DB access. Never ship to the app. |
 | `EXPO_PUBLIC_API_URL` | app | no | Base URL of the API |
+| `BUILDER_AUTH_ENABLED` | api | no | Defaults to `false`; explicit activation requires the complete builder configuration below |
+| `BUILDER_SIWS_DOMAIN` | api | no | Dedicated builder HTTPS authority, including port when used, without scheme/path |
+| `BUILDER_SIWS_URI` | api | no | Dedicated absolute HTTPS builder URI with authority matching `BUILDER_SIWS_DOMAIN`; builder session issuer |
+| `BUILDER_SESSION_SECRET` | api | yes | Builder-only cryptographically random HS256 secret of at least 32 UTF-8 bytes; distinct from player/admin secrets |
+| `BUILDER_DATABASE_URL` | api | yes | Server-only PostgreSQL connection for the private builder schema; verify TLS certificates for nonlocal connections |
+| `BUILDER_PORTAL_ORIGIN` | api | no | One exact approved browser origin for builder CORS; no wildcard or credentials in the URL |
 
 ## Authentication configuration
 
@@ -122,6 +128,71 @@ Sources were checked on 15/12/2026. The
 [SIWS specification](https://github.com/phantom/sign-in-with-solana) defines the
 message and verification requirements. Real RPC and device acceptance remain
 unverified by this documentation change.
+
+## Builder authentication configuration
+
+This section defines configuration for the independent builder auth path in
+[API.md](API.md). It does not deploy or enable an HTTP endpoint. The builder
+core receives injected options; its PostgreSQL adapter and HTTP wiring must
+validate and enforce this configuration before activation.
+
+`BUILDER_AUTH_ENABLED` defaults to `false`. An enabled deployment requires a
+known server-selected `AZCADE_ENV` (`dev` or `prod`), all five remaining
+`BUILDER_*` values above, a durable challenge/session store and a working
+rate limiter. Missing, blank or invalid required configuration must reject
+activation with the sanitized API error envelope. Never fall back to a memory
+store or relax checks because an upstream database is unavailable. Keeping the
+feature disabled does not require real secrets or a database connection.
+
+Use a dedicated HTTPS domain/URI and signing secret, separate from player and
+admin contexts. The URI authority must exactly match `BUILDER_SIWS_DOMAIN`.
+Builder SIWS uses the fixed `solana:devnet` identity context and an independent
+nonce namespace. It requires wallet control, not an SGT, mainnet lookup, Paint
+balance or funded wallet. Verify the exact five-minute challenge and signature
+before an atomic compare-and-consume. Invalid proof preserves the legitimate
+challenge.
+
+Builder sessions use HS256, `BUILDER_SIWS_URI` as issuer and the fixed audience
+`azcade-builder`, with a one-hour lifetime and a server-generated session UUID.
+Require a cryptographically random secret of at least 32 UTF-8 bytes. Keep
+secret creation and storage outside the repo. Store only SHA-256 of the complete
+token with the durable session and current builder identity. Every authorized
+request checks signature, issuer, audience, lifetime, revocation and current
+identity. Logout revokes that session idempotently; there is no refresh token.
+Admin capabilities come from current server-side records, never builder token
+roles or an automatic admin-wallet default.
+
+`BUILDER_DATABASE_URL` is a server credential, not a public API URL. Use the
+private schema and service-only grants from the builder migration. Nonlocal
+connections require verified TLS, including certificate and hostname checks;
+there is no insecure production TLS switch. Disposable tests may explicitly
+select a loopback-only test connection with trust authentication. That setting
+belongs only to the local test harness and must never become an environment
+fallback. Redact connection URLs and underlying driver errors from responses,
+logs, issues and evidence.
+
+Restrict CORS to the exact `BUILDER_PORTAL_ORIGIN` approved for the portal. Do
+not reflect an arbitrary request origin or forward builder tokens to upload or
+download destinations. The browser holds the bearer token only in the client
+instance's memory. Send FE only the public API base URL and any agreed public
+origin/context values; never send the signing secret, database connection or
+service-role credential. The existing `EXPO_PUBLIC_API_URL` remains a public
+mobile setting, not a place for builder server configuration.
+
+Apply the API auth limit of ten requests per minute per trusted client IP before
+challenge/verify work. The durable rate limiter and trusted client identity
+source must be configured before HTTP auth activates. Request-supplied
+`X-Forwarded-For` alone is not a trusted identity source. Define the trusted proxy
+boundary for the actual deployment and reject missing limiter/identity support
+rather than accepting an unbounded route.
+
+On 15/12/2026, creation of an AZCADE Supabase dev project was blocked by the
+connected organization's two-active-free-project quota. No deployed project or
+auth URL is established by these settings. Local PostgreSQL and crypto tests do
+not prove Supabase Edge Runtime, browser wallet or physical-device acceptance.
+Record the actual project and public endpoint only after provisioning and
+verification. APK distribution consent, artifact policy and Stage 2 execution
+remain separate activation prerequisites.
 
 ## API base URL
 
