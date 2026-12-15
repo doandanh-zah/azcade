@@ -1,0 +1,64 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  createState,
+  submitGame,
+  metrics,
+  parseRoute,
+  examples,
+} from "./state.mjs";
+test("new submission retains game identity on review and return", () => {
+  const state = createState(),
+    next = submitGame(state, "untitled");
+  assert.equal(
+    next.games.find((game) => game.id === "untitled").name,
+    "Untitled game",
+  );
+  assert.equal(
+    next.games.find((game) => game.id === "untitled").status,
+    "review",
+  );
+  assert.equal(
+    next.games.find((game) => game.id === "bloom").status,
+    "changes",
+  );
+  assert.equal(
+    state.games.find((game) => game.id === "untitled").status,
+    "draft",
+  );
+});
+test("resubmission is scoped and repeat submit does not duplicate games", () => {
+  const state = submitGame(createState(), "bloom"),
+    repeat = submitGame(state, "bloom");
+  assert.equal(state.games.length, 3);
+  assert.equal(state.games[1].status, "review");
+  assert.equal(state.games[0].status, "live");
+  assert.equal(repeat, state);
+  assert.equal(submitGame(state, "missing"), state);
+});
+test("dashboard metrics derive from mock games and empty state", () => {
+  assert.deepEqual(metrics(createState().games), {
+    live: 1,
+    review: 1,
+    paint: 12480,
+  });
+  assert.deepEqual(metrics([]), { live: 0, review: 0, paint: 0 });
+});
+test("hash deep links survive reload and reject unknown IDs/anchors", () => {
+  assert.deepEqual(parseRoute("#/submission/bloom"), {
+    page: "submission",
+    id: "bloom",
+  });
+  assert.deepEqual(parseRoute("#/quickstart?section=published"), {
+    page: "quickstart",
+    anchor: "published",
+  });
+  assert.deepEqual(parseRoute("#/submission/<script>"), { page: "landing" });
+  assert.deepEqual(parseRoute("#/quickstart?section=bad"), {
+    page: "quickstart",
+    anchor: "",
+  });
+});
+test("all copied examples remain honest placeholders", () => {
+  for (const value of Object.values(examples)) assert.match(value, /\[TBD/);
+});

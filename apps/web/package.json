@@ -1,0 +1,14 @@
+{
+  "name": "azcade-builder-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node scripts/serve.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test state.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}
