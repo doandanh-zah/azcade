@@ -98,10 +98,10 @@ The serving runtime must pass a server-derived, opaque 64-character lowercase
 hex client key as the Hono binding `trustedBuilderClientKey` on each request.
 The request's forwarding headers are never used as authority. The injected
 limiter's `take(key)` must atomically share the ten-per-minute budget across
-challenge, verify and logout, returning `{allowed,retryAfter}` with a
-one-to-sixty second retry interval. Missing trusted identity returns 503;
-limiter failure returns a generic 500. There is no runtime memory-store or
-unlimited fallback.
+challenge, verify and logout, returning `{allowed,retryAfter}`. Successful SQL
+decisions return zero wait. Denied decisions require a one-to-sixty second retry
+interval. Missing trusted identity returns 503; limiter failure returns a
+generic 500. There is no runtime memory-store or unlimited fallback.
 
 CORS allows only the configured HTTPS portal origin, POST and the Authorization
 and Content-Type headers. Preflights perform no auth operation or budget debit.
