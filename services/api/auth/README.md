@@ -9,13 +9,15 @@ randomness. Never take configuration, verification results or a mint from client
 input.
 
 `challenge(wallet)` persists a random nonce and the exact five-minute SIWS text.
-`verify({wallet,message,signature})` consumes that nonce atomically and verifies
-the Ed25519 signature using the public key decoded from that same wallet. It
-requires the exact issued text and checks context and expiry. Invalid attempts
-can consume a challenge. Request a fresh challenge to sign again. The storage
-implementation must reject nonce collisions and implement consume as one atomic
-operation, such as `DELETE ... RETURNING`, across all function instances. A read
-followed by delete is unsafe. No runtime memory store is supplied.
+`verify({wallet,message,signature})` first reads an independent challenge
+snapshot, checks its exact context and expiry, and verifies the Ed25519
+signature using the public key decoded from that same wallet. Invalid proofs
+leave the rightful challenge available. Only a valid proof proceeds to atomic
+compare-and-consume, followed by expiry revalidation before SGT lookup. Storage
+must reject nonce collisions and compare every expected field while deleting and
+returning the record in one atomic operation across all function instances. A
+read followed by an unconditional delete is unsafe. No runtime memory store is
+supplied.
 
 The [SIWS specification](https://github.com/phantom/sign-in-with-solana) defines
 the message format. The

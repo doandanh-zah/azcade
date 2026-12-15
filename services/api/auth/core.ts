@@ -17,8 +17,10 @@ export interface Challenge {
 export interface ChallengeStore {
   /** Persist uniquely. Never overwrite an existing nonce. */
   put(challenge: Challenge): Promise<void>
-  /** Atomically remove and return one record, or null. No read-then-delete. */
-  consume(nonce: string): Promise<Challenge | null>
+  /** Read an independent snapshot without consuming it. */
+  get(nonce: string): Promise<Challenge | null>
+  /** Atomically compare all expected fields, delete and return, or null. */
+  consume(expected: Challenge): Promise<Challenge | null>
 }
 export interface Session {
   wallet: string
@@ -140,15 +142,18 @@ export async function createAuth(options: AuthOptions) {
       }
       const nonce = proof.message.match(/^Nonce: ([a-f0-9]{32})$/m)?.[1]
       if (!nonce) deny()
-      const record = await options.store.consume(nonce)
-      const now = clock()
-      if (
-        !record || record.nonce !== nonce || record.wallet !== proof.wallet ||
-        record.message !== proof.message ||
-        record.issuedAt > now || record.expiresAt <= now ||
-        record.expiresAt - record.issuedAt !== 300000 ||
-        message(options, record) !== proof.message
-      ) deny()
+      const validate = (record: Challenge | null): Challenge => {
+        const now = clock()
+        if (
+          !record || record.nonce !== nonce || record.wallet !== proof.wallet ||
+          record.message !== proof.message ||
+          record.issuedAt > now || record.expiresAt <= now ||
+          record.expiresAt - record.issuedAt !== 300000 ||
+          message(options, record) !== proof.message
+        ) deny()
+        return record
+      }
+      const record = validate(await options.store.get(nonce))
       const walletKey = await crypto.subtle.importKey(
         'raw',
         publicBytes,
@@ -164,6 +169,7 @@ export async function createAuth(options: AuthOptions) {
           encoder.encode(proof.message),
         )
       ) deny()
+      validate(await options.store.consume(record))
       let sgtMint: string | null
       try {
         sgtMint = await options.verifySgt(proof.wallet)

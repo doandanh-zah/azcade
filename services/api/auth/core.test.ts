@@ -52,9 +52,16 @@ async function fixture() {
         records.set(record.nonce, structuredClone(record))
         return Promise.resolve()
       },
-      consume(nonce: string) {
-        const result = records.get(nonce) ?? null
-        records.delete(nonce)
+      get(nonce: string) {
+        return Promise.resolve(structuredClone(records.get(nonce) ?? null))
+      },
+      consume(expected: Challenge) {
+        const stored = records.get(expected.nonce)
+        const result =
+          stored && JSON.stringify(stored) === JSON.stringify(expected)
+            ? stored
+            : null
+        if (result) records.delete(expected.nonce)
         return Promise.resolve(result)
       },
     },
@@ -152,6 +159,34 @@ Deno.test('signature wallet and exact message context must agree', async () => {
     f.auth.verify({ ...await f.proof(), signature: '0' })
   )
   assert(f.lookups === 0)
+})
+Deno.test('invalid proofs preserve the rightful challenge for a valid retry', async () => {
+  const f = await fixture()
+  const proof = await f.proof()
+  await rejected(() =>
+    f.auth.verify({
+      ...proof,
+      message: proof.message.replace('example.invalid', 'other.invalid'),
+    })
+  )
+  await rejected(() => f.auth.verify({ ...proof, signature: '1'.repeat(64) }))
+  assert(f.lookups === 0 && f.records.size === 1)
+  await f.auth.verify(proof)
+  assert(Number(f.lookups) === 1 && Number(f.records.size) === 0)
+})
+Deno.test('changed records and expiry during verification cannot pass consume', async () => {
+  for (const expired of [false, true]) {
+    const f = await fixture()
+    const proof = await f.proof()
+    const consume = f.options.store.consume
+    f.options.store.consume = (expected: Challenge) => {
+      if (expired) f.advance(300000)
+      else f.records.set(expected.nonce, { ...expected, wallet: 'changed' })
+      return consume(expected)
+    }
+    await rejected(() => f.auth.verify(proof))
+    assert(f.lookups === 0)
+  }
 })
 Deno.test('challenge expiry and future issuance fail before SGT lookup', async () => {
   const f = await fixture()
