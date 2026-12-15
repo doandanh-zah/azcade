@@ -94,3 +94,65 @@ test('malformed 401 body still clears credentials and preserves known HTTP failu
   await assert.rejects(f.client.games(), { kind: 'server', status: 401 });
   assert.equal(f.client.signedIn(), false);
 });
+test('creation uses explicit retained keys, exact bodies and no revision precondition', async () => {
+  const f = fixture(); await f.client.verify({});
+  const created = { game: { id: 'opaque-game' }, revision: { id: 'draft-1' } };
+  f.set(() => reply(created, 201));
+  for (const key of [undefined, '', ' ', 'bad\r\nkey']) {
+    assert.throws(() => f.client.createGame({ name: 'MOCK title' }, key));
+    assert.throws(() => f.client.createRevision('game', { baseRevisionId: 'base' }, key));
+  }
+  const before = f.calls.length;
+  for (let retry = 0; retry < 2; retry++) {
+    const result = await f.client.createGame({ name: 'MOCK title', ownerId: 'ignored' }, 'create-1');
+    assert.equal(result.status, 201); assert.deepEqual(result.data, created);
+    assert.equal(result.etag, '"revision-2"');
+  }
+  assert.equal(f.calls.length, before + 2);
+  assert.deepEqual(f.calls.at(-1), f.calls.at(-2));
+  await f.client.createRevision('game/with?query', { baseRevisionId: 'base', publication: 'ignored' }, 'revision-1');
+  const [url, options] = f.calls.at(-1);
+  assert.equal(url, 'https://example.invalid/api/v1/dev/games/game%2Fwith%3Fquery/revisions');
+  assert.equal(options.method, 'POST');
+  assert.deepEqual(JSON.parse(options.body), { baseRevisionId: 'base' });
+  assert.equal(options.headers['Idempotency-Key'], 'revision-1');
+  for (const [, call] of f.calls.slice(before)) {
+    assert.equal(call.headers['If-Match'], undefined);
+    assert.equal(call.headers.Authorization, 'Bearer synthetic-token');
+    assert.equal(call.redirect, 'error'); assert.equal(call.credentials, 'omit');
+  }
+  assert.deepEqual(JSON.parse(f.calls[before][1].body), { name: 'MOCK title' });
+  assert.throws(() => f.client.createRevision('game', { baseRevisionId: '..' }, 'revision-2'));
+});
+test('uncertain creation makes one POST and explicit retries retain caller identity', async () => {
+  const f = fixture(); await f.client.verify({});
+  f.set(() => { throw new Error('connection lost after sending'); });
+  const before = f.calls.length;
+  await assert.rejects(f.client.createGame({ name: 'MOCK title' }, 'uncertain-1'), { kind: 'uncertain' });
+  assert.equal(f.calls.length, before + 1);
+  const uncertain = f.calls.at(-1);
+  f.set(() => reply({ game: { id: 'same-game' }, revision: { id: 'same-revision' } }, 201));
+  await f.client.createGame({ name: 'MOCK title' }, 'uncertain-1');
+  assert.deepEqual(f.calls.at(-1), uncertain);
+  f.set(() => reply({ error: { code: 'CONFLICT' } }, 409));
+  await assert.rejects(f.client.createRevision('same-game', { baseRevisionId: 'same-revision' }, 'conflict-1'), { kind: 'server', status: 409 });
+});
+test('owned artifact and review reads preserve absent, pending and feedback responses', async () => {
+  const f = fixture(); await f.client.verify({});
+  f.set(() => reply({ error: { code: 'NOT_FOUND' } }, 404));
+  await assert.rejects(f.client.artifact('game', 'revision'), { status: 404 });
+  assert.equal(f.calls.at(-1)[0], 'https://example.invalid/api/v1/dev/games/game/revisions/revision/artifact');
+  f.set(() => reply({ validationStatus: 'pending' }, 202));
+  const pending = await f.client.artifact('game', 'revision');
+  assert.equal(pending.status, 202); assert.equal(pending.data.validationStatus, 'pending');
+  const feedback = { state: 'changesRequested', feedback: [{ message: '<synthetic feedback>', revisionId: 'revision' }], decisionId: null };
+  f.set(() => reply(feedback));
+  assert.deepEqual((await f.client.review('game', 'revision')).data, feedback);
+  assert.equal(f.calls.at(-1)[0], 'https://example.invalid/api/v1/dev/games/game/revisions/revision/review');
+  assert.equal(f.calls.at(-1)[1].method, 'GET');
+  assert.equal(f.calls.at(-1)[1].headers['Idempotency-Key'], undefined);
+  assert.throws(() => f.client.review('game', '..'));
+  f.set(() => reply({ error: { code: 'UNAUTHORIZED' } }, 401));
+  await assert.rejects(f.client.artifact('game', 'revision'), { status: 401 });
+  assert.equal(f.client.signedIn(), false);
+});

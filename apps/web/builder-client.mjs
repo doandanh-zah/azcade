@@ -26,6 +26,12 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
     }
     return encodeURIComponent(value);
   };
+  function validKey(key) {
+    if (typeof key !== 'string' || !key.trim() || /[\r\n]/.test(key)) {
+      throw new TypeError('Explicit idempotency key required');
+    }
+    return key;
+  }
   function current() {
     if (session && session.expiresAt <= now()) clear();
     return session;
@@ -95,13 +101,24 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       return await operation;
     },
     games: () => request('games'),
+    createGame({ name }, idempotencyKey) {
+      return request('games', { method: 'POST', body: { name }, key: validKey(idempotencyKey) });
+    },
+    createRevision(game, { baseRevisionId }, idempotencyKey) {
+      component(baseRevisionId);
+      return request(`games/${component(game)}/revisions`, {
+        method: 'POST', body: { baseRevisionId }, key: validKey(idempotencyKey),
+      });
+    },
     game: (game) => request(`games/${component(game)}`),
     revisions: (game) => request(`games/${component(game)}/revisions`),
     revision: (game, revision) => request(revisionPath(game, revision)),
+    artifact: (game, revision) => request(`${revisionPath(game, revision)}/artifact`),
+    review: (game, revision) => request(`${revisionPath(game, revision)}/review`),
     publication: (game, publication) => request(`games/${component(game)}/publications/${component(publication)}`),
     mutate(action, { game, revision, upload, body, idempotencyKey, etag }) {
-      if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || /[\r\n]/.test(idempotencyKey) ||
-          typeof etag !== 'string' || !/^"[^"\r\n]+"$/.test(etag)) {
+      validKey(idempotencyKey);
+      if (typeof etag !== 'string' || !/^"[^"\r\n]+"$/.test(etag)) {
         throw new TypeError('Explicit idempotency key and strong revision ETag required');
       }
       let path;

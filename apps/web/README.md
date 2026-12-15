@@ -63,6 +63,21 @@ Real mode exposes no mock games, New submission, upload or publication action.
 Submissions remain unavailable until their backend endpoints exist. Other origins
 retain labeled MOCK previews; real sign-in failure never falls back to mock success.
 Run `node --test app-auth.test.mjs` for controlled UI-handler tests. These and controlled
-provider tests do not establish actual Phantom acceptance. A non-admin test-wallet
-owner must confirm connect/sign/logout on the deployed stable origin; never disclose
-seed phrases or keys.
+provider tests do not establish actual Phantom acceptance. The owner-confirmed
+result is recorded below; future wallet checks must use a non-admin test wallet
+and must never disclose seed phrases or keys.
+
+## Draft and revision transport readiness
+
+The client also exposes `createGame({name}, idempotencyKey)`,
+`createRevision(gameId, {baseRevisionId}, idempotencyKey)` and owned `artifact`
+and `review` reads. Creation requires a caller-retained idempotency key, without
+an invented If-Match requirement. An uncertain result is not retried automatically;
+callers must reconcile or deliberately retry the same key and body. Revision edits
+still require their strong ETag. These methods are not connected to the portal UI;
+game CRUD and APK endpoints remain inactive, so client tests are not CRUD acceptance.
+
+Zah confirmed real Phantom/CocCoc sign-in and logout on the stable origin, recorded
+in [the browser acceptance report](https://github.com/doandanh-zah/azcade/issues/5#issuecomment-7750595067).
+This owner-reported wallet result is separate from the 32 automated tests recorded
+for that deployment and does not establish submission, APK delivery or a gate.
