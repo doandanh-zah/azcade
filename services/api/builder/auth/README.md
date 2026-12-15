@@ -165,3 +165,25 @@ recovery, durable session lookup and logout revocation, and ten combined auth
 requests followed by 429. Synthetic secrets stay in process memory. The test
 server and database cluster must be stopped after the run. This does not verify
 remote Supabase, a real wallet/browser, artifacts, SGT, Paint or payments.
+
+### Isolated hosted dev acceptance profile
+
+The entrypoint selects a versioned profile only when provider `SUPABASE_URL`
+exactly identifies `https://tcqqicjicarycfwxbpks.supabase.co`, with missing or
+explicit dev mode and devnet cluster. Explicit environment settings always win,
+including disabling auth. Production, unknown projects and unknown modes receive
+no profile defaults. This profile sets the public SIWS domain/URI and temporary
+acceptance-test origin to that project's HTTPS origin. It does not establish a
+frontend deployment or authorize APK delivery.
+
+The profile reads the database credential from `SUPABASE_DB_URL` only when the
+explicit builder variable is absent, preserving verified TLS. When no explicit
+builder secret is supplied, it derives a 256-bit builder-only key using HKDF-SHA256
+from the provider's server-only `SUPABASE_SECRET_KEYS.default` (private secret-key
+format). A legacy `SUPABASE_SERVICE_ROLE_KEY` with service_role identity is used
+only when the new dictionary is absent. Malformed, missing or public roots leave
+auth unavailable. The fixed salt and project/purpose-scoped info separate this
+key from player/admin contexts. No raw root or derived key leaves the server.
+The derivation is deterministic across isolates; rotating the provider root
+invalidates sessions. Explicit independent builder secrets remain preferred for
+production, where this profile and derivation are disabled.
