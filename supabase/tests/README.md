@@ -281,3 +281,63 @@ Verified with PostgreSQL 15.15 using separate psql processes. Unlike the HTTP
 adapter, this primitive deliberately does not deduplicate calls. Stop the owned
 cluster with `pg_ctl -D "$AZCADE_TEST_ROOT/data" stop` after testing. Local SQL
 acceptance does not establish hosted Supabase, provider or browser acceptance.
+
+## Private verified APK identity (#159)
+
+`20261215224036_artifact_identity.sql` was generated with Supabase CLI 3.6.0
+`migration new artifact_identity`. It follows auth, builder games and artifact
+reservation migrations. It adds nullable extracted identity and fixed sanitized
+failure messages, requires complete identity for `passed`, and checks actual
+verified bytes against the exact same-upload/game/revision reservation cap.
+The upload remains append-only, so its cap cannot change beneath this check.
+The immediate invoker constraint trigger also validates future inserts; migration
+application checks any existing cap violations and fails on incomplete passed or
+incompatible failure rows, rather than fabricating or silently repairing identity.
+
+For a fresh disposable PostgreSQL cluster, use the setup above with SSD root
+`.azcade-tests/159`, port 56159 and matching `PGPORT`, then run:
+
+```bash
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -f supabase/migrations/20261215180000_builder_auth.sql -f supabase/migrations/20261215214247_builder_games.sql -f supabase/migrations/20261215222905_builder_artifacts.sql -f supabase/migrations/20261215224036_artifact_identity.sql -f supabase/tests/artifact_identity.sql
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -c 'select count(*) from azcade_builder.artifacts;'
+"$AZCADE_PG_BIN/pg_ctl" -D "$AZCADE_TEST_ROOT/data" stop
+```
+
+Expected final count is zero. Synthetic fixtures roll back. Verified locally on
+PostgreSQL 15.15: 25 MiB exact boundary and one byte over (below the global 50 MiB
+maximum), all missing passed identity fields, invalid digests, blank names,
+positive safe-integer version limits, incorrect upload/revision references,
+pending null fields, failed extraction, fixed sanitized failure messages,
+append-only guards, service UPDATE denial, browser denial, RLS/invoker settings.
+No actual APK, provider, Android toolchain, remote migration or runtime acceptance
+is established. Activation remains disabled; no credentials or grants are added.
+
+Future adapter mappings to the merged `Artifact` contract are:
+
+| Database field | Artifact field |
+|---|---|
+| `id` | `id` |
+| `verified_bytes` | `byteLength`, only from actual server-observed bytes |
+| `verified_sha256` | `sha256` |
+| `package_name` | `packageName` |
+| `version_name` | `versionName` |
+| `version_code` | `versionCode`, positive JavaScript safe integer |
+| `signing_certificate_sha256` | `signingCertificateSha256` |
+| `status` | `validationStatus` (`pending`, `passed`, `failed`) |
+| `failure_code`, `failure_message` | terminal `failure: {code,message}`, otherwise null |
+
+Declared upload length/hash are client claims and cannot supply verified identity.
+An internally pending row with null actual bytes cannot yet satisfy required
+`Artifact.byteLength`; finalization must observe bytes before returning that DTO,
+and verify exact final length/digest before passed. No HTTP projection is added.
+`quarantined` is internal: only a trusted definitive validation result may project
+it as `failed`, with the stored sanitized failure. Never expose quarantine as a
+new wire status. Fixed failure messages are enforced by code in the constraint;
+raw validator output cannot be stored in this projection.
+
+Existing append-only artifact/job guards and table privileges remain unchanged.
+There is no pending-to-terminal update/completion command. Future reviewed
+completion must bind immutable bytes, atomically increment revision version and
+preserve submitted snapshots and the previous live pointer. These constraints
+prepare persistence, not that workflow. Keep nonnull artifact API reads closed
+until finalization and trusted completion are implemented and integrated.
