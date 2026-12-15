@@ -163,17 +163,128 @@ The adapter constructs `SprayResult {status, chunks, paintSpent, paint}` from co
 - `POST /internal/seasons/:id/commit`: while active and before the end, the daily cron signs with `paint_authority` once every 24 hours. Decision 0005 targets one ER transaction for all delegated season accounts excluding players, without undelegation. Revalidate feasibility for dynamically opened chunks before enabling this cron. Serialize runs, reconcile uncertain signatures and stop at eight mid-season commits. Map `CommitQuotaReached` to 409 `COMMIT_QUOTA_REACHED` without retry.
 - `POST /internal/seasons/:id/end`: require admin signatures. At season end stop issuing delegations, reconcile pending setup and check the confirmed mint registry for all delegated players. Delegated players cannot be enumerated by a program scan alone. Commit and undelegate in batches, keeping season state until the last batch. Finalize on Solana only after all accounts return. The internal key and cron signer cannot substitute for admin approval. Updated batch contents and signing integration are TBD.
 
-## Builder portal and later work
+## APK catalog pilot proposal (Stage 1)
 
-The [web portal](../apps/web/README.md) is a static mock. Proposed builder-only routes require authenticated builder identity and ownership checks independent of player access. Keep revision history. Never let a builder set review state, reward policy or publication rights.
+**For approval, not enabled.** [#90](https://github.com/doandanh-zah/azcade/issues/90), scope [#91](https://github.com/doandanh-zah/azcade/issues/91) and design [#92](https://github.com/doandanh-zah/azcade/issues/92) select Android/Unity APKs and AZCADE catalog first, in dependency order without a fixed deadline. Stage 1 needs no Paint, player SGT, payment, SDK reward validation or dApp Store publication. Web games remain excluded. The [builder portal](../apps/web/README.md) is a mock. Nothing here grants third-party distribution rights, owner consent or store approval. Implementation and public delivery wait for the approved contract and activation prerequisites below.
 
-| Proposed route | Purpose |
+This proposal changes only builder and Stage 1 catalog access. Player identity and reward routes above retain their SGT gates. Sponsored Solana reconciliation is a separate proposal in [#89](https://github.com/doandanh-zah/azcade/pull/89). Coordinate both API diffs before merge.
+
+### Independent builder identity
+
+Propose wallet SIWS on a dedicated builder HTTPS domain/URI, with chain context `solana:devnet`, statement identifying builder sign-in and an independent nonce namespace. This is an offchain signature, not a transaction or SGT check. `POST /v1/dev/auth/challenge` takes `{wallet}` and returns `{message, nonce, expiresAt}` for five minutes. `POST /v1/dev/auth/verify` takes `{wallet,message,signature}`, verifies the exact issued context and Ed25519 signature, then atomically consumes the challenge. Invalid proofs do not burn a legitimate challenge. Successful verification returns `{token,expiresAt,builder:{id,wallet}}`.
+
+Propose a one-hour signed builder session with distinct issuer, audience, signing secret and server-generated session ID. Every builder request checks the server session's revocation status and resolves current ownership/roles. `POST /v1/dev/auth/logout` revokes that session and returns `{revoked:true}` idempotently. No refresh token in this pilot. The browser holds the bearer token in memory only, never localStorage or a URL; a reload requires signing in again. Pending operation IDs may persist without credentials. Restrict CORS to the approved portal origin and never log tokens, proofs or secrets. These lifetime and persistence choices need Zah/FE approval.
+
+Each pilot game has one owner subject representing its team's nominated wallet. No invitations, role self-assignment, ownership transfer or wallet recovery until separately specified. Admin reviewer and publisher capabilities are provisioned server-side and may both belong to Zah. Admin sessions use their own audience and authorization, never a builder token with a client-selected role. Reject player tokens at builder/admin endpoints and builder tokens at player/admin endpoints. A wallet proof alone does not establish game authorship or distribution rights. Shared crypto primitives from [#84](https://github.com/doandanh-zah/azcade/pull/84) may be reused after review, but its fixed mainnet identity context and mandatory SGT verifier cannot be used unchanged for builders. Auth configuration needs a separate environment-doc update before implementation.
+
+### Immutable records and portal states
+
+All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
+
+- `GameRecord` has `{id,ownerId,slug,draftRevisionId,publishedRevisionId,updatedAt}`. Both revision pointers are nullable. The server controls owner, slug uniqueness and pointers.
+- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata has `{name,description,maker,category,themeKey,icon,keyArt,screenshots}` using existing catalog types. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalized.
+- `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with nonsecret failure details. Only the server sets these fields from the stored bytes.
+- `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; feedback is an array of `{id,revisionId,message,createdAt}`, decisionId is nullable. Immutable audit records also preserve actor, action and prior decision. Builders cannot overwrite feedback.
+- `Publication` has `{id,version,state,revisionId,destination,updatedAt,failure}`; `version` is its positive integer concurrency version, initialized to 1; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
+
+Submitted metadata and artifact identity are immutable. Only an unsubmitted draft can be patched. Changes requested or rejection permits a new draft revision linked to its predecessor; the old snapshot and decision remain. Approval covers exactly one hash and revision. An edit, new review or failed publication must never remove the previous live revision. Publish validates the replacement first, then atomically switches the public pointer. Poll and retry the same publication ID after transport uncertainty.
+
+| Revision review and publication | FE display |
 |---|---|
-| `GET /v1/dev/games` | List the builder's submissions with IDs, names, review status and update time |
-| `GET /v1/dev/games/:id` | Read one submission and its review checklist and feedback |
-| `POST /v1/dev/games` | Create a private draft. Metadata, upload validation and artifact storage contract TBD |
-| `POST /v1/dev/games/:id/submit` | Submit or resubmit a specific revision for review |
+| `draft`, no attempt | Draft |
+| `inReview`, no attempt | In review |
+| `changesRequested`, no attempt | Changes requested |
+| `rejected`, no attempt | Rejected |
+| `approved`, no attempt | Approved awaiting publication |
+| `approved`, `publishing` | Publishing |
+| `approved`, `failed` | Publication failed |
+| `approved`, `live`, referenced by public pointer | Live on AZCADE |
+| previous published revision with `withdrawn` | Withdrawn |
 
-Portal states are `draft`, `review`, `changes` and `live`. Only drafts and requested changes can enter review. Submission never deploys a game. Require authorized review and separate confirmed publication before live status. Third-party release also requires the written approvals in PRODUCT.md. Builder auth, reviewer permissions, MCP endpoint and tool schemas, skill distribution endpoint, Unity package names, commands and URLs are TBD. No integration should treat placeholders as live services.
+Invalid combinations are rejected. The dashboard returns the active draft/review revision separately from the currently live publication, so two rows' worth of state can coexist for one game. A superseded publication retains history but is not displayed as currently live; the public pointer is authoritative. Withdrawal removes the selected active public pointer atomically, cancels any unresolved replacement, and records an audit reason. It does not delete earlier artifacts or review history.
 
-Season Pass checkout, settlement and payouts remain outside Season 0. The pass is cosmetic and grants no Paint or gameplay advantage.
+### Routes and concurrency
+
+All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
+
+Individual revision GET responses include a strong ETag derived from revision ID and `version`. Individual publication GET responses include a strong ETag derived from publication ID and its own `version`. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
+
+| Request | Body and success |
+|---|---|
+| `GET /v1/dev/games` | `GameRecord[]` |
+| `POST /v1/dev/games` | `{name}` creates game and draft; 201 `{game,revision}` |
+| `GET /v1/dev/games/:id` | `{game,revision,livePublication}`; nullable pointers remain null |
+| `GET /v1/dev/games/:id/revisions` | `Revision[]`, including predecessor and decision history |
+| `POST /v1/dev/games/:id/revisions` | `{baseRevisionId}` creates the next draft from an owned immutable revision; 201 `Revision` |
+| `GET /v1/dev/games/:id/revisions/:revisionId` | `Revision` and ETag |
+| `PATCH /v1/dev/games/:id/revisions/:revisionId` | `{metadata}` replaces draft metadata; `Revision` |
+| `POST /v1/dev/games/:id/revisions/:revisionId/uploads` | `{byteLength,sha256}` reserves a private staging object and signed upload; 201 `{uploadId,uploadUrl,expiresAt}` |
+| `POST /v1/dev/games/:id/revisions/:revisionId/uploads/:uploadId/finalize` | `{}` starts validation; 202 `{artifactId,status:"pending"}` |
+| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | `Artifact`, or 404 before allocation |
+| `POST /v1/dev/games/:id/submit` | `{revisionId}` snapshots a validated draft; `{revisionId,review}` |
+| `GET /v1/dev/games/:id/revisions/:revisionId/review` | `Review` and immutable decision history |
+| `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
+| `POST /v1/admin/games/:id/revisions/:revisionId/publications` | `{}` requests approved artifact publication; 202 `Publication` |
+| `GET /v1/admin/games/:id/publications/:publicationId` | `Publication` and publication ETag for admin recovery and withdrawal |
+| `GET /v1/dev/games/:id/publications/:publicationId` | Owned `Publication` and publication ETag for recovery |
+| `POST /v1/admin/games/:id/publications/:publicationId/withdraw` | `{reason}`; terminal withdrawn `Publication` |
+
+Draft creation and list/history reads have no revision precondition. Upload bytes directly to the provider URL bound to one reserved staging object; a partial upload requires a new attempt. A provider URL is a bearer capability, not proof of validation. Finalization verifies the exact reserved upload, revision and declared size/hash. An approved game cannot be republished from a different object under the same artifact ID. An explicit retry after definitive publication failure starts a new attempt with a new key; uncertainty always reconciles the existing attempt.
+
+Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/invalid transitions, 413 `ARTIFACT_TOO_LARGE`, 422 `ARTIFACT_REJECTED` for failed APK validation and 503 `PILOT_NOT_ACTIVE` for missing activation policy. Existing 400/401/403/404/429/500 apply. Return 202 for ongoing validation/publication, not a definitive failure. Feedback must be escaped by FE and cannot contain credentials or artifact access tokens.
+
+### Artifact policy and delivery proposal
+
+Only signed APK files enter a private Supabase bucket. Use server-generated owner/game/revision/object namespaces, RLS and server object authorization. No anonymous draft listing, public bucket or overwriteable approved path. Validate declared length before upload and enforce the actual stream length, hash and detected file type. A storage filename or MIME header is no proof. Required max APK bytes, per-owner quotas, retention/deletion and storage plan limits must be approved before uploads activate; missing policy disables uploads rather than using guessed defaults.
+
+Propose native [Supabase signed upload URLs](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl), documented valid for two hours. Return the provider expiry honestly. Authorization checks owner, revision, size reservation and quota before issuing a URL scoped to one staging object. Bucket limits enforce uploaded size; post-upload checks reject mismatch. Do not proxy a large APK through the Edge Function. [Project and bucket limits](https://supabase.com/docs/guides/storage/uploads/file-limits) must support the selected APK bounds.
+
+Finalization creates a distinct unique server-owned immutable object, never grants the uploader write access to that key, and validates that exact copy. A still-valid upload URL can change only its staging object, never submitted or published bytes. Compute and verify final hash/size after the copy; validation and submission bind the final key and digest. Do not infer token revocation from finalization. Expired staging cleanup waits until the provider URL expires plus the approved retention interval, while submitted artifacts and audit history follow their own policy. Copy/validation remains pending until storage operations and final identity checks succeed.
+
+A separate isolated validator computes SHA-256, parses the APK manifest and verifies signatures with an approved pinned Android toolchain, including certificate digest (see [apksigner](https://developer.android.com/tools/apksigner)). Require matching package and signer across replacements and strictly increasing versionCode against prior accepted versions; bind all results to exact immutable bytes. Scanner and validator versions, resource limits, quarantine and review checklist are approval dependencies. Verification does not execute the app, prove Unity provenance or establish copyright/distribution consent. Signing keys stay with their legitimate owner and are never uploaded to AZCADE.
+
+Propose AZCADE-managed private APK storage as the pilot destination. Its verified identity is `{kind:"azcadeApk",artifactId,publishedRevisionId}` with internal storage mapping, not an arbitrary builder URL. Public delivery is disabled until owner distribution consent, applicable distribution rights and security/storage policy are recorded and admin-verifiable under #91. AZCADE approval, catalog publication and third-party dApp Store approval are distinct. Catalog-first grants none of those permissions by itself. No dApp Store destination is required for Stage 1.
+
+Propose `GET /v1/catalog/games`, `GET /v1/catalog/games/:slug` and `POST /v1/catalog/games/:slug/downloads` as a separate, public Stage 1 surface, subject to FE/Zah agreement. Existing protected `/v1/games` routes above retain their current auth requirements. Public reads return only active published, approved revisions eligible under the distribution policy. They require no SGT or player session and include no personalized ownership. Paid listings remain blocked under the existing currency policy; no unknown price becomes free.
+
+`GET /v1/catalog/games` returns `CatalogGame[]`; the slug detail route returns one `CatalogGame` or 404. Its exact required fields are `{id,name,maker,category,themeKey,icon,keyArt,screenshots,description,publishedRevisionId,launch,rewardEligibility}`. Public `id` is the unique catalog slug used by the detail/download routes, matching the existing catalog-slug convention; it is not the opaque private `GameRecord.id`. `publishedRevisionId` is a distinct opaque immutable revision reference. The text, nullable maker, category, approved theme and URL-art types follow the existing metadata contract. All fields are projected only from the currently approved published revision. Public art URLs must be approved serving assets, never private staging paths.
+
+`launch` is `{packageName,versionName,versionCode,sha256,signingCertificateSha256,destination}` using server-verified artifact values. Destination is exactly `{kind:"azcadeApk",artifactId,publishedRevisionId}`; both revision references must match. Artifact ID is an opaque reference, never a bucket key or access token. No owner ID, storage key, upload URL, review notes, personalized `owned` or local `installed` appears in the public response. `rewardEligibility` is exactly `{eligible:false}` until separately approved reward activation. Publication does not mint Paint, register an SDK game or grant onchain eligibility. No package is derived from a slug.
+
+This Stage 1 DTO deliberately contains no `price` or `paintPerRound`. It cannot be cast to `GameDto`, and FE must not supply `free`, zero reward, ownership or another guessed value to make that cast work. Stage 1 having no payment flow does not authorize publishing paid submissions as free. Price eligibility and the explicit free-distribution authorization for each admitted revision must be approved and recorded before public listing; unresolved or paid records remain blocked. This admission policy is proposed for review, not a new economy decision.
+
+Example showing only proposed public fields, with synthetic identity and hashes:
+
+```json
+{
+  "id": "example-game",
+  "name": "Example Game",
+  "maker": null,
+  "category": "action",
+  "themeKey": "[approved theme key]",
+  "icon": { "kind": "url", "url": "https://example.invalid/icon.png" },
+  "keyArt": { "kind": "url", "url": "https://example.invalid/art.png" },
+  "screenshots": [],
+  "description": "Synthetic contract example",
+  "publishedRevisionId": "revision-example",
+  "launch": {
+    "packageName": "invalid.example.game",
+    "versionName": "1.0",
+    "versionCode": 1,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "signingCertificateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "destination": { "kind": "azcadeApk", "artifactId": "artifact-example", "publishedRevisionId": "revision-example" }
+  },
+  "rewardEligibility": { "eligible": false }
+}
+```
+
+The example is neither a real APK nor validation evidence. FE must explicitly adapt this proposal, preserve nullable display values and avoid invented balances, prices or player ownership.
+
+Download resolution takes `{publishedRevisionId}` and rechecks the active pointer, consent and validated destination before returning `{publishedRevisionId,downloadUrl,expiresAt,sha256,byteLength}`. A stale revision returns 409. Apply configured anonymous request/rate budgets without collecting device inventory. Propose a sixty-second authorized URL for the exact private object. It can outlive a later withdrawal for its remaining lifetime and downloaded copies cannot be recalled; withdrawal stops new URLs immediately. Do not promise immediate revocation of existing signed URLs. Automatic/silent installation is outside this contract; FE must use an approved Android user-consent flow and verify the actual installed package locally. No upload of installed-app inventory.
+
+### Approval and implementation boundaries
+
+Before implementation approve builder auth/session and browser wallet integration, the DTO/routes/status mapping, storage/validation limits and toolchain/deployment plan. Before public publication/download also record game-owner consent and applicable distribution authorization under #91. These gates can be tracked independently; private drafts do not imply public APK delivery permission. No Paint, payment, program deployment, SDK rewards, MCP service or dApp Store publication is a Stage 1 dependency. A later rights or scope change returns through an approved product decision.
+
+Implementation issues will be created only after Zah reviews the proposed list. Each needs a small scoped brief and independent review: builder auth/ownership; schema/RLS/audit; private staging/finalization; isolated APK validation; draft/history and submission; admin review; publication/withdrawal; catalog/download resolver; FE integration and pilot E2E. The breakdown and dependencies are in the PR description. Stage 2 keeps the existing SGT, SDK evidence, Paint and chain gates. Season Pass, settlement and payouts remain outside Stage 1.
