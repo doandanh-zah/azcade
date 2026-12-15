@@ -182,10 +182,10 @@ Each pilot game has one owner subject representing its team's nominated wallet. 
 All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
 
 - `GameRecord` has `{id,ownerId,slug,draftRevisionId,publishedRevisionId,updatedAt}`. Both revision pointers are nullable. The server controls owner, slug uniqueness and pointers.
-- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is an integer concurrency version; `submittedAt` is nullable. Metadata has `{name,description,maker,category,themeKey,icon,keyArt,screenshots}` using existing catalog types. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalized.
+- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata has `{name,description,maker,category,themeKey,icon,keyArt,screenshots}` using existing catalog types. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalized.
 - `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with nonsecret failure details. Only the server sets these fields from the stored bytes.
 - `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; feedback is an array of `{id,revisionId,message,createdAt}`, decisionId is nullable. Immutable audit records also preserve actor, action and prior decision. Builders cannot overwrite feedback.
-- `Publication` has `{id,state,revisionId,destination,updatedAt,failure}`; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
+- `Publication` has `{id,version,state,revisionId,destination,updatedAt,failure}`; `version` is its positive integer concurrency version, initialized to 1; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
 
 Submitted metadata and artifact identity are immutable. Only an unsubmitted draft can be patched. Changes requested or rejection permits a new draft revision linked to its predecessor; the old snapshot and decision remain. Approval covers exactly one hash and revision. An edit, new review or failed publication must never remove the previous live revision. Publish validates the replacement first, then atomically switches the public pointer. Poll and retry the same publication ID after transport uncertainty.
 
@@ -207,7 +207,7 @@ Invalid combinations are rejected. The dashboard returns the active draft/review
 
 All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
 
-`GET` revision responses include an ETag derived from `version`. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Finalize and submit increment the draft version atomically. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
+Individual revision GET responses include a strong ETag derived from revision ID and `version`. Individual publication GET responses include a strong ETag derived from publication ID and its own `version`. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
 
 | Request | Body and success |
 |---|---|
@@ -225,7 +225,8 @@ All `/v1/dev/*` routes except auth challenge/verify require the builder bearer s
 | `GET /v1/dev/games/:id/revisions/:revisionId/review` | `Review` and immutable decision history |
 | `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
 | `POST /v1/admin/games/:id/revisions/:revisionId/publications` | `{}` requests approved artifact publication; 202 `Publication` |
-| `GET /v1/admin/games/:id/publications/:publicationId` | `Publication` for recovery; owners read it through their game response |
+| `GET /v1/admin/games/:id/publications/:publicationId` | `Publication` and publication ETag for admin recovery and withdrawal |
+| `GET /v1/dev/games/:id/publications/:publicationId` | Owned `Publication` and publication ETag for recovery |
 | `POST /v1/admin/games/:id/publications/:publicationId/withdraw` | `{reason}`; terminal withdrawn `Publication` |
 
 Draft creation and list/history reads have no revision precondition. Upload bytes directly to the provider URL bound to one reserved staging object; a partial upload requires a new attempt. A provider URL is a bearer capability, not proof of validation. Finalization verifies the exact reserved upload, revision and declared size/hash. An approved game cannot be republished from a different object under the same artifact ID. An explicit retry after definitive publication failure starts a new attempt with a new key; uncertainty always reconciles the existing attempt.
@@ -246,7 +247,39 @@ Propose AZCADE-managed private APK storage as the pilot destination. Its verifie
 
 Propose `GET /v1/catalog/games`, `GET /v1/catalog/games/:slug` and `POST /v1/catalog/games/:slug/downloads` as a separate, public Stage 1 surface, subject to FE/Zah agreement. Existing protected `/v1/games` routes above retain their current auth requirements. Public reads return only active published, approved revisions eligible under the distribution policy. They require no SGT or player session and include no personalized ownership. Paid listings remain blocked under the existing currency policy; no unknown price becomes free.
 
-`CatalogGame` uses the metadata subset of `GameDto` without personalized `owned` or local `installed`, and adds `{publishedRevisionId,launch,rewardEligibility}`. `launch` is `{packageName,versionName,versionCode,sha256,signingCertificateSha256,destination}` using server-verified artifact values. `rewardEligibility` is `{eligible:false}` until separately approved reward activation; publication does not mint Paint, register an SDK game or grant onchain eligibility. No package is derived from a slug. FE must explicitly adapt this new Stage 1 DTO, never invent balances or player ownership.
+`GET /v1/catalog/games` returns `CatalogGame[]`; the slug detail route returns one `CatalogGame` or 404. Its exact required fields are `{id,name,maker,category,themeKey,icon,keyArt,screenshots,description,publishedRevisionId,launch,rewardEligibility}`. Public `id` is the unique catalog slug used by the detail/download routes, matching the existing catalog-slug convention; it is not the opaque private `GameRecord.id`. `publishedRevisionId` is a distinct opaque immutable revision reference. The text, nullable maker, category, approved theme and URL-art types follow the existing metadata contract. All fields are projected only from the currently approved published revision. Public art URLs must be approved serving assets, never private staging paths.
+
+`launch` is `{packageName,versionName,versionCode,sha256,signingCertificateSha256,destination}` using server-verified artifact values. Destination is exactly `{kind:"azcadeApk",artifactId,publishedRevisionId}`; both revision references must match. Artifact ID is an opaque reference, never a bucket key or access token. No owner ID, storage key, upload URL, review notes, personalized `owned` or local `installed` appears in the public response. `rewardEligibility` is exactly `{eligible:false}` until separately approved reward activation. Publication does not mint Paint, register an SDK game or grant onchain eligibility. No package is derived from a slug.
+
+This Stage 1 DTO deliberately contains no `price` or `paintPerRound`. It cannot be cast to `GameDto`, and FE must not supply `free`, zero reward, ownership or another guessed value to make that cast work. Stage 1 having no payment flow does not authorize publishing paid submissions as free. Price eligibility and the explicit free-distribution authorization for each admitted revision must be approved and recorded before public listing; unresolved or paid records remain blocked. This admission policy is proposed for review, not a new economy decision.
+
+Example showing only proposed public fields, with synthetic identity and hashes:
+
+```json
+{
+  "id": "example-game",
+  "name": "Example Game",
+  "maker": null,
+  "category": "action",
+  "themeKey": "[approved theme key]",
+  "icon": { "kind": "url", "url": "https://example.invalid/icon.png" },
+  "keyArt": { "kind": "url", "url": "https://example.invalid/art.png" },
+  "screenshots": [],
+  "description": "Synthetic contract example",
+  "publishedRevisionId": "revision-example",
+  "launch": {
+    "packageName": "invalid.example.game",
+    "versionName": "1.0",
+    "versionCode": 1,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "signingCertificateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "destination": { "kind": "azcadeApk", "artifactId": "artifact-example", "publishedRevisionId": "revision-example" }
+  },
+  "rewardEligibility": { "eligible": false }
+}
+```
+
+The example is neither a real APK nor validation evidence. FE must explicitly adapt this proposal, preserve nullable display values and avoid invented balances, prices or player ownership.
 
 Download resolution takes `{publishedRevisionId}` and rechecks the active pointer, consent and validated destination before returning `{publishedRevisionId,downloadUrl,expiresAt,sha256,byteLength}`. A stale revision returns 409. Apply configured anonymous request/rate budgets without collecting device inventory. Propose a sixty-second authorized URL for the exact private object. It can outlive a later withdrawal for its remaining lifetime and downloaded copies cannot be recalled; withdrawal stops new URLs immediately. Do not promise immediate revocation of existing signed URLs. Automatic/silent installation is outside this contract; FE must use an approved Android user-consent flow and verify the actual installed package locally. No upload of installed-app inventory.
 
