@@ -149,7 +149,7 @@ Deno.test({
       const keys = await crypto.subtle.generateKey({ name: 'Ed25519' }, true, [
         'sign',
         'verify',
-      ])
+      ]) as CryptoKeyPair
       const wallet = encode(
         new Uint8Array(await crypto.subtle.exportKey('raw', keys.publicKey)),
       )
