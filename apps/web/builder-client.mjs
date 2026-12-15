@@ -47,7 +47,6 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error', credentials: 'omit', cache: 'no-store',
       });
-      payload = await response.json();
     } catch {
       throw new BuilderClientError('uncertain');
     }
@@ -55,6 +54,10 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       throw new BuilderClientError('session-changed');
     }
     if (response.status === 401 && authenticated && generation === epoch) clear();
+    try { payload = await response.json(); }
+    catch {
+      throw new BuilderClientError(response.ok ? 'invalid-response' : 'server', response.status);
+    }
     if (!response.ok) throw new BuilderClientError('server', response.status, payload);
     return { status: response.status, data: payload, etag: response.headers.get('ETag') };
   }

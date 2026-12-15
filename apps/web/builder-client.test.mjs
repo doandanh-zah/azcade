@@ -88,3 +88,9 @@ test('logout returns definitive failure while keeping local credentials cleared'
   await assert.rejects(f.client.logout(), { status: 500, kind: 'server' });
   assert.equal(f.client.signedIn(), false);
 });
+test('malformed 401 body still clears credentials and preserves known HTTP failure', async () => {
+  const f = fixture(); await f.client.verify({});
+  f.set(() => new Response('<html>Unauthorized</html>', { status: 401 }));
+  await assert.rejects(f.client.games(), { kind: 'server', status: 401 });
+  assert.equal(f.client.signedIn(), false);
+});
