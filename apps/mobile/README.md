@@ -61,9 +61,12 @@ This local QA APK uses the template's debug signing key. It is not a store relea
 Run from `apps/mobile`, with the SDK and caches configured on the external SSD as above.
 
 ```bash
-EXPO_PUBLIC_DATA_SOURCE=mock EXPO_PUBLIC_MOCK_MODE=normal pnpm run android --variant release --no-bundler
+ORG_GRADLE_PROJECT_reactNativeArchitectures=arm64-v8a \
+EXPO_PUBLIC_DATA_SOURCE=mock EXPO_PUBLIC_MOCK_MODE=normal \
+pnpm run android --variant release --no-bundler
 ```
 
+The architecture setting builds for the Seeker rather than emulator architectures.
 The command builds, installs and opens `com.azcade.lobby` on the connected Android device.
 The artifact is `android/app/build/outputs/apk/release/app-release.apk`.
 To reinstall the same signed artifact while preserving app data, use the SDK's `adb install -r`
