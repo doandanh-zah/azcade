@@ -141,9 +141,10 @@ Deno.test('pinned dev profile uses provider environment without leaking raw root
   const b = await createHostedReader(reader(values))
   assert(a('SOLANA_CLUSTER') === 'devnet' && a('AZCADE_ENV') === 'dev')
   assert(a('BUILDER_AUTH_ENABLED') === 'true')
-  assert(a('BUILDER_PORTAL_ORIGIN') === AZCADE_DEV_URL)
+  assert(a('BUILDER_PORTAL_ORIGIN') === 'https://azcade-builder.vercel.app')
+  assert(a('BUILDER_SIWS_DOMAIN') === 'azcade-builder.vercel.app')
   assert(
-    a('BUILDER_SIWS_URI') === AZCADE_DEV_URL + '/functions/v1/api/v1/dev/auth',
+    a('BUILDER_SIWS_URI') === 'https://azcade-builder.vercel.app/',
   )
   assert(a('BUILDER_DATABASE_URL') === values.SUPABASE_DB_URL)
   assert(/^[a-f0-9]{64}$/.test(a('BUILDER_SESSION_SECRET') ?? ''))
@@ -175,6 +176,15 @@ Deno.test('wrong project, production, unknown mode and mainnet never activate pr
       ...overrides,
     }
     const a = await createHostedReader(reader(values))
+    for (
+      const key of [
+        'BUILDER_PORTAL_ORIGIN',
+        'BUILDER_SIWS_DOMAIN',
+        'BUILDER_SIWS_URI',
+      ]
+    ) {
+      assert(a(key) === undefined)
+    }
     assert(a('BUILDER_AUTH_ENABLED') === undefined)
     assert(a('BUILDER_SESSION_SECRET') === undefined)
   }
@@ -203,8 +213,12 @@ Deno.test('explicit values including blanks take precedence and disabled reads n
       BUILDER_SESSION_SECRET: 'explicit-test-reference',
       BUILDER_DATABASE_URL: '',
       BUILDER_SIWS_DOMAIN: 'explicit.example',
+      BUILDER_SIWS_URI: 'https://explicit.example/sign-in',
+      BUILDER_PORTAL_ORIGIN: 'https://explicit.example',
     }),
   )
+  assert(b('BUILDER_SIWS_URI') === 'https://explicit.example/sign-in')
+  assert(b('BUILDER_PORTAL_ORIGIN') === 'https://explicit.example')
   assert(b('BUILDER_SESSION_SECRET') === 'explicit-test-reference')
   assert(
     b('BUILDER_DATABASE_URL') === '' &&

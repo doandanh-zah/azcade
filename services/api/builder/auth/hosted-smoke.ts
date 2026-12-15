@@ -1,7 +1,9 @@
 import { createBuilderClient } from '../../../../apps/web/builder-client.mjs'
 
-const origin = 'https://tcqqicjicarycfwxbpks.supabase.co'
-const base = `${origin}/functions/v1/api`
+const origin = 'https://azcade-builder.vercel.app'
+const domain = 'azcade-builder.vercel.app'
+const issuer = 'https://azcade-builder.vercel.app/'
+const base = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api'
 const results: { step: string; status: number }[] = []
 let token = ''
 let signedExpiresAt = 0
@@ -96,15 +98,33 @@ async function run() {
     'cors-headers',
   )
   results.push({ step: 'cors-preflight', status: 204 })
-  const rejectedOrigin = await request('/v1/dev/auth/challenge', {
-    method: 'POST',
-    headers: {
-      Origin: 'https://unapproved.invalid',
-      'Content-Type': 'application/json',
-    },
-    body: '{}',
-  })
-  await expect(rejectedOrigin, 403, 'unapproved-origin')
+  for (
+    const [step, rejected] of [
+      ['former-api-origin', new URL(base).origin],
+      ['preview-origin', 'https://azcade-builder-preview.vercel.app'],
+      ['unapproved-origin', 'https://unapproved.invalid'],
+    ]
+  ) {
+    for (const method of ['POST', 'OPTIONS']) {
+      const response = await request('/v1/dev/auth/challenge', {
+        method,
+        headers: {
+          Origin: rejected,
+          'Content-Type': 'application/json',
+          ...(method === 'OPTIONS'
+            ? { 'Access-Control-Request-Method': 'POST' }
+            : {}),
+        },
+        ...(method === 'POST' ? { body: '{}' } : {}),
+      })
+      check(
+        !response.headers.has('Access-Control-Allow-Origin'),
+        `${step}-${method}-no-allow-origin`,
+        response.status,
+      )
+      await expect(response, 403, `${step}-${method}`)
+    }
+  }
   // Neither preflight nor rejected origins reach the SQL limiter.
   authRequests = 0
   // Start near a server-clock minute boundary so the ten-call assertion does
@@ -140,6 +160,10 @@ async function run() {
             payload.exp - payload.iat === 3600,
           'signed-session-duration',
         )
+        check(
+          payload.iss === issuer && payload.aud === 'azcade-builder',
+          'signed-session-context',
+        )
         signedExpiresAt = payload.exp * 1000
         const verificationDate = Date.parse(response.headers.get('Date') ?? '')
         check(Number.isFinite(verificationDate), 'verification-server-date')
@@ -165,6 +189,16 @@ async function run() {
     challengeResponse = await post('/v1/dev/auth/challenge', { wallet })
   }
   const challenge = await expect(challengeResponse, 200, 'challenge')
+  const lines = challenge.message.split('\n')
+  check(
+    lines[0] === `${domain} wants you to sign in with your Solana account:` &&
+      lines.filter((line: string) => line.startsWith('URI:')).join('\n') ===
+        `URI: ${issuer}` &&
+      lines.filter((line: string) => line.startsWith('Chain ID:')).join(
+          '\n',
+        ) === 'Chain ID: solana:devnet',
+    'challenge-context',
+  )
   const proof = {
     wallet,
     message: challenge.message,

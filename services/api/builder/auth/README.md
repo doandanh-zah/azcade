@@ -175,9 +175,18 @@ The entrypoint selects a versioned profile only when provider `SUPABASE_URL`
 exactly identifies `https://tcqqicjicarycfwxbpks.supabase.co`, with missing or
 explicit dev mode and devnet cluster. Explicit environment settings always win,
 including disabling auth. Production, unknown projects and unknown modes receive
-no profile defaults. This profile sets the public SIWS domain/URI and temporary
-acceptance-test origin to that project's HTTPS origin. It does not establish a
-frontend deployment or authorize APK delivery.
+no profile defaults. The FE-approved public context (#129) is:
+
+- `BUILDER_PORTAL_ORIGIN=https://azcade-builder.vercel.app`
+- `BUILDER_SIWS_DOMAIN=azcade-builder.vercel.app`
+- `BUILDER_SIWS_URI=https://azcade-builder.vercel.app/`
+
+The API base stays `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`.
+Former API-host and preview origins are rejected. Changing the issuer
+invalidates earlier acceptance-context tokens even with the same signing key.
+The audience stays `azcade-builder` and chain context stays `solana:devnet`.
+Real browser-wallet acceptance remains pending; these defaults do not authorize
+APK delivery.
 
 The profile reads the database credential from `SUPABASE_DB_URL` only when the
 explicit builder variable is absent, preserving verified TLS. In that fallback
@@ -220,15 +229,17 @@ deno check --config supabase/functions/api/deno.json services/api/builder/auth/h
 deno run --allow-net=tcqqicjicarycfwxbpks.supabase.co:443 --allow-env=AZCADE_SSD_ROOT --allow-write="$AZCADE_SSD_ROOT/.azcade-private" --config supabase/functions/api/deno.json services/api/builder/auth/hosted-smoke.ts
 ```
 
-Checks cover health, exact-origin preflight, rejected origins, invalid proof
-followed by a valid proof, replay, tampered token, FE memory logout, idempotent
-logout and the combined ten-request auth limit. An existing exhausted peer
-window permits one bounded cooldown using `Retry-After`, at most sixty seconds.
-A server-Date minute alignment wait of at most 56 seconds avoids counting the
-acceptance requests across two windows. The script does not infer that the Edge
-peer uniquely identifies a real browser client. A shared proxy can share the
-budget, and changing proxy peers can make the final rate assertion fail. Report
-that result instead of bypassing it.
+Checks cover health, exact-origin preflight, former API-host and preview origins
+rejected with 403 and no allow-origin header, exact challenge domain/URI/devnet
+chain and signed token issuer/audience in memory without logging them, invalid
+proof followed by a valid proof, replay, tampered token, FE memory logout,
+idempotent logout and the combined ten-request auth limit. An existing exhausted
+peer window permits one bounded cooldown using `Retry-After`, at most sixty
+seconds. A server-Date minute alignment wait of at most 56 seconds avoids
+counting the acceptance requests across two windows. The script does not infer
+that the Edge peer uniquely identifies a real browser client. A shared proxy can
+share the budget, and changing proxy peers can make the final rate assertion
+fail. Report that result instead of bypassing it.
 
 A metadata-only receipt is written to the SSD's `.azcade-private` directory. It
 identifies the synthetic wallet and any created builder/session UUIDs for

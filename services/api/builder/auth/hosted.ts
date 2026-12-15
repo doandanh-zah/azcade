@@ -52,14 +52,13 @@ export async function createHostedReader(read: Read): Promise<Read> {
     (cluster !== undefined && cluster !== 'devnet')
   ) return read
 
-  const host = new URL(AZCADE_DEV_URL).host
   const defaults = new Map<string, string | undefined>([
     ['SOLANA_CLUSTER', 'devnet'],
     ['AZCADE_ENV', 'dev'],
     ['BUILDER_AUTH_ENABLED', 'true'],
-    ['BUILDER_SIWS_DOMAIN', host],
-    ['BUILDER_SIWS_URI', AZCADE_DEV_URL + '/functions/v1/api/v1/dev/auth'],
-    ['BUILDER_PORTAL_ORIGIN', AZCADE_DEV_URL],
+    ['BUILDER_SIWS_DOMAIN', 'azcade-builder.vercel.app'],
+    ['BUILDER_SIWS_URI', 'https://azcade-builder.vercel.app/'],
+    ['BUILDER_PORTAL_ORIGIN', 'https://azcade-builder.vercel.app'],
   ])
   const enabled = read('BUILDER_AUTH_ENABLED') ??
     defaults.get('BUILDER_AUTH_ENABLED')
