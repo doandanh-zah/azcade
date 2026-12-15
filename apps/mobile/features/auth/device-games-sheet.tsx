@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Modal, ScrollView, View } from 'react-native'
+import { Image, Modal, ScrollView, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { ButtonPair } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/chrome'
@@ -32,7 +32,8 @@ export function DeviceGamesSheet({ onChoice }: { onChoice: (enabled: boolean) =>
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'flex-end' }}>
           <Sheet>
             <View style={{ alignItems: 'center', gap: spacing[5] }}>
-              <Icon name="shield" color={colors.action.text} size={spacing[10]} />
+              {/* Figma 2255:6727 at its native dimensions. */}
+              <Image testID="device-games-phone" source={require('../../assets/auth/phone.png')} resizeMode="contain" />
               <Text variant="ui.sectionTitle">Show games on this device</Text>
               <Text variant="ui.body" color={colors.text.muted} style={{ textAlign: 'center' }}>
                 See the games already on your phone next to your AZCADE games, in Library and Continue playing.

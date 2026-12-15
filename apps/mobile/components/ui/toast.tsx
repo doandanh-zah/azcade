@@ -56,12 +56,15 @@ export function AchievementToast({
   name,
   reward,
   capReached,
+  capMessage,
 }: {
   variant: 'inApp' | 'sdkOverlay'
   icon: ReactNode
   name: string
   reward: string
   capReached?: boolean
+  /** Frame 12c: move the longer cap explanation onto its own line. */
+  capMessage?: string
 }) {
   return (
     <View accessibilityRole="alert" style={[styles.toast, variant === 'inApp' ? styles.glass : styles.overlay]}>
@@ -78,8 +81,13 @@ export function AchievementToast({
         <Text variant="ui.title" numberOfLines={1}>
           {name}
         </Text>
+        {capReached && capMessage ? (
+          <Text variant="ui.caption" color={colors.text.muted}>
+            {capMessage}
+          </Text>
+        ) : null}
       </View>
-      <StatusChip kind={capReached ? 'neutral' : 'paint'} label={reward} />
+      {capReached && capMessage ? null : <StatusChip kind={capReached ? 'neutral' : 'paint'} label={reward} />}
     </View>
   )
 }
