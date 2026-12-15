@@ -50,6 +50,10 @@ export function createPostgresStore(
   connection: string,
   options: { localTest?: boolean } = {},
 ): BuilderStore & { close(): Promise<void> } {
+  if (
+    options.localTest !== undefined && typeof options.localTest !== 'boolean'
+  ) throw new AuthError('INTERNAL')
+  const localTest = options.localTest === true
   let url: URL
   try {
     url = new URL(connection)
@@ -59,13 +63,13 @@ export function createPostgresStore(
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) || url.search ||
     url.hash || !url.hostname ||
-    (options.localTest &&
+    (localTest &&
       !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
   ) throw new AuthError('INTERNAL')
   let sql: ReturnType<typeof postgres>
   try {
     sql = postgres(connection, {
-      ssl: options.localTest ? false : { rejectUnauthorized: true },
+      ssl: localTest ? false : { rejectUnauthorized: true },
       max: 2,
       prepare: false,
       connect_timeout: 5,
