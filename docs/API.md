@@ -364,17 +364,42 @@ Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/
 ### Artifact policy and delivery proposal
 
 **Proposed private dev safety settings, not measurements or activation approval:**
-maximum APK 50 MiB (52,428,800 bytes), owner reserved plus stored 100 MiB
-(104,857,600 bytes), global reserved plus stored 512 MiB (536,870,912 bytes),
-and at most two active grants per owner. Before issuing EVERY staging grant,
+maximum APK 50 MiB (52,428,800 bytes), owner reserved plus stored Q = 300 MiB
+(314,572,800 bytes), global reserved plus stored G = 512 MiB (536,870,912 bytes),
+and at most three active grants per owner. A grant is active while its staging
+capability is unexpired OR its copy/finalization remains unresolved or in flight.
+Token expiry can end an active-grant count only when no such work remains;
+it never releases byte charges. Before issuing EVERY staging grant,
 atomically reserve against both owner and global budgets the actual enforced
 bucket maximum B for staging PLUS B for immutable-copy headroom, independently
 of client-declared byteLength. Never reserve merely the declared size: the
 capability can upload any size up to B. Include all stored staging,
 failed/quarantined and final objects and outstanding reservations, without
 double-counting bytes already covered by a reservation. With enforced B =
-50 MiB, one grant reserves 100 MiB, so the 100 MiB owner budget admits only one
-grant even though the separate active-grant ceiling is two.
+50 MiB, one new grant reserves 2B = 100 MiB. The selected Q = 6B supports the
+bounded replacement scenarios below, subject to actual available global capacity.
+
+| Scenario (B = 50 MiB) | Owner charge including new grant |
+|---|---|
+| Failed/quarantined attempt retains staging B and actual or uncertain copy at most B; corrected new grant reserves 2B | at most 4B = 200 MiB |
+| Old live final at most B and still-retained old staging B; replacement reserves staging B plus copy headroom B | at most 4B = 200 MiB |
+| Old live pair at most 2B, failed/uncertain replacement pair at most 2B, corrected new grant reserves 2B | at most 6B = 300 MiB |
+
+These are capacity examples, not unlimited history or retries. Count all other
+games, retained history and outstanding grants against the same owner/global
+budgets. Admission is atomic: post-reservation owner charge <= Q, global charge
+<= G (including other owners), and active grants <= 3. Equality admits only if
+all other prerequisites hold. Acceptance must cover equality at each byte budget,
+rejection at one byte over either owner or global budget, and rejection of a
+fourth active grant even when bytes would fit. Capacity rejection returns
+503 `PILOT_NOT_ACTIVE` without changing the live pointer or releasing charges
+early. Expired but retained objects still consume bytes even when their grants
+no longer count as active.
+
+Only verified replacement publication success atomically switches the live
+pointer. A failed or uncertain replacement preserves the old live version's
+availability; reconcile the existing publication ID before retries. None of
+these scenarios bypasses applicable publication or distribution gates.
 
 Keep the full staging B charge through the provider token expiry, applicable
 retention and confirmed deletion, including rejected, unfinalized and uncertain
@@ -396,8 +421,10 @@ configured global and bucket limits accept 52,428,800 bytes. Keep uploads
 disabled until actual byte-limit configuration and boundary upload acceptance
 are verified on the selected project/bucket, including both quota boundaries
 and B-byte / B+1-byte uploads. If the bucket cap differs, reserve its verified
-true worst case for staging and copy or block activation. An unknown or
-unbounded cap blocks activation. A lower actual limit requires an
+true worst case for staging and copy or block activation. Activation must
+enforce verified B <= the selected 50 MiB maximum and Q >= 6B; any different
+actual configuration still requires capacity review. An unknown, unbounded or
+above-policy cap blocks activation. A lower actual limit requires an
 explicit reviewed effective cap, never a silent MB/MiB conversion. No provider
 credentials, configuration change or real upload is part of this docs PR.
 
