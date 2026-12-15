@@ -64,3 +64,53 @@ see its earlier version but cannot successfully delete it after the first
 commits. This was run against real local PostgreSQL. It does not establish a
 Supabase deployment, PostgREST exposure, Helius verification or device acceptance.
 The API store adapter and durable identity/session integration remain separate.
+
+## Builder auth request limits
+
+Apply `20261216010000_builder_auth_limits.sql` after the auth foundation in a
+fresh disposable cluster. `azcade_builder.consume_auth_limit(expected_key text)`
+returns one row `{allowed boolean, retry_after integer}`. The key must be a
+lowercase 64-character server-generated HMAC of trusted client identity. It is
+shared across challenge, verify and logout, so their combined allowance is ten
+requests per database-clock minute. Never use an arbitrary forwarded header or
+accept this key from the browser. This SQL does not implement the HTTP binding.
+
+The private table retains one row per key and saturates rejected counts at 11.
+The function acquires the key's row lock before sampling time. An expired window
+resets on its next request. A clock regression blocks until the retained window
+ends. Allowed responses return `retry_after = 0`; denied responses give a positive
+number of seconds for the HTTP `Retry-After` header. Database errors must fail
+closed at the caller. RLS and grants allow only the backend service role.
+
+For a separate run, repeat the disposable-cluster setup above with
+`AZCADE_TEST_ROOT="$AZCADE_SSD_ROOT/.azcade-tests/110"`, port `56110` and the
+matching `PGPORT`, then run both migrations and the limit assertions:
+
+```bash
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -f supabase/migrations/20261216010000_builder_auth_limits.sql -f supabase/tests/builder_auth_limits.sql
+```
+
+After the existing auth migration, this checks ten admissions, saturation,
+independent clients, expired and future windows, malformed keys, RLS, denied
+browser access and invoker privileges. Fixtures roll back. To test two requests
+racing for the final allowance, run these commands before stopping this cluster.
+The brief boundary guard keeps the one-second race in the same minute.
+
+```bash
+"$AZCADE_PG_BIN/psql" -Atq -v ON_ERROR_STOP=1 -c "select pg_sleep(case when extract(second from clock_timestamp()) > 57 then 4 else 0 end); insert into azcade_builder.auth_limits values(repeat('c',64),date_trunc('minute',clock_timestamp()),9);"
+"$AZCADE_PG_BIN/psql" -Atq -v ON_ERROR_STOP=1 -c "begin; set role service_role; select * from azcade_builder.consume_auth_limit(repeat('c',64)); select pg_sleep(1); commit;" > "$AZCADE_TEST_ROOT/limit-first.log" &
+AZCADE_FIRST_PID=$!
+sleep 0.2
+"$AZCADE_PG_BIN/psql" -Atq -v ON_ERROR_STOP=1 -c "set role service_role; select * from azcade_builder.consume_auth_limit(repeat('c',64));" > "$AZCADE_TEST_ROOT/limit-second.log"
+wait "$AZCADE_FIRST_PID"
+cat "$AZCADE_TEST_ROOT/limit-first.log" "$AZCADE_TEST_ROOT/limit-second.log"
+"$AZCADE_PG_BIN/pg_ctl" -D "$AZCADE_TEST_ROOT/data" stop
+```
+
+Expect `t|0` from the first connection and `f|N` from the second, with `N` between
+1 and 60. This was verified on PostgreSQL 15.15, not remote Supabase or Edge
+Runtime. Do not delete an active or future window, which would reopen allowance.
+Service maintenance may delete rows whose `window_start` is older than 24 hours
+using `clock_timestamp()`, in bounded batches during its separately configured
+cleanup cycle. Until maintenance is configured, old keys remain persisted. No
+cron, automatic cleanup or raw IP storage is installed by this migration.
