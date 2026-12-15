@@ -239,7 +239,9 @@ incomplete JSON drafts without manufacturing catalog defaults.
 text to NFC then trim before storage and count Unicode code points, not UTF-16
 units. Reject unpaired surrogates and Unicode control characters (Cc); only
 description permits LF and TAB. Reject unknown keys at every request-object
-level, wrong types, duplicate JSON keys, nonfinite numbers and unsafe integers.
+level, wrong types, nonfinite numbers and unsafe integers. Use native JSON
+parsing, then validate exact fields and hash the parsed body as specified below;
+no custom duplicate-key parser or duplicate-key rejection guarantee is required.
 
 | Field | Draft validation | Submit validation |
 |---|---|---|
@@ -248,13 +250,17 @@ level, wrong types, duplicate JSON keys, nonfinite numbers and unsafe integers.
 | `maker` | null or string, 1..80 code points | same, null remains permitted |
 | `category` | null or existing category ID | nonnull category ID |
 | `themeKey` | null or approved `color.game` group name | nonnull approved group name |
-| `icon`, `keyArt` | null or exact approved role URL string | nonnull approved role URL |
-| `screenshots` | array, 0..8 unique approved screenshot URL strings | 1..8 |
+| `icon`, `keyArt` | null or `UrlImage` for the approved role | nonnull approved role `UrlImage` |
+| `screenshots` | array, 0..8 `UrlImage` objects with unique approved screenshot URLs | 1..8 |
 
 Category IDs remain `gameFi`, `action`, `puzzle`, `adventure`, `casual`,
 `strategy`, `racing`, `sports`, `card`, `board`, `multiplayer`, `retro` from
 [mobile types](../apps/mobile/features/data/types.ts). Category display names
-and approved theme group names come from the maintained registry, not guesses.
+and theme names come from the maintained registry. The intake theme allowlist
+is exactly `cometCourier`, `blockBloom`, `orbitHop`, `emberRun`, `tideTiles`,
+and `runeRunner`. Scalar tokens and `accentMock` tokens are not intake groups;
+token existence does not approve artwork. `UrlImage` is exactly
+`{kind:"url",url:string}`, preserving the existing mobile URL-image shape.
 URL strings are compared exactly, without normalization, redirect following or
 server fetch. No arbitrary image URL, local MOCK reference or artwork-upload
 endpoint is admitted. Submitted metadata and public catalog metadata require
@@ -281,6 +287,8 @@ rechecked on PATCH and submit. An unavailable selection returns 400, preserving
 the saved draft for correction. `assets:[]` is valid and honest: save incomplete
 drafts, block submit until approved assets exist. Existing MOCK art is not
 implicitly approved. The route grants no registry write or privileged URL fetch.
+FE maps a selected registry asset `{id,kind,url}` to `{kind:"url",url}`;
+registry `kind` selects its role and is not the image discriminator.
 Artifact policy is deliberately not added to this response; uploads remain
 inactive until the separate policy below is approved and configured.
 
@@ -288,7 +296,8 @@ inactive until the separate policy below is approved and configured.
 
 All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
 
-Individual revision GET responses include exactly `ETag: "revision:<uuid>:<version>"`, with canonical lowercase UUID and positive decimal safe-integer version (no leading zeros). Individual publication GET responses include exactly `ETag: "publication:<uuid>:<version>"` using publication ID and its own version. `If-Match` accepts only that single exact quoted strong value, never wildcard, weak tags or lists. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
+Clients treat server ETags as opaque and replay them unchanged; local mock tags
+are not server-issued preconditions. Individual revision GET responses include exactly `ETag: "revision:<uuid>:<version>"`, with canonical lowercase UUID and positive decimal safe-integer version (no leading zeros). Individual publication GET responses include exactly `ETag: "publication:<uuid>:<version>"` using publication ID and its own version. `If-Match` accepts only that single exact quoted strong value, never wildcard, weak tags or lists. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
 
 | Request | Body and success |
 |---|---|
@@ -315,7 +324,7 @@ Draft creation and list/history reads have no revision precondition. Upload byte
 
 Intake JSON bodies have a 65,536-byte UTF-8 limit, including whitespace; excess
 returns 413 `ARTIFACT_TOO_LARGE` (also used for oversized APKs). Idempotency keys
-match `^[A-Za-z0-9._~-]{16,128}$`. Hash the parsed request using SHA-256 over
+match `^[A-Za-z0-9._~-]{1,128}$`. Hash the parsed request using SHA-256 over
 [RFC 8785 JSON canonicalization](https://www.rfc-editor.org/rfc/rfc8785), before
 text normalization. Key ordering/JSON whitespace do not matter; different text,
 array order, null versus omission do. Thus names differing only by trimming
@@ -356,18 +365,38 @@ Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/
 **Proposed private dev safety settings, not measurements or activation approval:**
 maximum APK 50 MiB (52,428,800 bytes), owner reserved plus stored 100 MiB
 (104,857,600 bytes), global reserved plus stored 512 MiB (536,870,912 bytes),
-and at most two active grants per owner. Count staging, failed/quarantined and
-final objects, plus all outstanding reservations. Reserve final-copy headroom
-before allocating an upload; charge both staging and final bytes while both
-exist. Serialize owner/global reservations and reconcile failed/uncertain
-provider writes before releasing capacity. Never copy over quota. Exhausted
-capacity returns 503 `PILOT_NOT_ACTIVE`, not a second unreserved attempt.
+and at most two active grants per owner. Before issuing EVERY staging grant,
+atomically reserve against both owner and global budgets the actual enforced
+bucket maximum B for staging PLUS B for immutable-copy headroom, independently
+of client-declared byteLength. Never reserve merely the declared size: the
+capability can upload any size up to B. Include all stored staging,
+failed/quarantined and final objects and outstanding reservations, without
+double-counting bytes already covered by a reservation. With enforced B =
+50 MiB, one grant reserves 100 MiB, so the 100 MiB owner budget admits only one
+grant even though the separate active-grant ceiling is two.
+
+Keep the full staging B charge through the provider token expiry, applicable
+retention and confirmed deletion, including rejected, unfinalized and uncertain
+grants. Finalization or a smaller observed upload never releases that staging
+charge. Before copying, verify the actual size is within B and the reserved
+headroom; never copy beyond reserved capacity. A confirmed immutable copy
+converts its headroom reservation to actual stored bytes, releasing only the
+unused copy headroom. If no copy was made, release headroom only after confirmed
+absence and reconciliation proves no copy is in flight or can still complete.
+Failed/quarantined copies retain their actual-byte charge until eligible cleanup
+and confirmed deletion; uncertain copies retain full headroom until reconciled.
+Live/submitted final objects retain their charge. Serialize owner/global changes
+and reconcile failed/uncertain provider writes before releasing capacity.
+Exhausted capacity returns 503 `PILOT_NOT_ACTIVE`, not an unreserved attempt.
 
 The [current Supabase limits guide](https://supabase.com/docs/guides/storage/uploads/file-limits)
 labels the Free maximum “50 MB”; it does not establish that this project's
 configured global and bucket limits accept 52,428,800 bytes. Keep uploads
 disabled until actual byte-limit configuration and boundary upload acceptance
-are verified on the selected project/bucket. A lower actual limit requires an
+are verified on the selected project/bucket, including both quota boundaries
+and B-byte / B+1-byte uploads. If the bucket cap differs, reserve its verified
+true worst case for staging and copy or block activation. An unknown or
+unbounded cap blocks activation. A lower actual limit requires an
 explicit reviewed effective cap, never a silent MB/MiB conversion. No provider
 credentials, configuration change or real upload is part of this docs PR.
 
@@ -413,13 +442,14 @@ Propose AZCADE-managed private APK storage as the pilot destination. Its verifie
 
 Propose `GET /v1/catalog/games`, `GET /v1/catalog/games/:slug` and `POST /v1/catalog/games/:slug/downloads` as a separate, public Stage 1 surface, subject to FE/Zah agreement. Existing protected `/v1/games` routes above retain their current auth requirements. Public reads return only active published, approved revisions eligible under the distribution policy. They require no SGT or player session and include no personalized ownership. Paid listings remain blocked under the existing currency policy; no unknown price becomes free.
 
-`GET /v1/catalog/games` returns `CatalogGame[]`; the slug detail route returns one `CatalogGame` or 404. Its exact required fields are `{id,name,maker,category,themeKey,icon,keyArt,screenshots,description,publishedRevisionId,launch,rewardEligibility}`. Public `id` is the unique catalog slug used by the detail/download routes, matching the existing catalog-slug convention; it is not the opaque private `GameRecord.id`. `publishedRevisionId` is a distinct opaque immutable revision reference. The text, nullable maker, category, approved theme and URL-art types follow the existing metadata contract. All fields are projected only from the currently approved published revision. Public art URLs must be approved serving assets, never private staging paths.
+`GET /v1/catalog/games` returns `CatalogGame[]`; the slug detail route returns one `CatalogGame` or 404. Its exact required fields are `{id,name,maker,category,themeKey,icon,keyArt,screenshots,description,publishedRevisionId,launch,rewardEligibility}`. Public `id` is the unique catalog slug used by the detail/download routes, matching the existing catalog-slug convention; it is not the opaque private `GameRecord.id`. `publishedRevisionId` is a distinct opaque immutable revision reference. The exact projection uses normalized `name`, `description`, nullable `maker`, nonnull category and one of the six approved theme groups from the submit-valid metadata above. `icon` and `keyArt` are nonnull `UrlImage` objects, exactly `{kind:"url",url:string}`; `screenshots` is an array of 1..8 such objects with unique approved screenshot URLs. No nullable draft selection reaches this DTO. All fields are projected only from the currently approved published revision. Public art URLs must be approved serving assets, never private staging paths.
 
 `launch` is `{packageName,versionName,versionCode,sha256,signingCertificateSha256,destination}` using server-verified artifact values. Destination is exactly `{kind:"azcadeApk",artifactId,publishedRevisionId}`; both revision references must match. Artifact ID is an opaque reference, never a bucket key or access token. No owner ID, storage key, upload URL, review notes, personalized `owned` or local `installed` appears in the public response. `rewardEligibility` is exactly `{eligible:false}` until separately approved reward activation. Publication does not mint Paint, register an SDK game or grant onchain eligibility. No package is derived from a slug.
 
 This Stage 1 DTO deliberately contains no `price` or `paintPerRound`. It cannot be cast to `GameDto`, and FE must not supply `free`, zero reward, ownership or another guessed value to make that cast work. Stage 1 having no payment flow does not authorize publishing paid submissions as free. Price eligibility and the explicit free-distribution authorization for each admitted revision must be approved and recorded before public listing; unresolved or paid records remain blocked. This admission policy is proposed for review, not a new economy decision.
 
-Example showing only proposed public fields, with synthetic identity and hashes:
+Synthetic structural example, assuming its three URLs belong to an approved
+role registry for illustration only (no real asset approval is asserted):
 
 ```json
 {
@@ -427,10 +457,10 @@ Example showing only proposed public fields, with synthetic identity and hashes:
   "name": "Example Game",
   "maker": null,
   "category": "action",
-  "themeKey": "[approved theme key]",
+  "themeKey": "cometCourier",
   "icon": { "kind": "url", "url": "https://example.invalid/icon.png" },
   "keyArt": { "kind": "url", "url": "https://example.invalid/art.png" },
-  "screenshots": [],
+  "screenshots": [{ "kind": "url", "url": "https://example.invalid/screenshot.png" }],
   "description": "Synthetic contract example",
   "publishedRevisionId": "revision-example",
   "launch": {
