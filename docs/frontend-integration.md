@@ -56,7 +56,9 @@ the owning lane before enabling the affected operation.
       no pixels or ranking credit and do not restore allowance. Daily mint usage
       covers rounds and achievements and survives season changes.
 - [ ] Explain that the sponsor covers the proposed player network fees and supported
-      account rent, subject to budget. Wallet authorization is still required.
+      account rent, subject to budget. Wallet authorization remains required for
+      player-signed operations such as onboarding and spray. `grant_paint` requires
+      the `paint_authority` signature only under ONCHAIN v3.
       Sponsor exhaustion must be recoverable without a false success message.
       Sponsorship never pays a game price or enables paid checkout.
 
