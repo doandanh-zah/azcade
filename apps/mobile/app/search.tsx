@@ -10,7 +10,7 @@ import { SectionHeader } from '@/components/ui/section-header'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { searchFilters } from '@/features/library/catalog'
-import { gameArt, imageSource } from '@/features/store/catalog'
+import { gameArt } from '@/features/store/catalog'
 import { categoryIcons, GameRow, Page, Status, useCategories, openGame } from '@/features/library/shared'
 import { colors, radius, spacing, typography } from '@/theme'
 
@@ -88,7 +88,7 @@ export default function Search() {
                   {games.slice(index, index + 2).map((g) => (
                     <MediaCard2Column
                       key={g.id}
-                      game={{ ...gameArt(g), screenshot: imageSource(g.screenshots[0]) ?? imageSource(g.keyArt) }}
+                      game={gameArt(g)}
                       name={g.name}
                       eyebrow={categories.data?.find((c) => c.id === g.category)?.name ?? ''}
                       subtitle={g.description}

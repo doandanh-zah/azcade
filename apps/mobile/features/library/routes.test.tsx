@@ -2,6 +2,9 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { afterEach, expect, it, vi } from 'vitest'
+import { deviceIcon, categoryIcons } from './shared'
+import { colors } from '@/theme'
+import { imageSource } from '@/features/store/catalog'
 import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
@@ -62,4 +65,19 @@ it('offers Play from Library after buying a paid game without installing it', as
   const row = await screen.findByLabelText(/^Ember Run,/)
   await fireEvent.press(within(row).getByText('Play'))
   expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
+})
+
+it('uses local device art only and keeps empty category tints distinct', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  await client.deviceGames.setEnabled(true)
+  const { games } = await client.deviceGames.list()
+  expect(games).toHaveLength(6)
+  for (const game of games) {
+    expect(deviceIcon(game)).toBeDefined()
+    expect(deviceIcon(game)).toEqual(imageSource(game.icon))
+  }
+  expect(deviceIcon({ ...games[0], icon: { kind: 'url', url: 'https://example.org/icon.png' } })).toBeUndefined()
+  const [back, front] = categoryIcons(await client.getGames(), 'sports')
+  expect(back.colors.base).toBe(colors.category.sports.cardTop)
+  expect(front.colors.base).toBe(colors.category.sports.card)
 })

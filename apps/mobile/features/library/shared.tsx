@@ -10,8 +10,8 @@ import { Icon } from '@/components/ui/icon'
 import { PillButton } from '@/components/ui/pill-button'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
-import { gameArt } from '@/features/store/catalog'
-import type { CategoryId, Game } from '@/features/data/types'
+import { gameArt, imageSource } from '@/features/store/catalog'
+import type { CategoryId, DeviceGame, Game } from '@/features/data/types'
 import { cardMetrics, colors, spacing } from '@/theme'
 
 export function Page({
@@ -77,6 +77,9 @@ export function useDeviceGames() {
   )
   return query
 }
+
+// Installed titles must never trigger remote requests for art.
+export const deviceIcon = (game: DeviceGame) => (game.icon.kind === 'mock' ? imageSource(game.icon) : undefined)
 
 export function categoryIcons(games: Game[], id: CategoryId): [GameArt, GameArt] {
   const [first, second] = games.filter((game) => game.category === id)

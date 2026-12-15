@@ -11,8 +11,7 @@ import { setDeviceGamesEnabled } from '@/features/auth/device-games'
 import { DeviceGamesSheet } from '@/features/auth/device-games-sheet'
 import { getClient } from '@/features/data/client'
 import { visibleGames } from '@/features/library/catalog'
-import { GameRow, Page, Status, useDeviceGames } from '@/features/library/shared'
-import { imageSource } from '@/features/store/catalog'
+import { deviceIcon, GameRow, Page, Status, useDeviceGames } from '@/features/library/shared'
 import { colors, spacing } from '@/theme'
 
 const filters = [
@@ -86,7 +85,7 @@ export default function Library() {
                 <RowCard
                   key={game.packageName}
                   game={{
-                    icon: game.icon.kind === 'mock' ? imageSource(game.icon) : undefined,
+                    icon: deviceIcon(game),
                     colors: { ...colors.game.cometCourier, base: colors.surface.raised },
                   }}
                   name={game.name}
