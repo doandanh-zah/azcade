@@ -29,7 +29,19 @@ The narrow difference from existing products: paint comes from verified play in 
 
 The store is the front door and the canvas is a secondary tab (decision 0007). Paint is what makes AZCADE more than a game list, so every feature should still lead from games to the canvas and from the canvas back to new games.
 
-## Hackathon scope (decided)
+## APK catalog pilot before Season integration
+
+Zah selected Android/Unity APKs and AZCADE catalog first, with work starting immediately and no fixed pilot deadline. [Decision 0009](decisions/0009-apk-catalog-pilot.md) records the proposed delivery and activation boundaries. This is the next MVP target, not a claim that a working MVP has shipped. The existing portal is a mock; real submission and catalog publication require the backend contract and implementation tracked in [#90](https://github.com/doandanh-zah/azcade/issues/90).
+
+- **Stage 1:** builder ownership, private APK submission, immutable artifact revisions, feedback and resubmission, review, publication of the exact approved revision in the AZCADE catalog, and withdrawal with history retained. A new draft or review must preserve a previous live revision until a replacement is published or it is explicitly withdrawn.
+- **Separate outcomes:** internal approval means approved awaiting publication. Publishing can remain pending or fail. Live on AZCADE means catalog publication only. Rejection and withdrawal have explicit reasons/status. None establishes Solana dApp Store approval, SDK verification or reward eligibility.
+- **Permissions before activation:** APK/catalog-first scope does not authorize arbitrary execution, public APK downloads or third-party publishing through AZCADE's dApp Store account. Builder ownership and applicable written consent must be verified. The existing written Solana Mobile confirmation requirement below remains in force for third-party games; any different distribution route needs an explicit approved policy before enabling it. Private preparation and review can proceed while those conditions are unresolved.
+- **Stage 1 contract prerequisites:** backend owns builder identity and authorization independent of player SGT, artifact storage/validation/retention, publication audit and exact player launch metadata. Provider, file limits and distribution/launch policy remain `[TBD: reviewed API contract]`. No invented commands, upload URLs or store approvals.
+- **Stage 2:** verified gameplay, Unity SDK evidence, Paint and the shared canvas remain separate integration work, subject to program/backend contracts and devnet/Seeker acceptance. Keep real transactions disabled until validated. Reward-eligible games need their season stats created while the season is Pending; freeze that roster before activation. Catalog membership does not grant rewards.
+
+The pilot adds no payment or Paint dependency. It does not change economics, declare a gate passed or reset the existing Season dates. The scope below describes the Season demo and later publishing route, rather than a requirement to finish onchain integration before preparing the catalog pilot.
+
+## Season demo and publishing scope
 
 - **First games:** 2 native Unity games made by the founder. No third-party game is required for the demo.
 - **Publishing route for third-party games (later):** one APK per game, published by AZCADE with the dev's written consent, linked to the Lobby through the SDK and deep links. No HTML5 bundles and no WebView loading remote URLs (Publisher Policy risk). Only after Solana Mobile confirms the model in writing.
@@ -108,6 +120,6 @@ These are self-set thresholds, not industry benchmarks. Only real numbers from t
 
 - Sponsors on the canvas
 - Buying paint with money, tradable paint or any tradable token
-- Third-party games before written confirmation from Solana Mobile
+- Third-party game activation before written confirmation from Solana Mobile (private pilot preparation and review are described above)
 - Non-Seeker Android devices, web games
 - Marketplace, own chain, desktop launcher, DAO
