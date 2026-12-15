@@ -59,9 +59,12 @@ assume that backend role. Never give it to the client. HTTP and environment
 bootstrap are not wired.
 
 Production always verifies the TLS certificate. Supply a valid trusted database
-certificate chain through deployment configuration. URL query options are
-rejected to prevent weaker SSL options. `localTest: true` disables TLS only for
-an explicit localhost/loopback connection. Use that option solely for a
+certificate chain through deployment configuration. A single `sslmode=require`
+or `sslmode=verify-full` query hint is accepted on nonloopback URLs and stripped
+before driver parsing; the driver always receives mandatory verified TLS
+(`rejectUnauthorized: true`). Other query options, duplicate hints, fragments
+and weaker modes including `prefer` are rejected. `localTest: true` disables TLS
+only for an explicit localhost/loopback connection. Use that option solely for a
 disposable local test cluster. Connection and database errors become `INTERNAL`,
 without returning SQL diagnostics or credentials.
 
@@ -177,17 +180,28 @@ acceptance-test origin to that project's HTTPS origin. It does not establish a
 frontend deployment or authorize APK delivery.
 
 The profile reads the database credential from `SUPABASE_DB_URL` only when the
-explicit builder variable is absent, preserving verified TLS. When no explicit
-builder secret is supplied, it derives a 256-bit builder-only key using
-HKDF-SHA256 from the provider's server-only `SUPABASE_SECRET_KEYS.default`
-(private secret-key format). A legacy `SUPABASE_SERVICE_ROLE_KEY` with
-service_role identity is used only when the new dictionary is absent. Malformed,
-missing or public roots leave auth unavailable. The fixed salt and
-project/purpose-scoped info separate this key from player/admin contexts. No raw
-root or derived key leaves the server. The derivation is deterministic across
-isolates; rotating the provider root invalidates sessions. Explicit independent
-builder secrets remain preferred for production, where this profile and
-derivation are disabled.
+explicit builder variable is absent, preserving verified TLS. In that fallback
+only, a PostgreSQL URI for the pinned project's direct database host with user
+`postgres` and exactly the literal query `?sslmode=prefer` (no fragment) is
+strengthened to `sslmode=verify-full`. Shared poolers and other host/user shapes
+are not upgraded. Unexpected shapes remain subject to the strict adapter's
+rejection; do not broaden this profile without reviewed provider evidence.
+Explicit builder URLs are never repaired, and the generic adapter still rejects
+`prefer`. This change addresses the sanitized `database_config_ssl_prefer`
+failure only. Hosted certificate trust, native peer metadata and full auth smoke
+remain unverified until separate hosted acceptance after review. Never record
+provider hosts, connection URLs or credentials in diagnostics.
+
+When no explicit builder secret is supplied, it derives a 256-bit builder-only
+key using HKDF-SHA256 from the provider's server-only
+`SUPABASE_SECRET_KEYS.default` (private secret-key format). A legacy
+`SUPABASE_SERVICE_ROLE_KEY` with service_role identity is used only when the new
+dictionary is absent. Malformed, missing or public roots leave auth unavailable.
+The fixed salt and project/purpose-scoped info separate this key from
+player/admin contexts. No raw root or derived key leaves the server. The
+derivation is deterministic across isolates; rotating the provider root
+invalidates sessions. Explicit independent builder secrets remain preferred for
+production, where this profile and derivation are disabled.
 
 ## Hosted acceptance
 
