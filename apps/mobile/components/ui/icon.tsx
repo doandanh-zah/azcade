@@ -41,15 +41,15 @@ export function Icon({ name, color, size = GRID, spin = false }: IconProps) {
       </Group>
     </Canvas>
   )
-  return spin ? <Spin>{glyph}</Spin> : glyph
+  return spin ? <Spin size={size}>{glyph}</Spin> : glyph
 }
 
-function Spin({ children }: { children: React.ReactNode }) {
+function Spin({ children, size }: { children: React.ReactNode; size: number }) {
   const turn = useSharedValue(0)
   useEffect(() => {
     turn.value = withRepeat(withTiming(360, { duration: metrics.spinDurationMs, easing: Easing.linear }), -1)
     return () => cancelAnimation(turn)
   }, [turn])
   const style = useAnimatedStyle(() => ({ transform: [{ rotate: `${turn.value}deg` }] }))
-  return <Animated.View style={style}>{children}</Animated.View>
+  return <Animated.View style={[{ width: size, height: size }, style]}>{children}</Animated.View>
 }
