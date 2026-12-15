@@ -67,7 +67,11 @@ async function writeReceipt() {
 }
 async function run() {
   const health = await expect(await request('/v1/health'), 200, 'health')
-  check(health.ok === true && health.cluster === 'devnet', 'health-shape')
+  check(
+    health.ok === true && health.cluster === 'devnet' &&
+      health.programId === null,
+    'health-shape',
+  )
   const preflight = await request('/v1/dev/auth/verify', {
     method: 'OPTIONS',
     headers: {
