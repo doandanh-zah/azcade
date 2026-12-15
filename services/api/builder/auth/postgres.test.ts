@@ -107,6 +107,17 @@ Deno.test('unsafe connection settings fail without echoing input', () => {
     }
   }
 })
+Deno.test('untyped configuration cannot downgrade TLS with a string', () => {
+  try {
+    createPostgresStore(
+      'postgres://postgres@127.0.0.1/postgres',
+      { localTest: 'true' } as unknown as { localTest: boolean },
+    )
+    throw new Error('Expected rejection')
+  } catch (error) {
+    assert(error instanceof AuthError && error.code === 'INTERNAL')
+  }
+})
 Deno.test('database failures are sanitized', async () => {
   const store = createPostgresStore(
     'postgres://postgres@127.0.0.1:1/postgres',
