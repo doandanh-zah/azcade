@@ -1,0 +1,124 @@
+// Explicit transport only. The mock portal does not import this module.
+export class BuilderClientError extends Error {
+  constructor(kind, status = null, payload = null) {
+    super(`Builder request: ${kind}`);
+    this.name = 'BuilderClientError';
+    this.kind = kind;
+    this.status = status;
+    this.payload = payload;
+  }
+}
+
+export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
+  const base = new URL(baseUrl);
+  const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
+  if ((base.protocol !== 'https:' && !(local && base.protocol === 'http:')) ||
+      base.username || base.password || base.search || base.hash || typeof send !== 'function') {
+    throw new TypeError('Explicit safe API base and fetch required');
+  }
+  base.pathname = base.pathname.replace(/\/$/, '') + '/';
+  let session = null;
+  let generation = 0;
+  const clear = () => { session = null; generation += 1; };
+  const component = (value) => {
+    if (typeof value !== 'string' || !value || value === '.' || value === '..') {
+      throw new TypeError('Opaque identifier required');
+    }
+    return encodeURIComponent(value);
+  };
+  function current() {
+    if (session && session.expiresAt <= now()) clear();
+    return session;
+  }
+  async function request(path, { method = 'GET', body, authenticated = true, key, etag, revocation = false } = {}) {
+    // Callers cannot supply URLs or arbitrary paths carrying the bearer token.
+    const captured = current();
+    if (authenticated && !captured) throw new BuilderClientError('signed-out');
+    const epoch = generation;
+    const headers = { Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (authenticated) headers.Authorization = `Bearer ${captured.token}`;
+    if (key) headers['Idempotency-Key'] = key;
+    if (etag) headers['If-Match'] = etag;
+    let response;
+    let payload;
+    try {
+      response = await send(new URL(`v1/dev/${path}`, base).href, {
+        method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+        redirect: 'error', credentials: 'omit', cache: 'no-store',
+      });
+    } catch {
+      throw new BuilderClientError('uncertain');
+    }
+    if (authenticated && !revocation && (generation !== epoch || current() !== captured)) {
+      throw new BuilderClientError('session-changed');
+    }
+    if (response.status === 401 && authenticated && generation === epoch) clear();
+    try { payload = await response.json(); }
+    catch {
+      throw new BuilderClientError(response.ok ? 'invalid-response' : 'server', response.status);
+    }
+    if (authenticated && !revocation && response.status !== 401 &&
+        (generation !== epoch || current() !== captured)) {
+      throw new BuilderClientError('session-changed');
+    }
+    if (!response.ok) throw new BuilderClientError('server', response.status, payload);
+    return { status: response.status, data: payload, etag: response.headers.get('ETag') };
+  }
+  const revisionPath = (game, revision) => `games/${component(game)}/revisions/${component(revision)}`;
+  const actions = {
+    patch: { method: 'PATCH', suffix: '' },
+    reserveUpload: { method: 'POST', suffix: '/uploads' },
+    finalizeUpload: { method: 'POST', suffix: '/uploads', upload: true },
+  };
+  return Object.freeze({
+    signedIn: () => Boolean(current()),
+    challenge: (wallet) => request('auth/challenge', { method: 'POST', body: { wallet }, authenticated: false }),
+    async verify(proof) {
+      clear();
+      const epoch = generation;
+      const result = await request('auth/verify', { method: 'POST', body: proof, authenticated: false });
+      if (generation !== epoch) throw new BuilderClientError('session-changed');
+      const { token, expiresAt, builder } = result.data ?? {};
+      const expiry = Date.parse(expiresAt);
+      if (typeof token !== 'string' || !token || /\s/.test(token) ||
+          !Number.isFinite(expiry) || expiry <= now() || !builder?.id || !builder?.wallet) {
+        throw new BuilderClientError('invalid-session');
+      }
+      session = { token, expiresAt: expiry };
+      // Credentials stay private to this client instance.
+      return { builder, expiresAt };
+    },
+    async logout() {
+      const operation = current() ? request('auth/logout', { method: 'POST', revocation: true }) : Promise.resolve(null);
+      clear();
+      return await operation;
+    },
+    games: () => request('games'),
+    game: (game) => request(`games/${component(game)}`),
+    revisions: (game) => request(`games/${component(game)}/revisions`),
+    revision: (game, revision) => request(revisionPath(game, revision)),
+    publication: (game, publication) => request(`games/${component(game)}/publications/${component(publication)}`),
+    mutate(action, { game, revision, upload, body, idempotencyKey, etag }) {
+      if (typeof idempotencyKey !== 'string' || !idempotencyKey.trim() || /[\r\n]/.test(idempotencyKey) ||
+          typeof etag !== 'string' || !/^"[^"\r\n]+"$/.test(etag)) {
+        throw new TypeError('Explicit idempotency key and strong revision ETag required');
+      }
+      let path;
+      let method;
+      if (action === 'submit') {
+        path = `games/${component(game)}/submit`;
+        method = 'POST';
+        body = { revisionId: revision };
+        component(revision);
+      } else {
+        const operation = actions[action];
+        if (!operation) throw new TypeError('Unsupported builder mutation');
+        path = revisionPath(game, revision) + operation.suffix;
+        if (operation.upload) path += `/${component(upload)}/finalize`;
+        method = operation.method;
+      }
+      return request(path, { method, body, key: idempotencyKey, etag });
+    },
+  });
+}
