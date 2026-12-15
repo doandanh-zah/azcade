@@ -54,7 +54,7 @@ insert into azcade_builder.game_audit(actor_builder_id,action,game_id,revision_i
  '10000000-0000-0000-0000-000000000001','20000000-0000-0000-0000-000000000001','{}');
 insert into azcade_builder.game_operations(builder_id,route,idempotency_key,canonical_body_hash,original_status,original_result,resource_etag)
  values('00000000-0000-0000-0000-000000000001','synthetic.route','synthetic-key',repeat('a',64),201,'{"synthetic":true}','"synthetic-etag"');
-select pg_temp.expect_failure($q$insert into azcade_builder.game_operations select * from azcade_builder.game_operations$q$, '23505');
+select pg_temp.expect_failure($q$insert into azcade_builder.game_operations(builder_id,route,idempotency_key,canonical_body_hash,original_status,original_result) select builder_id,route,idempotency_key,canonical_body_hash,original_status,original_result from azcade_builder.game_operations$q$, '23505');
 select pg_temp.expect_failure($q$delete from azcade_builder.game_audit$q$, '42501');
 select pg_temp.expect_failure($q$update azcade_builder.game_audit set created_at=now()$q$, '42501');
 select pg_temp.expect_failure($q$delete from azcade_builder.game_operations$q$, '42501');
