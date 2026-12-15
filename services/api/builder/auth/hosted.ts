@@ -2,6 +2,26 @@
 export const AZCADE_DEV_URL = 'https://tcqqicjicarycfwxbpks.supabase.co'
 type Read = (name: string) => string | undefined
 const encoder = new TextEncoder()
+/** Strengthen only the known provider hint; all other shapes reach strict validation. */
+function verifiedProviderConnection(value: string | undefined) {
+  if (value === undefined) return value
+  try {
+    const url = new URL(value)
+    if (
+      ['postgres:', 'postgresql:'].includes(url.protocol) &&
+      url.hostname === 'db.tcqqicjicarycfwxbpks.supabase.co' &&
+      url.username === 'postgres' &&
+      url.search === '?sslmode=prefer' &&
+      !url.href.includes('#')
+    ) {
+      url.search = '?sslmode=verify-full'
+      return url.href
+    }
+  } catch {
+    // Preserve invalid input for the adapter's sanitized, fail-closed diagnostics.
+  }
+  return value
+}
 function privateRoot(value: unknown, legacy: boolean): value is string {
   if (typeof value !== 'string' || encoder.encode(value).length < 32) {
     return false
@@ -45,7 +65,10 @@ export async function createHostedReader(read: Read): Promise<Read> {
     defaults.get('BUILDER_AUTH_ENABLED')
   if (enabled === 'true') {
     if (read('BUILDER_DATABASE_URL') === undefined) {
-      defaults.set('BUILDER_DATABASE_URL', read('SUPABASE_DB_URL'))
+      defaults.set(
+        'BUILDER_DATABASE_URL',
+        verifiedProviderConnection(read('SUPABASE_DB_URL')),
+      )
     }
     if (read('BUILDER_SESSION_SECRET') === undefined) {
       try {

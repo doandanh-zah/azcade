@@ -1,4 +1,6 @@
 import { AZCADE_DEV_URL, createHostedReader } from './hosted.ts'
+import postgres from 'postgres'
+import { postgresConnectionConfig } from './postgres.ts'
 function assert(value: unknown): asserts value {
   if (!value) throw new Error('Assertion failed')
 }
@@ -16,6 +18,118 @@ function legacyRoot(role = 'service_role') {
 function root() {
   return 'sb_secret_' + crypto.randomUUID() + crypto.randomUUID()
 }
+const providerBase =
+  'postgres://postgres:synthetic%40password@db.tcqqicjicarycfwxbpks.supabase.co:5432/postgres'
+
+function rejectsConnection(value: string) {
+  let rejected = false
+  try {
+    postgresConnectionConfig(value)
+  } catch {
+    rejected = true
+  }
+  assert(rejected)
+}
+
+Deno.test('provider preference becomes mandatory verified TLS before driver parsing', async () => {
+  for (const scheme of ['postgres:', 'postgresql:']) {
+    const base = providerBase.replace('postgres:', scheme)
+    const input = base + '?sslmode=prefer'
+    rejectsConnection(input)
+    const read = await createHostedReader(reader({
+      SUPABASE_URL: AZCADE_DEV_URL,
+      SUPABASE_DB_URL: input,
+    }))
+    const upgraded = read('BUILDER_DATABASE_URL')
+    assert(upgraded === base + '?sslmode=verify-full')
+    const config = postgresConnectionConfig(upgraded)
+    assert(config.connection === base)
+    assert(config.ssl !== false && config.ssl.rejectUnauthorized === true)
+    // Postgres.js is lazy: inspect real driver options without opening a socket.
+    const sql = postgres(config.connection, { ssl: config.ssl })
+    try {
+      assert(typeof sql.options.ssl === 'object')
+      assert(sql.options.ssl.rejectUnauthorized === true)
+      assert(!('sslmode' in sql.options.connection))
+      assert(sql.options.user === 'postgres')
+      assert(sql.options.pass === 'synthetic@password')
+      assert(sql.options.host[0] === new URL(base).hostname)
+    } finally {
+      await sql.end()
+    }
+  }
+})
+
+Deno.test('provider upgrade rejects unrecognized endpoints and ambiguous TLS input', async () => {
+  const input = providerBase + '?sslmode=prefer'
+  const cases = [
+    input.replace('db.tcqqicjicarycfwxbpks.supabase.co', 'localhost'),
+    input.replace('db.tcqqicjicarycfwxbpks.supabase.co', '127.0.0.1'),
+    input.replace('db.tcqqicjicarycfwxbpks.supabase.co', '[::1]'),
+    input.replace(
+      'db.tcqqicjicarycfwxbpks.supabase.co',
+      'db.other.supabase.co',
+    ),
+    input.replace('.supabase.co', '.supabase.co.attacker.invalid'),
+    input.replace('postgres:synthetic', 'other:synthetic'),
+    input.replace(
+      'db.tcqqicjicarycfwxbpks.supabase.co',
+      'aws-0-ap-southeast-1.pooler.supabase.com',
+    ),
+    input.replace('postgres:', 'https:'),
+    input + '#',
+    input + '#fragment',
+    input + '&sslmode=prefer',
+    input + '&%73slmode=disable',
+    input + '&ssl=false',
+    input + '&host=localhost',
+    providerBase + '?sslmode=disable',
+    providerBase + '?sslmode=allow',
+    providerBase + '?sslmode=verify-ca',
+    providerBase + '?sslmode=no-verify',
+    providerBase + '?sslmode=PREFER',
+    'not a URL',
+  ]
+  for (const value of cases) {
+    const read = await createHostedReader(reader({
+      SUPABASE_URL: AZCADE_DEV_URL,
+      SUPABASE_DB_URL: value,
+    }))
+    assert(read('BUILDER_DATABASE_URL') === value)
+    rejectsConnection(value)
+  }
+})
+
+Deno.test('explicit config and inactive profiles never upgrade provider preference', async () => {
+  const input = providerBase + '?sslmode=prefer'
+  for (const explicit of ['', input, providerBase + '?sslmode=require']) {
+    const read = await createHostedReader((key) => {
+      if (key === 'SUPABASE_DB_URL') throw new Error('Unexpected fallback read')
+      return reader({
+        SUPABASE_URL: AZCADE_DEV_URL,
+        BUILDER_DATABASE_URL: explicit,
+      })(key)
+    })
+    assert(read('BUILDER_DATABASE_URL') === explicit)
+  }
+  for (
+    const overrides of [
+      { AZCADE_ENV: 'prod' },
+      { AZCADE_ENV: 'unknown' },
+      { SUPABASE_URL: 'https://unknown.supabase.co' },
+      { SOLANA_CLUSTER: 'mainnet-beta' },
+      { BUILDER_AUTH_ENABLED: 'false' },
+    ]
+  ) {
+    const read = await createHostedReader(reader({
+      SUPABASE_URL: AZCADE_DEV_URL,
+      SUPABASE_DB_URL: input,
+      ...overrides,
+    }))
+    assert(read('BUILDER_DATABASE_URL') === undefined)
+    assert(read('SUPABASE_DB_URL') === input)
+  }
+})
 Deno.test('pinned dev profile uses provider environment without leaking raw root', async () => {
   const secret = root()
   const values = {
