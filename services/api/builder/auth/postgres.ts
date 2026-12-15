@@ -49,7 +49,11 @@ function session(row: Row): StoredSession {
 export function createPostgresStore(
   connection: string,
   options: { localTest?: boolean } = {},
-): BuilderStore & { close(): Promise<void> } {
+): BuilderStore & {
+  ready(): Promise<void>
+  take(key: string): Promise<{ allowed: boolean; retryAfter: number }>
+  close(): Promise<void>
+} {
   if (
     options.localTest !== undefined && typeof options.localTest !== 'boolean'
   ) throw new AuthError('INTERNAL')
@@ -192,6 +196,33 @@ export function createPostgresStore(
         'update azcade_builder.sessions set revoked_at=clock_timestamp() where token_hash=$1 and revoked_at is null and audience=$2',
         [hash, 'azcade-builder'],
       )
+    },
+    async ready() {
+      await mapped(async () => {
+        const [row] = await query(
+          "select has_function_privilege(current_user, 'azcade_builder.consume_auth_limit(text)', 'EXECUTE') as ready",
+        )
+        if (row?.ready !== true) throw new Error('Missing limiter')
+      })
+    },
+    take(key) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select * from azcade_builder.consume_auth_limit($1)',
+          [key],
+        )
+        if (
+          !row || typeof row.allowed !== 'boolean' ||
+          !Number.isInteger(row.retry_after) ||
+          typeof row.retry_after !== 'number' ||
+          (row.allowed
+            ? row.retry_after !== 0
+            : row.retry_after < 1 || row.retry_after > 60)
+        ) {
+          throw new Error('Invalid limiter result')
+        }
+        return { allowed: row.allowed, retryAfter: row.retry_after }
+      })
     },
     async close() {
       try {

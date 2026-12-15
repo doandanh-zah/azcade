@@ -124,3 +124,44 @@ fail-closed limiter behavior. Stores and limiter in this HTTP suite are
 test-only injections. PostgreSQL integration is verified separately by the
 adapter tests. No production IP-source, durable limiter, environment bootstrap,
 browser-wallet or hosted Edge Runtime acceptance is implied by the route tests.
+
+## Runtime bootstrap
+
+The Deno entrypoint now composes the PostgreSQL store, SQL limiter and builder
+HTTP routes through `createBuilderRuntime`. The feature remains off unless
+`BUILDER_AUTH_ENABLED=true`, `AZCADE_ENV` is dev/prod and all five remaining
+builder settings in ENVIRONMENTS.md validate. Portal origin is exact HTTPS,
+matching the HTTP route contract. Invalid configuration or unavailable store
+startup leaves builder auth at 503 while health remains available with valid
+devnet configuration. Disabled startup opens no database connection.
+
+Every auth request uses a domain-separated HMAC of the native TCP connection
+peer. Raw IPs and secrets are not persisted. Forwarded headers never select a
+rate key. Missing native peer context returns 503. The limiter uses the private
+SQL function and database clock; it accepts zero retry delay only for an allowed
+request. Pools close on server completion and test cleanup. Disposable loopback
+TLS bypass is an injected test option, unavailable through environment and
+rejected in prod.
+
+Before enabling Supabase Edge auth, verify that its runtime supplies the
+expected connection metadata and whether an upstream proxy collapses client
+identities. No forwarded-header trust or deployment acceptance is inferred from
+local tests. A missing peer keeps auth unavailable, and a shared proxy peer
+shares the limit.
+
+Apply both committed builder migrations to an isolated SSD PostgreSQL cluster as
+documented in supabase/tests/README.md. With the explicit disposable
+AZCADE_TEST_DATABASE_URL, run:
+
+```bash
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno check --config supabase/functions/api/deno.json services/api/builder/auth/bootstrap.test.ts supabase/functions/api/index.ts
+deno test --allow-env --allow-net --config supabase/functions/api/deno.json services/api/builder/auth/bootstrap.test.ts
+```
+
+Verified PostgreSQL 15.15 plus an actual local Deno HTTP listener and the
+current FE builder client: native synthetic Ed25519 sign-in, invalid proof
+recovery, durable session lookup and logout revocation, and ten combined auth
+requests followed by 429. Synthetic secrets stay in process memory. The test
+server and database cluster must be stopped after the run. This does not verify
+remote Supabase, a real wallet/browser, artifacts, SGT, Paint or payments.
