@@ -209,6 +209,8 @@ Checks cover health, exact-origin preflight, rejected origins, invalid proof
 followed by a valid proof, replay, tampered token, FE memory logout, idempotent
 logout and the combined ten-request auth limit. An existing exhausted peer
 window permits one bounded cooldown using `Retry-After`, at most sixty seconds.
+A server-Date minute alignment wait of at most 56 seconds avoids counting the
+acceptance requests across two windows.
 The script does not infer that the Edge peer uniquely identifies a real browser
 client. A shared proxy can share the budget, and changing proxy peers can make
 the final rate assertion fail. Report that result instead of bypassing it.
