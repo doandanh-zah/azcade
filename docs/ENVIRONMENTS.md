@@ -198,22 +198,39 @@ inactive when an explicit `AZCADE_ENV` is anything except `dev`, or an explicit
 `SOLANA_CLUSTER` is anything except `devnet`. Other projects and production keep
 the explicit configuration requirements above.
 
-For that exact project, the reader supplies only missing values:
+For that exact project, the approved portal context is recorded in
+[#131](https://github.com/doandanh-zah/azcade/issues/131); runtime changes and
+hosted smoke evidence belong to
+[#129](https://github.com/doandanh-zah/azcade/issues/129). The reader supplies
+only missing values:
 
 | Setting | Hosted dev profile value |
 |---|---|
 | `SOLANA_CLUSTER` | `devnet` |
 | `AZCADE_ENV` | `dev` |
 | `BUILDER_AUTH_ENABLED` | `true` |
-| `BUILDER_SIWS_DOMAIN` | `tcqqicjicarycfwxbpks.supabase.co` |
-| `BUILDER_SIWS_URI` | `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api/v1/dev/auth` |
-| `BUILDER_PORTAL_ORIGIN` | `https://tcqqicjicarycfwxbpks.supabase.co` |
+| `BUILDER_SIWS_DOMAIN` | `azcade-builder.vercel.app` |
+| `BUILDER_SIWS_URI` | `https://azcade-builder.vercel.app/` |
+| `BUILDER_PORTAL_ORIGIN` | `https://azcade-builder.vercel.app` |
 
 Explicit environment values always take precedence, including `false`, blank or
 invalid values. The profile never repairs an explicitly invalid setting to
-enable auth. The API-host origin and URI are a temporary hosted acceptance
-context, not a deployed FE portal. Agree and configure the actual HTTPS portal
-origin and identity context before browser-wallet integration.
+enable auth. Other projects and production receive none of these defaults.
+
+Builder CORS permits only the exact approved origin
+`https://azcade-builder.vercel.app`, with no trailing slash. Reject the former
+API-host Origin, arbitrary preview origins and wildcard origins; never reflect
+an unapproved Origin. The SIWS URI includes its trailing slash exactly as shown.
+The builder chain context remains `solana:devnet` and the session audience
+remains `azcade-builder`.
+
+The API base remains
+`https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`; the portal context
+changes neither endpoints nor credentials. Switching `BUILDER_SIWS_URI` changes
+the expected session issuer, so old API-host acceptance-context sessions become
+invalid even when the signing key is unchanged. Builders must sign in again
+against the new context. Real browser-wallet acceptance is still pending;
+recording approved values here does not establish runtime rollout or acceptance.
 
 When enabled, an absent `BUILDER_DATABASE_URL` may use provider
 `SUPABASE_DB_URL`. This remains a server environment credential. Certificate and
