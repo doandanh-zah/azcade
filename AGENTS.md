@@ -40,7 +40,7 @@ Before writing any code, read in this order:
 
 - Never commit secrets, private keys, keypairs, seed phrases, API keys or `.env` files. Only `.env.example` with placeholders is allowed.
 - Never print secrets in logs, tests, docs or PR descriptions.
-- Devnet only. Do not deploy, airdrop, or send transactions to mainnet unless the maintainer asks for it in writing for that specific task.
+- Keep the program and all transactions on devnet. The only mainnet access allowed is server-side, read-only Helius RPC to verify Seeker Genesis Token ownership for the wallet authenticated with SIWS ([decision 0006](docs/decisions/0006-sgt-read-only.md)). No other mainnet reads, deployments, airdrops or transactions.
 - Never put personal data (emails, phone numbers, wallet-to-person mappings) into the repo or into test fixtures.
 
 ### 1.3 Product rules you must not change on your own
