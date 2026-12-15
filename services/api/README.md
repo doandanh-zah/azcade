@@ -6,7 +6,7 @@ Hono API (TypeScript), deployed as the `api` Supabase Edge Function. Contract:
 The foundation implements public `GET /v1/health` only. Other routes return the
 API error envelope with `404 NOT_FOUND`. Health reports `programId: null` until
 configured and does not prove chain readiness. The nullable field follows the
-pending decision 0007 API update in PR #36.
+decision 0007 API contract merged in PR #36.
 
 ## Local checks
 
