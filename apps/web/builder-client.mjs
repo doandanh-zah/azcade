@@ -1,11 +1,12 @@
 // Explicit transport only. The mock portal does not import this module.
 export class BuilderClientError extends Error {
-  constructor(kind, status = null, payload = null) {
+  constructor(kind, status = null, payload = null, retryAfter = null) {
     super(`Builder request: ${kind}`);
     this.name = 'BuilderClientError';
     this.kind = kind;
     this.status = status;
     this.payload = payload;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -27,7 +28,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
     return encodeURIComponent(value);
   };
   function validKey(key) {
-    if (typeof key !== 'string' || !key.trim() || /[\r\n]/.test(key)) {
+    if (typeof key !== 'string' || !/^[A-Za-z0-9._~-]{1,128}$/.test(key)) {
       throw new TypeError('Explicit idempotency key required');
     }
     return key;
@@ -60,16 +61,17 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       throw new BuilderClientError('session-changed');
     }
     if (response.status === 401 && authenticated && generation === epoch) clear();
+    const retryAfter = response.headers.get('Retry-After');
     try { payload = await response.json(); }
     catch {
-      throw new BuilderClientError(response.ok ? 'invalid-response' : 'server', response.status);
+      throw new BuilderClientError(response.ok ? 'invalid-response' : 'server', response.status, null, retryAfter);
     }
     if (authenticated && !revocation && response.status !== 401 &&
         (generation !== epoch || current() !== captured)) {
       throw new BuilderClientError('session-changed');
     }
-    if (!response.ok) throw new BuilderClientError('server', response.status, payload);
-    return { status: response.status, data: payload, etag: response.headers.get('ETag') };
+    if (!response.ok) throw new BuilderClientError('server', response.status, payload, retryAfter);
+    return { status: response.status, data: payload, etag: response.headers.get('ETag'), retryAfter };
   }
   const revisionPath = (game, revision) => `games/${component(game)}/revisions/${component(revision)}`;
   const actions = {
@@ -100,6 +102,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       clear();
       return await operation;
     },
+    metadataOptions: () => request('metadata-options'),
     games: () => request('games'),
     createGame({ name }, idempotencyKey) {
       return request('games', { method: 'POST', body: { name }, key: validKey(idempotencyKey) });
