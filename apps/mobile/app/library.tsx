@@ -40,7 +40,7 @@ export default function Library() {
   return (
     <Page title="Library" action={<PillButton label="Sort" onPress={() => setMenu(!menu)} />}>
       {menu && (
-        <View style={{ alignItems: 'flex-end', gap: spacing[3] }}>
+        <View style={{ alignSelf: 'flex-end', gap: spacing[3] }}>
           {['Default', 'Name'].map((label, index) => (
             <PillButton
               key={label}

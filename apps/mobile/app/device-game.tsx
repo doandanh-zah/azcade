@@ -27,7 +27,7 @@ export default function DeviceGame() {
               source={deviceIcon(game)}
               style={{ width: spacing[10], height: spacing[10], borderRadius: radius.button }}
             />
-            <View style={{ flex: 1, gap: spacing[2] }}>
+            <View style={{ flex: 1, alignItems: 'flex-start', gap: spacing[2] }}>
               <Text variant="ui.sectionTitle">{game.name}</Text>
               <OnDeviceBadge />
             </View>
