@@ -2,13 +2,13 @@
 
 **Draft for Season 0, decision 0007.** This is a proposed wire contract for the store, games and shared world map. See [product rules](PRODUCT.md), [decision 0007](decisions/0007-store-first-no-factions-paint-token.md) and [mobile types](../apps/mobile/features/data/types.ts). The Gate 1 mock is a UI reference. These routes are not a deployment report.
 
-**Implementation gates.** [ONCHAIN v2](ONCHAIN.md) predates 0007. Block real Paint mint, balance and burn integration, player account changes, map writes and the new season account list until the contract lane publishes the matching contract and verifies it on devnet. Token account ownership and wallet rotation, delegation, mint/burn execution, program accounts, instruction data, event layout, map dimensions, chunk rent and payer remain TBD. Do not infer them from old layouts. Gate 2 may use an explicit dev chain adapter with these HTTP shapes. Never report simulated payments, grants or identity checks as real.
+**Implementation gates.** [ONCHAIN v3](ONCHAIN.md) and [decision 0008](decisions/0008-paint-token-and-canvas-onchain.md) define the sponsored Solana proposal for isolated adapter tests. Decision 0008 remains marked proposed despite its merge. Real execution stays blocked until the custody and execution changes have the required approvals and devnet verification. No program, IDL or deployment is implied. Currency, settlement, reward amounts, sponsor budgets, approved map dimensions and limits remain unresolved. Gate 2 may use an explicit dev adapter with these HTTP shapes. Never report simulated payments, grants or identity checks as real.
 
 ## Transport and trust
 
 - Use the base URL in [ENVIRONMENTS.md](ENVIRONMENTS.md). All bodies are UTF-8 JSON. Object notation below lists required fields, `?` means optional. Success is HTTP 200 unless specified. Lists are JSON arrays, including empty lists. Encode path and query components separately.
 - Public routes are health, current season, categories, challenge and verify. Other mobile routes require `Authorization: Bearer <session token>`. Derive identity from the session and check access on every request, including retries. Keep personalized responses private. SDK routes also require `X-Game-Key: <approved game public key>`. This public identifier proves no result. Internal routes require `X-Internal-Key` and must never be exposed to clients.
-- IDs are opaque strings except numeric season IDs. A mobile `gameId` is the catalog slug. Resolve it server-side to the approved game key. Keys and signatures are base58, timestamps ISO 8601 UTC, serialized versioned transactions base64. All program activity and transactions use devnet. Only the player wallet signs for the player through MWA. The client sends program transactions via the Magic Router. Never request a private key.
+- IDs are opaque strings except numeric season IDs. A mobile `gameId` is the catalog slug. Resolve it server-side to the approved game key. Keys and signatures are base58, timestamps ISO 8601 UTC, serialized versioned transactions base64. All program activity and transactions use devnet. Only the player wallet signs for the player through MWA. For the 0008 path, submit sponsored program transactions directly to the configured Solana devnet RPC. Reads, live subscriptions and event indexing use Solana. No Magic Router, ER or delegation applies. Never request a private key.
 - `BaseUnits` is an unsigned decimal integer string (SOL lamports, USDC base units with six decimals). Use exact integer arithmetic. Paint values and counts in the mobile contract are nonnegative JSON safe integers. Reject unsafe conversions, never round or truncate. Confirm token scaling and supported ranges before integration. A wider representation needs a coordinated client change.
 - `OrTbd<T>` fields below use `T | null` over HTTP. The adapter maps null to the UI's `[TBD]` only for those fields. Other nullable values retain their meaning. Never substitute a placeholder, guessed amount or zero for a missing balance, price, credential, policy or entitlement.
 - Default limits per minute: auth 10 per IP, SDK 60 per player, other authenticated v1 routes 120 per player. Enforce per-game limits in addition. Reject malformed input and unexpected authority fields, including client-selected rewards, prices or splits.
@@ -27,7 +27,6 @@
 | 403 | `FORBIDDEN` | Wrong owner, role, game binding or missing entitlement |
 | 404 | `NOT_FOUND` | No matching resource |
 | 409 | `SEASON_NOT_ACTIVE` | Action requires an active season |
-| 409 | `COMMIT_QUOTA_REACHED` | Internal cron only |
 | 422 | `SESSION_REJECTED` | Invalid game evidence, expired first submission or conflicting replay |
 | 429 | `RATE_LIMITED` | Too many requests |
 | 429 | `PAINT_CAP_REACHED` | Verified round with no remaining mint allowance |
@@ -43,15 +42,18 @@ These routes sit outside `AzcadeClient`.
 2. `POST /v1/auth/verify` takes `{wallet, message, signature}`. Check signature over the exact issued bytes, context, wallet and expiry. Consume the nonce atomically once before verifying ownership. Deny reuse. Require positive server-side verification of the genuine SGT held by that wallet. An inconclusive RPC response fails closed with `INTERNAL`. Never trust the client's mint, device claim or wallet-to-player association.
 3. Issue a 24-hour session bound to the verified wallet and SGT mint. Return `{token, player:{sgtMint, wallet, hasPlayerAccount}, initPlayerTx?}`. One player per SGT mint. Reject mismatched existing wallet bindings. Do not return a second player's data.
 
-Real SGT verification requires the isolated Helius read-only exception proposed in [PR #37](https://github.com/doandanh-zah/azcade/pull/37) and aligned environment documentation. Keep RPC keys server-side. No general mainnet access. A test allowlist must default off, require valid SIWS and an explicit server-selected dev environment and wallet match before lookup, and never act as fallback for failed verification. Disable it unconditionally in production or unknown environments. Test that production rejects even listed test wallets. Use isolated test identities, never mark a test identity as genuinely verified. Gate 2 requires a real Seeker check with the allowlist disabled.
+Real SGT verification uses the isolated Helius read-only mainnet exception in [decision 0006](decisions/0006-sgt-read-only.md) and aligned environment documentation. Keep RPC keys server-side. No general mainnet access. A test allowlist must default off, require valid SIWS and an explicit server-selected dev environment and wallet match before lookup, and never act as fallback for failed verification. Disable it unconditionally in production or unknown environments. Test that production rejects even listed test wallets. Use isolated test identities, never mark a test identity as genuinely verified. Gate 2 requires a real Seeker check with the allowlist disabled.
 
 | State before signing | `hasPlayerAccount` | `initPlayerTx` |
 |---|---|---|
-| New player | false | Initialize and delegate together, pending devnet validation |
-| Returning, undelegated | true | Delegate only |
-| Already delegated | true | Omit field |
+| No confirmed Player for the verified SGT | false | Sponsored `init_player(sgt_mint, season_id)`, pending devnet validation |
+| Existing Player with valid wallet binding and Paint ATA | true | Omit field |
 
-Under decision 0005, `paint_authority` co-signs and pays onboarding transaction fees and delegation for both new and returning players, plus new account rent. This does not settle future token or chunk costs. Confirm setup before enabling operations requiring a delegated player. Record candidate mints before issuing setup, reconcile abandoned or uncertain submissions, and keep a durable server-only registry of confirmed player mints across seasons. Verify each account and mint on chain before upsert. A returned transaction alone proves nothing.
+Validate `Config`, the current `SeasonState`, `Player`, reverse `WalletBinding` and canonical wallet-owned Paint Token-2022 ATA against ONCHAIN v3. `init_player` requires both wallet and `paint_authority` signatures. The authority pays supported fees, onboarding rent and ATA creation. A returning player has no delegation transaction. A missing ATA does not justify reinitializing an existing Player; the grant path may recreate it idempotently under the onchain contract.
+
+The proposed reverse binding permits one wallet per SGT and one SGT per wallet, with no Season 0 rotation or reassignment recovery. Reject binding conflicts before signing or exposing another player's data. Frontend agreement on conflict display and approval of this proposed restriction are required before onboarding is enabled. Do not represent a conflict as `NO_SGT`. A distinct HTTP binding-conflict code is not specified yet.
+
+Persist setup candidates and signed transaction identifiers before sending, reconcile uncertain submissions and verify confirmed accounts and bindings before recording successful setup. Issuing `initPlayerTx` proves nothing. Keep the confirmed identity registry for auth and reconciliation, without a delegated-player inventory or undelegation scan.
 
 ## Mobile reads
 
@@ -88,10 +90,10 @@ The adapter supplies the current season ID where required. Refresh season contex
 
 ### Player and Paint
 
-- `Player` has `{sgtMint, wallet, seekerVerified, displayName, paint, rank, pixelsSprayed, hasSeasonPass}`. Display name is nullable. A Season Pass is cosmetic only. Read live delegated player data through the Magic Router or ER, never through the identity RPC.
-- `WalletBalance` has `{solLamports: BaseUnits, usdc: BaseUnits, paint:{amount, transferable:false}}`. The player's confirmed Token-2022 Paint balance supplies both `paint.amount` here and `PaintStatus.balance` below. The mint requires NonTransferable. No transfer, purchase, sale, bridge or redemption. Never derive balance from grants, a database counter or a client report.
-- `PaintStatus` has `{balance, earnedToday, dailyCap}`. Use the program's current UTC day and authoritative mint accounting. Show zero earned after UTC rollover until the first mint of the new day. Burning never restores allowance. Rounds and achievements share one daily cap enforced atomically onchain at mint.
-- `PaintGrant` has `{requested, awarded, capReached, paint: PaintStatus}`. Use the server-configured request and the actual confirmed amount after clamping. A positive partial grant is success. `capReached` means no allowance remains after the operation. Only confirmed Paint from verified rounds contributes to a game's Season Pass dev pool share. Exclude all achievement Paint. Season Pass config stays 60% dev pool and 40% platform.
+- `Player` has `{sgtMint, wallet, seekerVerified, displayName, paint, rank, pixelsSprayed, hasSeasonPass}`. Display name is nullable. A Season Pass is cosmetic only. Read confirmed Player and WalletBinding accounts from the configured Solana devnet RPC, separately from the mainnet identity RPC.
+- `WalletBalance` has `{solLamports: BaseUnits, usdc: BaseUnits, paint:{amount, transferable:false}}`. The canonical wallet-owned Paint ATA's confirmed amount supplies both `paint.amount` here and `PaintStatus.balance` below. Validate the configured Paint mint, Token-2022 program owner, wallet authority and ATA derivation and extensions per ONCHAIN v3. The mint requires NonTransferable. No transfer, purchase, sale, bridge or redemption. Never derive balance from grants, a database counter or a client report.
+- `PaintStatus` has `{balance, earnedToday, dailyCap}`. Use the program's current UTC day and authoritative mint accounting. Show zero earned after UTC rollover until the first mint of the new day. Burning never restores allowance. Rounds and achievements share one daily cap enforced atomically onchain at mint, preserved across season changes. Read the program UTC day from the Solana clock; do not reset allowance when a season changes.
+- `PaintGrant` has `{requested, awarded, capReached, paint: PaintStatus}`. Use the server-configured request and the actual confirmed amount after clamping. A positive partial grant is success. `capReached` means no allowance remains after the operation. Only confirmed Paint from verified rounds contributes to a game's Season Pass dev pool share. Exclude all achievement Paint from both `GameSeasonStats.paint_generated` and `SeasonState.total_paint_generated`. Season Pass config stays 60% dev pool and 40% platform.
 
 ## Verified SDK operations
 
@@ -106,7 +108,7 @@ The adapter supplies the current season ID where required. Refresh season contex
 1. Require an active season, approved SDK game matching the header, verified player and entitlement. Bind an unpredictable server nonce to the session, SGT mint, game and season. It is independent of SIWS and expires one hour after server `startedAt`. Enforce per-game sessions per hour at opening.
 2. Check identity, game and nonce before consuming any session. On the first valid envelope, atomically require an unexpired open session and persist the exact claim with its consumed nonce. Reject a different claim on the same session or expired first submission. Identical authenticated retries return the stored status even after nonce expiry. Concurrent requests cannot create a second award.
 3. Treat outcome (`win`, `loss`, `complete`), finite score and nonnegative integer duration in milliseconds as claims. Check server elapsed time, per-game minimum duration, score bounds, rate limits and independently verifiable evidence against approved rules. Evidence schema and verifier per game are TBD and block awards. The mock round button cannot prove play. Compute the amount only from the approved table.
-4. Before submission persist a unique operation and its signed mint transaction and signature. Reconcile that signature on uncertainty. Never sign a second mint for the same claim. Store the terminal receipt before replying. Use the same durable reconciliation rule for achievement grants.
+4. At atomic reservation assign each distinct verified claim a globally unique server-generated `claim_id` (32 opaque bytes, no player data), bound durably to that claim. `grant_paint(season_id, game_key, claim_id, source)` is signed by `paint_authority` only. Round source carries the server-verified amount; Achievement source uses the season's configured reward. Persist the original signed bytes and unique signature before sending, with one grant per transaction. Match the confirmed `PaintGranted` event's claim ID, source, season and actual awarded amount before crediting the receipt. On uncertainty reconcile the same signature and retransmit only the original bytes while valid. Never rebuild or sign a second mint for that claim. Separate intentional equal awards require separate claim IDs and signatures even under the same blockhash. The program does not deduplicate claim IDs; durable offchain uniqueness is required. Store the terminal receipt before replying. Apply these rules to achievement grants as well.
 
 | HTTP response for POST or GET | Mobile `RoundResult` |
 |---|---|
@@ -145,35 +147,155 @@ For errors take the session ID from the request. Other errors, including 429 `RA
 
 ## Shared world map and player ranks
 
-- `CanvasGrid` has `{width, height, chunkSize, bounds:{west,south,east,north}}`. Map provider, projection and grid settings are TBD. Do not hardcode mock dimensions. A chunk opens on first spray. Snapshot includes open chunks only. Live changes come from ER subscriptions after initialization.
+- `CanvasGrid` has `{width, height, chunkSize, bounds:{west,south,east,north}}`. Map provider, projection and grid settings are TBD. Do not hardcode mock dimensions. A chunk opens on first spray. Snapshot includes open chunks only. Read confirmed chunks and subscribe to live changes through Solana devnet RPC after initialization. Refresh authoritative state after subscription gaps or forks.
 - `CanvasChunkDto` has `{cx, cy, pixels}`. Decode base64 `pixels` into the client's `Uint8Array`, exactly `chunkSize * chunkSize` bytes in row-major order. Palette indices 0 through 31 are valid. Byte 255 marks an empty cell. Reject invalid lengths and indices.
-- `PixelInfo` has `{x, y, color, lastSprayedBy, sprayedAt}`. Use absolute in-bounds integer grid coordinates. Later sprays overwrite. Return null for all three data fields on empty cells. For painted cells resolve the last confirmed spray wallet from indexed events, apply moderation in order and map the event slot to UTC. Return null for unavailable attribution or time, never infer them from snapshot time or a stale event.
+- `PixelInfo` has `{x, y, color, lastSprayedBy, sprayedAt}`. Use absolute in-bounds integer grid coordinates. Later sprays overwrite. Return null for all three data fields on empty cells. Index successful AZCADE Solana transaction logs only, deduplicated by signature and event ordinal, in canonical slot, transaction and log order. For painted cells resolve the last confirmed spray wallet from these events, clear attribution on moderation and map Solana slot to block time when available. Return null for unavailable attribution or time, never infer them from snapshot time or a stale event. A slot is not a timestamp. Rebuild after forks or gaps and suppress stale metadata; use finalized state for archives.
 - `PlayerRank` has `{rank, wallet, displayName, pixelsSprayed, isYou}`, using nullable display name. Rank players by confirmed season pixels sprayed, descending. An overwrite does not subtract from the prior player's count. Derive `isYou` from authenticated identity. Use the same ranking for `/v1/me`, with null rank before the first spray. Tie policy is TBD. Freeze final ranks with the archived map.
 
 ### Spray
 
-`sprayPixels(pixels)` calls `POST /v1/spray/build` with `{seasonId, pixels: SprayPixel[]}`. Each entry is `{x,y,color}`. Require 1 to 32 pixels **total** per confirmation and integer palette colors 0 to 31. Validate bounds against the active grid. Compute cost from season config and confirmed Paint. For insufficient funds return `{status:"insufficientPaint", need, have}`.
+`sprayPixels(pixels)` calls `POST /v1/spray/build` with `{seasonId, pixels: SprayPixel[]}`. Each entry is `{x,y,color}`. Require 1 to 32 pixels **total** per confirmation and integer palette colors 0 to 31 and distinct positions. Validate bounds against the active grid. Compute cost from season config and confirmed Paint. For insufficient funds return `{status:"insufficientPaint", need, have}`.
 
-Otherwise return `{transactions:[{cx,cy,transaction}]}`, always an array. Group by `floor(x / chunkSize)` and `floor(y / chunkSize)`, retaining absolute coordinates and individual colors. Build one transaction per touched chunk subject to the updated onchain spec. Request signatures together via MWA and track each submission independently. Never resend a confirmed group. Reconcile uncertain signatures before treating any group as failed.
+Otherwise return `{transactions:[{cx,cy,transaction}]}`, always an array. Group by `floor(x / chunkSize)` and `floor(y / chunkSize)`, retaining absolute coordinates and individual colors. For the 0008 path, each same-chunk `spray_pixels` transaction requires wallet and `paint_authority` signatures. Validate every account, signer, instruction, fee payer and blockhash before co-signing. Reserve per-SGT and global sponsorship and first-use chunk budgets before signing; budget values remain TBD and block sponsorship until approved. The sponsor covers supported network fees and rent, never a purchase price.
 
-The adapter constructs `SprayResult {status, chunks, paintSpent, paint}` from confirmed outcomes and a refreshed Paint read. Each `ChunkSpray` has `{cx,cy,pixels,ok}`. Use `ok` for all succeeded, `partial` for mixed outcomes and `failed` for none succeeded. Show only landed pixels and confirmed burns. No charge or ranking credit for failed groups. A built transaction is never a receipt.
+Assign each newly authorized chunk group a globally unique server-generated `intent_id` (32 opaque bytes), included in its signed instruction and event. Persist its mapping to the confirmation, chunk group, original signed bytes and unique signature before submission. Separate intentional equal sprays require distinct IDs and signatures even under one blockhash. The program does not deduplicate these IDs. A retry reconciles the same signature and event ID, retransmitting only the original signed bytes while valid. Never rebuild an uncertain group as a new intent or resend a confirmed group.
+
+Request wallet signatures together via MWA and track each Solana submission independently. Token burn, chunk creation if needed, pixel write and rank increment are atomic within that chunk transaction, never across groups. A failed transaction spends no Paint and grants no rank, but may still charge its sponsor a network fee. Sparse chunk creation, rent payer and confirmation latency require devnet evidence before activation.
+
+The adapter constructs terminal `SprayResult {status, chunks, paintSpent, paint}` from confirmed outcomes and a refreshed ATA read. Each `ChunkSpray` has `{cx,cy,pixels,ok}`. Use `ok` for all succeeded, `partial` for mixed outcomes and `failed` for none succeeded. Uncertain groups remain pending; persist their identifiers and recovery state across navigation or restart and do not turn them into `ok:false`. Only resolve the terminal result after reconciling every group. Show only landed pixels and confirmed burns. A built transaction is never a receipt. Polling and recovery UX still require frontend coordination; no new mobile result shape is introduced here.
 
 ## Internal season operations
 
-- `POST /internal/seasons/:id/commit`: while active and before the end, the daily cron signs with `paint_authority` once every 24 hours. Decision 0005 targets one ER transaction for all delegated season accounts excluding players, without undelegation. Revalidate feasibility for dynamically opened chunks before enabling this cron. Serialize runs, reconcile uncertain signatures and stop at eight mid-season commits. Map `CommitQuotaReached` to 409 `COMMIT_QUOTA_REACHED` without retry.
-- `POST /internal/seasons/:id/end`: require admin signatures. At season end stop issuing delegations, reconcile pending setup and check the confirmed mint registry for all delegated players. Delegated players cannot be enumerated by a program scan alone. Commit and undelegate in batches, keeping season state until the last batch. Finalize on Solana only after all accounts return. The internal key and cron signer cannot substitute for admin approval. Updated batch contents and signing integration are TBD.
+For the 0008 path there is no commit instruction, cron, commit quota, delegated-player inventory or undelegation drain. Retire `POST /internal/seasons/:id/commit` and `COMMIT_QUOTA_REACHED` from this contract; do not schedule or implement them. The following start and close routes are proposed additions for review. They are internal only and require `X-Internal-Key` plus the actual admin signature, not merely access to the internal key or `paint_authority`.
 
-## Builder portal and later work
+- `POST /internal/seasons/:id/start`: admin signs `start_season` on Pending SeasonState with `now >= starts_at`. Set Active. A late start must still permit close. Grants and sprays require the current season, Active and `starts_at <= now < ends_at`.
+- `POST /internal/seasons/:id/close`: at expiry stop submissions and reconcile pending signatures. Admin signs `close_season` on Active SeasonState with `now >= ends_at`, setting Ended. Freeze and archive the confirmed map and ranks before Player counters are reused for another season. There are no close batches or delegation accounts.
+- `POST /internal/seasons/:id/end`: admin signs `end_season` against Draft Season and matching Ended SeasonState. Copy `total_paint_generated` and mark Season Ended once. Reconcile uncertain calls from their signatures and account status before retrying.
 
-The [web portal](../apps/web/README.md) is a static mock. Proposed builder-only routes require authenticated builder identity and ownership checks independent of player access. Keep revision history. Never let a builder set review state, reward policy or publication rights.
+Finalize and archive the previous season before creating another, use strictly increasing IDs and prevent overlapping windows operationally. The sponsor rejects noncurrent seasons. Grants and sprays must reject stale earlier-season IDs after rollover; resetting the spray counter for a new season must never reset daily mint allowance. Enable no lifecycle route until its account/signature contract and devnet tests pass.
 
-| Proposed route | Purpose |
+## APK catalog pilot proposal (Stage 1)
+
+**For approval, not enabled.** [#90](https://github.com/doandanh-zah/azcade/issues/90), scope [#91](https://github.com/doandanh-zah/azcade/issues/91) and design [#92](https://github.com/doandanh-zah/azcade/issues/92) select Android/Unity APKs and AZCADE catalog first, in dependency order without a fixed deadline. Stage 1 needs no Paint, player SGT, payment, SDK reward validation or dApp Store publication. Web games remain excluded. The [builder portal](../apps/web/README.md) is a mock. Nothing here grants third-party distribution rights, owner consent or store approval. Implementation and public delivery wait for the approved contract and activation prerequisites below.
+
+This proposal changes only builder and Stage 1 catalog access. Player identity and reward routes above retain their SGT gates. Sponsored Solana reconciliation is a separate proposal in [#89](https://github.com/doandanh-zah/azcade/pull/89). Coordinate both API diffs before merge.
+
+### Independent builder identity
+
+Propose wallet SIWS on a dedicated builder HTTPS domain/URI, with chain context `solana:devnet`, statement identifying builder sign-in and an independent nonce namespace. This is an offchain signature, not a transaction or SGT check. `POST /v1/dev/auth/challenge` takes `{wallet}` and returns `{message, nonce, expiresAt}` for five minutes. `POST /v1/dev/auth/verify` takes `{wallet,message,signature}`, verifies the exact issued context and Ed25519 signature, then atomically consumes the challenge. Invalid proofs do not burn a legitimate challenge. Successful verification returns `{token,expiresAt,builder:{id,wallet}}`.
+
+Propose a one-hour signed builder session with distinct issuer, audience, signing secret and server-generated session ID. Every builder request checks the server session's revocation status and resolves current ownership/roles. `POST /v1/dev/auth/logout` revokes that session and returns `{revoked:true}` idempotently. No refresh token in this pilot. The browser holds the bearer token in memory only, never localStorage or a URL; a reload requires signing in again. Pending operation IDs may persist without credentials. Restrict CORS to the approved portal origin and never log tokens, proofs or secrets. These lifetime and persistence choices need Zah/FE approval.
+
+Each pilot game has one owner subject representing its team's nominated wallet. No invitations, role self-assignment, ownership transfer or wallet recovery until separately specified. Admin reviewer and publisher capabilities are provisioned server-side and may both belong to Zah. Admin sessions use their own audience and authorization, never a builder token with a client-selected role. Reject player tokens at builder/admin endpoints and builder tokens at player/admin endpoints. A wallet proof alone does not establish game authorship or distribution rights. Shared crypto primitives from [#84](https://github.com/doandanh-zah/azcade/pull/84) may be reused after review, but its fixed mainnet identity context and mandatory SGT verifier cannot be used unchanged for builders. Auth configuration needs a separate environment-doc update before implementation.
+
+### Immutable records and portal states
+
+All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
+
+- `GameRecord` has `{id,ownerId,slug,draftRevisionId,publishedRevisionId,updatedAt}`. Both revision pointers are nullable. The server controls owner, slug uniqueness and pointers.
+- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata has `{name,description,maker,category,themeKey,icon,keyArt,screenshots}` using existing catalog types. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalized.
+- `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with nonsecret failure details. Only the server sets these fields from the stored bytes.
+- `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; feedback is an array of `{id,revisionId,message,createdAt}`, decisionId is nullable. Immutable audit records also preserve actor, action and prior decision. Builders cannot overwrite feedback.
+- `Publication` has `{id,version,state,revisionId,destination,updatedAt,failure}`; `version` is its positive integer concurrency version, initialized to 1; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
+
+Submitted metadata and artifact identity are immutable. Only an unsubmitted draft can be patched. Changes requested or rejection permits a new draft revision linked to its predecessor; the old snapshot and decision remain. Approval covers exactly one hash and revision. An edit, new review or failed publication must never remove the previous live revision. Publish validates the replacement first, then atomically switches the public pointer. Poll and retry the same publication ID after transport uncertainty.
+
+| Revision review and publication | FE display |
 |---|---|
-| `GET /v1/dev/games` | List the builder's submissions with IDs, names, review status and update time |
-| `GET /v1/dev/games/:id` | Read one submission and its review checklist and feedback |
-| `POST /v1/dev/games` | Create a private draft. Metadata, upload validation and artifact storage contract TBD |
-| `POST /v1/dev/games/:id/submit` | Submit or resubmit a specific revision for review |
+| `draft`, no attempt | Draft |
+| `inReview`, no attempt | In review |
+| `changesRequested`, no attempt | Changes requested |
+| `rejected`, no attempt | Rejected |
+| `approved`, no attempt | Approved awaiting publication |
+| `approved`, `publishing` | Publishing |
+| `approved`, `failed` | Publication failed |
+| `approved`, `live`, referenced by public pointer | Live on AZCADE |
+| previous published revision with `withdrawn` | Withdrawn |
 
-Portal states are `draft`, `review`, `changes` and `live`. Only drafts and requested changes can enter review. Submission never deploys a game. Require authorized review and separate confirmed publication before live status. Third-party release also requires the written approvals in PRODUCT.md. Builder auth, reviewer permissions, MCP endpoint and tool schemas, skill distribution endpoint, Unity package names, commands and URLs are TBD. No integration should treat placeholders as live services.
+Invalid combinations are rejected. The dashboard returns the active draft/review revision separately from the currently live publication, so two rows' worth of state can coexist for one game. A superseded publication retains history but is not displayed as currently live; the public pointer is authoritative. Withdrawal removes the selected active public pointer atomically, cancels any unresolved replacement, and records an audit reason. It does not delete earlier artifacts or review history.
 
-Season Pass checkout, settlement and payouts remain outside Season 0. The pass is cosmetic and grants no Paint or gameplay advantage.
+### Routes and concurrency
+
+All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
+
+Individual revision GET responses include a strong ETag derived from revision ID and `version`. Individual publication GET responses include a strong ETag derived from publication ID and its own `version`. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
+
+| Request | Body and success |
+|---|---|
+| `GET /v1/dev/games` | `GameRecord[]` |
+| `POST /v1/dev/games` | `{name}` creates game and draft; 201 `{game,revision}` |
+| `GET /v1/dev/games/:id` | `{game,revision,livePublication}`; nullable pointers remain null |
+| `GET /v1/dev/games/:id/revisions` | `Revision[]`, including predecessor and decision history |
+| `POST /v1/dev/games/:id/revisions` | `{baseRevisionId}` creates the next draft from an owned immutable revision; 201 `Revision` |
+| `GET /v1/dev/games/:id/revisions/:revisionId` | `Revision` and ETag |
+| `PATCH /v1/dev/games/:id/revisions/:revisionId` | `{metadata}` replaces draft metadata; `Revision` |
+| `POST /v1/dev/games/:id/revisions/:revisionId/uploads` | `{byteLength,sha256}` reserves a private staging object and signed upload; 201 `{uploadId,uploadUrl,expiresAt}` |
+| `POST /v1/dev/games/:id/revisions/:revisionId/uploads/:uploadId/finalize` | `{}` starts validation; 202 `{artifactId,status:"pending"}` |
+| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | `Artifact`, or 404 before allocation |
+| `POST /v1/dev/games/:id/submit` | `{revisionId}` snapshots a validated draft; `{revisionId,review}` |
+| `GET /v1/dev/games/:id/revisions/:revisionId/review` | `Review` and immutable decision history |
+| `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
+| `POST /v1/admin/games/:id/revisions/:revisionId/publications` | `{}` requests approved artifact publication; 202 `Publication` |
+| `GET /v1/admin/games/:id/publications/:publicationId` | `Publication` and publication ETag for admin recovery and withdrawal |
+| `GET /v1/dev/games/:id/publications/:publicationId` | Owned `Publication` and publication ETag for recovery |
+| `POST /v1/admin/games/:id/publications/:publicationId/withdraw` | `{reason}`; terminal withdrawn `Publication` |
+
+Draft creation and list/history reads have no revision precondition. Upload bytes directly to the provider URL bound to one reserved staging object; a partial upload requires a new attempt. A provider URL is a bearer capability, not proof of validation. Finalization verifies the exact reserved upload, revision and declared size/hash. An approved game cannot be republished from a different object under the same artifact ID. An explicit retry after definitive publication failure starts a new attempt with a new key; uncertainty always reconciles the existing attempt.
+
+Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/invalid transitions, 413 `ARTIFACT_TOO_LARGE`, 422 `ARTIFACT_REJECTED` for failed APK validation and 503 `PILOT_NOT_ACTIVE` for missing activation policy. Existing 400/401/403/404/429/500 apply. Return 202 for ongoing validation/publication, not a definitive failure. Feedback must be escaped by FE and cannot contain credentials or artifact access tokens.
+
+### Artifact policy and delivery proposal
+
+Only signed APK files enter a private Supabase bucket. Use server-generated owner/game/revision/object namespaces, RLS and server object authorization. No anonymous draft listing, public bucket or overwriteable approved path. Validate declared length before upload and enforce the actual stream length, hash and detected file type. A storage filename or MIME header is no proof. Required max APK bytes, per-owner quotas, retention/deletion and storage plan limits must be approved before uploads activate; missing policy disables uploads rather than using guessed defaults.
+
+Propose native [Supabase signed upload URLs](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl), documented valid for two hours. Return the provider expiry honestly. Authorization checks owner, revision, size reservation and quota before issuing a URL scoped to one staging object. Bucket limits enforce uploaded size; post-upload checks reject mismatch. Do not proxy a large APK through the Edge Function. [Project and bucket limits](https://supabase.com/docs/guides/storage/uploads/file-limits) must support the selected APK bounds.
+
+Finalization creates a distinct unique server-owned immutable object, never grants the uploader write access to that key, and validates that exact copy. A still-valid upload URL can change only its staging object, never submitted or published bytes. Compute and verify final hash/size after the copy; validation and submission bind the final key and digest. Do not infer token revocation from finalization. Expired staging cleanup waits until the provider URL expires plus the approved retention interval, while submitted artifacts and audit history follow their own policy. Copy/validation remains pending until storage operations and final identity checks succeed.
+
+A separate isolated validator computes SHA-256, parses the APK manifest and verifies signatures with an approved pinned Android toolchain, including certificate digest (see [apksigner](https://developer.android.com/tools/apksigner)). Require matching package and signer across replacements and strictly increasing versionCode against prior accepted versions; bind all results to exact immutable bytes. Scanner and validator versions, resource limits, quarantine and review checklist are approval dependencies. Verification does not execute the app, prove Unity provenance or establish copyright/distribution consent. Signing keys stay with their legitimate owner and are never uploaded to AZCADE.
+
+Propose AZCADE-managed private APK storage as the pilot destination. Its verified identity is `{kind:"azcadeApk",artifactId,publishedRevisionId}` with internal storage mapping, not an arbitrary builder URL. Public delivery is disabled until owner distribution consent, applicable distribution rights and security/storage policy are recorded and admin-verifiable under #91. AZCADE approval, catalog publication and third-party dApp Store approval are distinct. Catalog-first grants none of those permissions by itself. No dApp Store destination is required for Stage 1.
+
+Propose `GET /v1/catalog/games`, `GET /v1/catalog/games/:slug` and `POST /v1/catalog/games/:slug/downloads` as a separate, public Stage 1 surface, subject to FE/Zah agreement. Existing protected `/v1/games` routes above retain their current auth requirements. Public reads return only active published, approved revisions eligible under the distribution policy. They require no SGT or player session and include no personalized ownership. Paid listings remain blocked under the existing currency policy; no unknown price becomes free.
+
+`GET /v1/catalog/games` returns `CatalogGame[]`; the slug detail route returns one `CatalogGame` or 404. Its exact required fields are `{id,name,maker,category,themeKey,icon,keyArt,screenshots,description,publishedRevisionId,launch,rewardEligibility}`. Public `id` is the unique catalog slug used by the detail/download routes, matching the existing catalog-slug convention; it is not the opaque private `GameRecord.id`. `publishedRevisionId` is a distinct opaque immutable revision reference. The text, nullable maker, category, approved theme and URL-art types follow the existing metadata contract. All fields are projected only from the currently approved published revision. Public art URLs must be approved serving assets, never private staging paths.
+
+`launch` is `{packageName,versionName,versionCode,sha256,signingCertificateSha256,destination}` using server-verified artifact values. Destination is exactly `{kind:"azcadeApk",artifactId,publishedRevisionId}`; both revision references must match. Artifact ID is an opaque reference, never a bucket key or access token. No owner ID, storage key, upload URL, review notes, personalized `owned` or local `installed` appears in the public response. `rewardEligibility` is exactly `{eligible:false}` until separately approved reward activation. Publication does not mint Paint, register an SDK game or grant onchain eligibility. No package is derived from a slug.
+
+This Stage 1 DTO deliberately contains no `price` or `paintPerRound`. It cannot be cast to `GameDto`, and FE must not supply `free`, zero reward, ownership or another guessed value to make that cast work. Stage 1 having no payment flow does not authorize publishing paid submissions as free. Price eligibility and the explicit free-distribution authorization for each admitted revision must be approved and recorded before public listing; unresolved or paid records remain blocked. This admission policy is proposed for review, not a new economy decision.
+
+Example showing only proposed public fields, with synthetic identity and hashes:
+
+```json
+{
+  "id": "example-game",
+  "name": "Example Game",
+  "maker": null,
+  "category": "action",
+  "themeKey": "[approved theme key]",
+  "icon": { "kind": "url", "url": "https://example.invalid/icon.png" },
+  "keyArt": { "kind": "url", "url": "https://example.invalid/art.png" },
+  "screenshots": [],
+  "description": "Synthetic contract example",
+  "publishedRevisionId": "revision-example",
+  "launch": {
+    "packageName": "invalid.example.game",
+    "versionName": "1.0",
+    "versionCode": 1,
+    "sha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "signingCertificateSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "destination": { "kind": "azcadeApk", "artifactId": "artifact-example", "publishedRevisionId": "revision-example" }
+  },
+  "rewardEligibility": { "eligible": false }
+}
+```
+
+The example is neither a real APK nor validation evidence. FE must explicitly adapt this proposal, preserve nullable display values and avoid invented balances, prices or player ownership.
+
+Download resolution takes `{publishedRevisionId}` and rechecks the active pointer, consent and validated destination before returning `{publishedRevisionId,downloadUrl,expiresAt,sha256,byteLength}`. A stale revision returns 409. Apply configured anonymous request/rate budgets without collecting device inventory. Propose a sixty-second authorized URL for the exact private object. It can outlive a later withdrawal for its remaining lifetime and downloaded copies cannot be recalled; withdrawal stops new URLs immediately. Do not promise immediate revocation of existing signed URLs. Automatic/silent installation is outside this contract; FE must use an approved Android user-consent flow and verify the actual installed package locally. No upload of installed-app inventory.
+
+### Approval and implementation boundaries
+
+Before implementation approve builder auth/session and browser wallet integration, the DTO/routes/status mapping, storage/validation limits and toolchain/deployment plan. Before public publication/download also record game-owner consent and applicable distribution authorization under #91. These gates can be tracked independently; private drafts do not imply public APK delivery permission. No Paint, payment, program deployment, SDK rewards, MCP service or dApp Store publication is a Stage 1 dependency. A later rights or scope change returns through an approved product decision.
+
+Implementation issues will be created only after Zah reviews the proposed list. Each needs a small scoped brief and independent review: builder auth/ownership; schema/RLS/audit; private staging/finalization; isolated APK validation; draft/history and submission; admin review; publication/withdrawal; catalog/download resolver; FE integration and pilot E2E. The breakdown and dependencies are in the PR description. Stage 2 keeps the existing SGT, SDK evidence, Paint and chain gates. Season Pass, settlement and payouts remain outside Stage 1.
