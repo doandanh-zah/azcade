@@ -32,7 +32,8 @@ with its API key.
 
 ## Environment variables
 
-All variables are listed in `.env.example`. Never commit real values.
+Application variables are listed in `.env.example`. Hosted Supabase also provides
+the server-only variables described below. Never commit real values.
 
 | Variable | Used by | Secret | Description |
 |---|---|---|---|
@@ -56,7 +57,7 @@ All variables are listed in `.env.example`. Never commit real values.
 | `SUPABASE_URL` | api | no | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | api | yes | Server-side DB access. Never ship to the app. |
 | `EXPO_PUBLIC_API_URL` | app | no | Base URL of the API |
-| `BUILDER_AUTH_ENABLED` | api | no | Defaults to `false`; explicit activation requires the complete builder configuration below |
+| `BUILDER_AUTH_ENABLED` | api | no | Defaults to `false` outside the isolated hosted dev profile below; an explicit value always wins |
 | `BUILDER_SIWS_DOMAIN` | api | no | Dedicated builder HTTPS authority, including port when used, without scheme/path |
 | `BUILDER_SIWS_URI` | api | no | Dedicated absolute HTTPS builder URI with authority matching `BUILDER_SIWS_DOMAIN`; builder session issuer |
 | `BUILDER_SESSION_SECRET` | api | yes | Builder-only cryptographically random HS256 secret of at least 32 UTF-8 bytes; distinct from player/admin secrets |
@@ -136,7 +137,8 @@ This section defines configuration for the independent builder auth path in
 core receives injected options; its PostgreSQL adapter and HTTP wiring must
 validate and enforce this configuration before activation.
 
-`BUILDER_AUTH_ENABLED` defaults to `false`. An enabled deployment requires a
+Outside the isolated hosted dev profile below, `BUILDER_AUTH_ENABLED` defaults to
+`false`. An enabled deployment requires a
 known server-selected `AZCADE_ENV` (`dev` or `prod`), all five remaining
 `BUILDER_*` values above, a durable challenge/session store and a working
 rate limiter. Missing, blank or invalid required configuration must reject
@@ -186,13 +188,66 @@ source must be configured before HTTP auth activates. Request-supplied
 boundary for the actual deployment and reject missing limiter/identity support
 rather than accepting an unbounded route.
 
-On 15/12/2026, creation of an AZCADE Supabase dev project was blocked by the
-connected organization's two-active-free-project quota. No deployed project or
-auth URL is established by these settings. Local PostgreSQL and crypto tests do
-not prove Supabase Edge Runtime, browser wallet or physical-device acceptance.
-Record the actual project and public endpoint only after provisioning and
-verification. APK distribution consent, artifact policy and Stage 2 execution
-remain separate activation prerequisites.
+### Isolated hosted dev profile
+
+[PR #116](https://github.com/doandanh-zah/azcade/pull/116) defines a server-side
+profile only for provider `SUPABASE_URL` equal to
+`https://tcqqicjicarycfwxbpks.supabase.co` (`azcade-dev`, Singapore). It uses no
+wildcard match and accepts no request-supplied configuration. The profile is
+inactive when an explicit `AZCADE_ENV` is anything except `dev`, or an explicit
+`SOLANA_CLUSTER` is anything except `devnet`. Other projects and production keep
+the explicit configuration requirements above.
+
+For that exact project, the reader supplies only missing values:
+
+| Setting | Hosted dev profile value |
+|---|---|
+| `SOLANA_CLUSTER` | `devnet` |
+| `AZCADE_ENV` | `dev` |
+| `BUILDER_AUTH_ENABLED` | `true` |
+| `BUILDER_SIWS_DOMAIN` | `tcqqicjicarycfwxbpks.supabase.co` |
+| `BUILDER_SIWS_URI` | `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api/v1/dev/auth` |
+| `BUILDER_PORTAL_ORIGIN` | `https://tcqqicjicarycfwxbpks.supabase.co` |
+
+Explicit environment values always take precedence, including `false`, blank or
+invalid values. The profile never repairs an explicitly invalid setting to
+enable auth. The API-host origin and URI are a temporary hosted acceptance
+context, not a deployed FE portal. Agree and configure the actual HTTPS portal
+origin and identity context before browser-wallet integration.
+
+When enabled, an absent `BUILDER_DATABASE_URL` may use provider
+`SUPABASE_DB_URL`. This remains a server environment credential. Certificate and
+hostname verification are unchanged. No connection URL is returned to a client
+or recorded in an issue, log or example.
+
+An explicit `BUILDER_SESSION_SECRET` remains preferred. Only in the isolated
+profile, when that value is absent, the reader derives a distinct 256-bit
+builder session key with WebCrypto HKDF-SHA-256. The source is provider
+`SUPABASE_SECRET_KEYS.default`, accepted only as a private `sb_secret_` key.
+Only if `SUPABASE_SECRET_KEYS` itself is absent may the reader use legacy
+`SUPABASE_SERVICE_ROLE_KEY`, whose JWT payload must identify `service_role`.
+Public, publishable, anon, authenticated, malformed and missing roots cannot
+activate auth. A malformed new configuration never selects the legacy fallback.
+
+Derivation uses the fixed salt `AZCADE hosted-dev HKDF salt v1` and information
+`https://tcqqicjicarycfwxbpks.supabase.co:builder:session:HS256:v1`. These public
+labels separate the project and builder purpose. The root and derived key stay
+in server memory and never enter source files or responses. Repeated isolates
+derive the same key from the same root. Rotating the provider root invalidates
+existing derived-key builder tokens. This dev-only derivation does not supply
+player or admin signing keys and is not a production configuration default.
+
+Provider environment behavior is documented in
+[Supabase environment variables](https://supabase.com/docs/guides/functions/secrets).
+Auth still requires verified database access, the committed schema, durable
+limiter and trusted runtime peer metadata. A matching project profile alone
+does not prove those conditions or permit a fallback memory store.
+
+The initial free-project quota was resolved after Zah requested pausing
+`thezah`; `azcade-dev` was then provisioned. Provisioning and local tests do not
+prove successful hosted auth, browser wallet or physical-device acceptance.
+Record endpoint acceptance evidence separately. APK distribution consent,
+artifact policy and Stage 2 execution remain separate activation prerequisites.
 
 ## API base URL
 
