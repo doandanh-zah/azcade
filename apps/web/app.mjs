@@ -1,0 +1,282 @@
+import {
+  createState,
+  newDraft,
+  submitGame,
+  metrics,
+  parseRoute,
+  examples,
+  previewStates,
+  statusLabels,
+} from "./state.mjs";
+import { iconPaths } from "./icons.mjs";
+const app = document.querySelector("#app");
+let state = createState();
+const escape = (value) =>
+  String(value).replace(
+    /[&<>"']/g,
+    (char) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        char
+      ],
+  );
+const number = (value) => value.toLocaleString("en-US");
+function icon(name, extra = "") {
+  const path = iconPaths[name];
+  return `<svg class="icon ${extra}" viewBox="0 0 24 24" aria-hidden="true"><path d="${path.d}" fill="${path.stroke ? "none" : "currentColor"}" stroke="${path.stroke ? "currentColor" : "none"}" stroke-width="${path.stroke || 0}" stroke-linecap="${path.cap || "butt"}" stroke-linejoin="${path.join || "miter"}"/></svg>`;
+}
+const link = (href, label, className = "") =>
+  `<a class="${className}" href="#/${href}">${label}</a>`;
+const button = (action, label, className = "", attributes = "") =>
+  `<button type="button" class="${className}" data-action="${action}" ${attributes}>${label}</button>`;
+const wordmark = () =>
+  link(
+    "",
+    '<span class="wordmark">AZCADE</span><span class="pixel-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span class="builder-label">for builders</span>',
+    "brand",
+  );
+function header() {
+  return `<header class="site-header"><div class="header-inner">${wordmark()}<nav aria-label="Main navigation">${link("quickstart", "Quickstart")}${link("quickstart", "Docs")}${link("dashboard", "Dashboard")}${state.signedIn ? button("logout", `${icon("wallet")}<span>7Gm4…Qx9P</span>`, "wallet", 'aria-label="Disconnect mock wallet"') : button("signin", "Sign in with wallet", "primary")}</nav></div></header>`;
+}
+function codeBlock(key, label) {
+  return `<div class="code-block"><div class="code-header"><span>${label}</span>${button("copy", `${icon("doc")}<span>Copy</span>`, "copy", `data-example="${key}" aria-label="Copy ${label} placeholder"`)}</div><pre><code>${escape(examples[key])}</code></pre></div>`;
+}
+function phone(detail = false) {
+  const panels = ["ember-run", "comet-courier", "tide-tiles"]
+    .map(
+      (slug, index) =>
+        `<img class="fan-${index}" src="assets/store/${slug}-keyArt.png" alt="" loading="lazy">`,
+    )
+    .join("");
+  return `<div class="phone ${detail ? "detail-phone" : ""}" role="img" aria-label="MOCK ${detail ? "Comet Courier game detail" : "Azcade Lobby Home"} preview"><div class="phone-art">${detail ? '<img src="assets/store/comet-courier-keyArt.png" alt="">' : panels}</div><div class="phone-top">${detail ? icon("back") : '<b>Home</b><span class="paint-balance">● 240</span>'}</div><div class="phone-caption">${detail ? '<img class="game-icon" src="assets/store/comet-courier-icon.png" alt=""><strong>Comet Courier: The Last Delivery Run</strong><p>Made by Dev name</p><span>+10 paint per round</span><span class="phone-play">Play</span>' : '<span class="phone-eyebrow">AZCADE PICKS</span><strong>Built for Seeker</strong><p>Short rounds that earn paint</p><span class="glass-pill">View collection</span><span class="dots">● ○ ○</span>'}</div>${detail ? '<div class="phone-detail-meta">Paint per round &nbsp; Category &nbsp; Season<br><b>+10 &nbsp; &nbsp; GameFi &nbsp; &nbsp; 0</b></div>' : ""}</div>`;
+}
+function landing() {
+  return `<main id="main" tabindex="-1"><div class="content"><section class="hero"><div class="hero-copy"><p class="eyebrow">For game builders</p><h1 class="t-type-web-display">Ship your game to<br>Seeker players</h1><p class="lead">Build with Unity or a coding agent. Submit your game for AZCADE review before publishing on the Solana dApp Store.</p><div class="actions">${link("dashboard", "Open dashboard", "secondary")}${link("quickstart", "Read the quickstart", "primary")}</div><p class="caption muted">Mobile previews use MOCK games and balances.</p></div>${phone()}</section><section class="section" id="tools"><h2>Choose your tools</h2><p class="section-intro">Pick what fits your workflow. Every command and URL here is [TBD] until the backend publishes them.</p><div class="tool-grid">${[
+    [
+      "skill",
+      "Agent skill",
+      "Install the AZCADE skill in your coding agent. It knows the SDK, round rules and submit steps.",
+      "Terminal",
+      "doc",
+    ],
+    [
+      "mcp",
+      "MCP server",
+      "Connect your agent to the AZCADE MCP server to scaffold, test and submit a game.",
+      "mcp.json",
+      "layers",
+    ],
+    [
+      "unity",
+      "Unity SDK",
+      "Add the package, start a round, report the result. The server verifies it and grants paint.",
+      "Package",
+      "canvas",
+    ],
+  ]
+    .map(
+      ([key, title, text, label, glyph]) =>
+        `<article class="card tool-card"><span class="tool-icon">${icon(glyph)}</span><h3>${title}</h3><p>${text}</p>${codeBlock(key, label)}${link(`quickstart?section=${key === "unity" ? "rounds" : "pick"}`, `Read the guide ${icon("chevron")}`, "text-link guide-link")}</article>`,
+    )
+    .join(
+      "",
+    )}</div></section><section class="section"><h2>How it works</h2><ol class="steps">${[
+    [
+      "Build",
+      "Make your game with the Unity SDK or let your agent do it with the skill or MCP server.",
+    ],
+    [
+      "Test in the sandbox",
+      "Run rounds against the SDK sandbox. Check that results verify and paint shows up.",
+    ],
+    [
+      "Submit",
+      "Send your build and store listing from the dashboard. Shipping is submit and review, not instant deploy.",
+    ],
+    [
+      "Published",
+      "After AZCADE review, submit for Solana dApp Store approval. Approved games appear in the AZCADE store.",
+    ],
+  ]
+    .map(
+      ([title, text], index) =>
+        `<li><span class="step-number">${index + 1}</span><h3>${title}</h3><p>${text}</p></li>`,
+    )
+    .join(
+      "",
+    )}</ol></section><section class="section players">${phone(true)}<div><h2>What players see</h2><ul class="benefits"><li>${icon("check")}A store page in your game's colors, with your art, screenshots and a Play button.</li><li>${icon("check")}Paint for every verified round, up to the player's daily cap. Paint is never sold.</li><li>${icon("check")}One shared canvas where players spray that paint, which brings them back to try more games.</li></ul></div></section><section class="section"><h2>Paint and revenue</h2><div class="facts">${[
+    [
+      "Paint",
+      "Non-transferable",
+      "Token-2022 in the player wallet. Never sold, transferred or redeemed.",
+    ],
+    [
+      "Daily cap",
+      "Earned by playing",
+      "Verified rounds and achievements share one daily cap, enforced onchain.",
+    ],
+    [
+      "60 / 40",
+      "Season Pass",
+      "60% dev pool, 40% platform. Only verified round paint counts. Cosmetic only.",
+    ],
+    [
+      "90 / 10",
+      "Paid games and purchases",
+      "90% to the dev, 10% platform, split onchain at purchase time.",
+    ],
+  ]
+    .map(
+      ([value, title, text], i) =>
+        `<article class="card fact"><div class="fact-value ${i === 0 ? "paint" : i > 1 ? "mono" : ""}">${value}</div><h3>${title}</h3><p>${text}</p></article>`,
+    )
+    .join(
+      "",
+    )}</div><p class="caption muted">Source: docs/PRODUCT.md. Payouts to builders come later.</p></section><section class="section card closing"><h2>Ready to ship?</h2><p>Start with the quickstart. Your first submission needs one build and a store listing.</p><div class="actions">${link("dashboard", "Open dashboard", "secondary")}${link("quickstart", "Read the quickstart", "primary")}</div></section></div></main><footer><div class="content">AZCADE for builders. Docs, skill, MCP server and SDK links are [TBD].</div></footer>`;
+}
+const sections = [
+  ["pick", "1. Pick a way in"],
+  ["rounds", "2. Report rounds with the SDK"],
+  ["sandbox", "3. Test in the sandbox"],
+  ["submit", "4. Submit for review"],
+  ["published", "5. Published"],
+];
+function sideNav(page) {
+  return `<aside class="sidebar"><nav aria-label="${page === "quickstart" ? "Documentation" : "Builder"} navigation">${page === "quickstart" ? `<span class="nav-label">Get started</span>${link("quickstart", "Quickstart", "selected")}${link("quickstart?section=rounds", "Concepts")}${link("quickstart?section=rounds", "Rounds and paint")}${link("quickstart?section=submit", "Review rules")}<span class="nav-label">Tools</span>${link("quickstart?section=pick", "Agent skill")}${link("quickstart?section=pick", "MCP server")}${link("quickstart?section=rounds", "Unity SDK")}<span class="nav-label">Ship</span>${link("submission/untitled", "Submit a game")}${link("dashboard", "Dashboard")}` : `${link("dashboard", "My games", page === "dashboard" ? "selected" : "")}${link("submission/bloom", "Submissions", page === "submission" ? "selected" : "")}${link("dashboard", "Paint generated")}<span class="disabled-nav">Payouts <span class="pill neutral">Later</span></span>`}</nav></aside>`;
+}
+function quickstart() {
+  return `<div class="workspace docs-layout">${sideNav("quickstart")}<main id="main" class="docs-content" tabindex="-1"><p class="eyebrow">Get started</p><h1>Quickstart</h1><p class="lead">From an empty project to a game in review in five steps.</p><section id="pick"><h2>${sections[0][1]}</h2><p>Use the agent skill, the MCP server, or the Unity SDK directly. All three end in the same build.</p>${codeBlock("skill", "Terminal")}</section><section id="rounds"><h2>${sections[1][1]}</h2><p>Start a round when play begins and report the result when it ends. The AZCADE server verifies the round and grants paint, up to the player's daily cap.</p>${codeBlock("round", "C#")}</section><section id="sandbox"><h2>${sections[2][1]}</h2><p>Run rounds against the SDK sandbox on devnet. Check that each round verifies and that paint shows up.</p>${codeBlock("sandbox", "Terminal")}</section><section id="submit"><h2>${sections[3][1]}</h2><p>Upload your signed APK and store listing in the dashboard. Shipping is submit and review, not instant deploy.</p><div class="notice">${icon("alert")}<p>Review checks the round rules: no paid entry, no wagering, and a Season Pass that stays cosmetic. The full checklist is [TBD].</p></div></section><section id="published"><h2>${sections[4][1]}</h2><p>After AZCADE review, submit for Solana dApp Store approval. Approved games appear in the AZCADE store.</p></section>${link("quickstart?section=pick", "<span><small>Next</small><strong>Agent skill</strong></span>" + icon("chevron"), "next-card card")}</main><aside class="toc"><span class="nav-label">On this page</span>${sections.map(([id, label]) => link(`quickstart?section=${id}`, label.replace(/^\d\. /, ""))).join("")}</aside></div>`;
+}
+const status = (game) =>
+  `<span class="pill ${game.status}">${icon(game.status === "live" ? "check" : game.status === "changes" ? "alert" : "info")}${statusLabels[game.status]}</span>`;
+const gameImage = (game) =>
+  game.icon
+    ? `<img class="game-icon" src="assets/store/${game.icon}" alt="">`
+    : `<span class="game-icon placeholder">${icon("canvas")}</span>`;
+function previewControl() {
+  return `<div class="preview-tools"><label for="preview">MOCK preview</label><select id="preview">${previewStates.map((value) => `<option value="${value}" ${state.preview === value ? "selected" : ""}>${value === "signed-out" ? "Signed out" : value[0].toUpperCase() + value.slice(1)}</option>`).join("")}</select></div>`;
+}
+function dashboard() {
+  const signedOut = !state.signedIn || state.preview === "signed-out";
+  let body;
+  if (signedOut)
+    body = `<div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>Sign in to your dashboard</h2><p>Connect your wallet to manage your games and submissions.</p>${button("signin", "Sign in with wallet", "primary")}<p class="caption muted">MOCK sign-in. No wallet connection or signature.</p></div>`;
+  else if (state.preview === "error")
+    body = `<div class="card state-card">${icon("alert", "warning")}<h2>Could not load your games</h2><p>Try again in a moment.</p>${button("retry", "Try again", "primary")}</div>`;
+  else if (state.preview === "loading")
+    body = `<div class="card loading-card" role="status" aria-label="Loading mock games">${[1, 2, 3].map(() => '<div class="skeleton-row"><span class="skeleton-icon"></span><span class="skeleton-line"></span><span class="skeleton-line short"></span></div>').join("")}<span class="sr-only">Loading mock games</span></div>`;
+  else if (state.preview === "empty")
+    body = `<div class="card state-card">${icon("canvas")}<h2>Your first game starts here</h2><p>Create a submission when your build and store listing are ready.</p><div class="actions">${link("quickstart", "Read the quickstart", "secondary")}${button("new", "New submission", "primary")}</div></div>`;
+  else {
+    const totals = metrics(state.games);
+    body = `<div class="metrics card"><div><span>Live games</span><strong>${totals.live}</strong></div><div><span>In review or changes needed</span><strong>${totals.review}</strong></div><div><span>Paint generated this season</span><strong>${number(totals.paint)}</strong></div></div><div class="game-table card"><div class="table-heading"><span>Game</span><span>Status</span><span>Paint this season</span><span class="updated">Updated</span><span></span></div>${state.games.map((game) => `<a class="game-row" href="#/submission/${game.id}"><span class="game-name">${gameImage(game)}<strong>${game.name}</strong></span><span>${status(game)}</span><span class="mono">${number(game.paint)}</span><span class="updated muted">${game.updated}</span>${icon("chevron")}</a>`).join("")}</div>`;
+  }
+  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1>${state.signedIn && state.preview !== "signed-out" ? button("new", "New submission", "primary") : ""}</div>${body}<p class="caption muted field-map">MOCK data. Field map: builder games, submission status and paint per game this season [TBD API, backend #5].</p>${previewControl()}</main></div>`;
+}
+function submission(id) {
+  const game = state.games.find((item) => item.id === id);
+  if (!state.signedIn) return dashboard();
+  const rows = [
+    "Signed APK uploaded",
+    "Rounds verified by the AZCADE server",
+    "No paid entry, wagering or paid loot boxes",
+    "Season Pass gives no gameplay advantage",
+    "Store listing assets and description [TBD]",
+    "Solana dApp Store publisher review",
+  ];
+  const canSubmit = ["draft", "changes"].includes(game.status);
+  return `<div class="workspace">${sideNav("submission")}<main id="main" class="dashboard-content" tabindex="-1">${link("dashboard", `${icon("back")} My games`, "text-link back-link")}<div class="page-heading submission-heading"><div class="game-name">${gameImage(game)}<div><h1>${game.name}</h1><div class="submission-meta">${status(game)}<span>Submitted today. Version [TBD].</span></div></div></div>${canSubmit ? button("submit", game.status === "draft" ? "Submit for review" : "Resubmit", "primary", `data-game="${game.id}"`) : ""}</div><div class="submission-grid"><section class="card review-card"><h2>Review checklist</h2><ul>${rows
+    .map((text, index) => {
+      const done =
+        game.status === "live" || (game.status === "changes" && index < 4);
+      const issue = game.status === "changes" && index === 4;
+      return `<li><span class="${done ? "success" : issue ? "warning" : "muted"}">${icon(done ? "check" : issue ? "alert" : "info")}</span><span>${text}</span><span class="${issue ? "warning" : "muted"}">${done ? "Done" : issue ? "Add screenshots" : game.status === "changes" && index === 5 ? "After AZCADE review" : "Pending"}</span></li>`;
+    })
+    .join(
+      "",
+    )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
+}
+function render() {
+  const route = parseRoute(location.hash, state.games);
+  const pages = {
+    landing,
+    quickstart,
+    dashboard,
+    submission: () => submission(route.id),
+  };
+  app.innerHTML = header() + pages[route.page]();
+  document.title = `${route.page === "landing" ? "AZCADE" : route.page === "quickstart" ? "Quickstart" : route.page === "dashboard" ? "My games" : "Submission"} · AZCADE for builders`;
+  if (route.page === "quickstart" && route.anchor)
+    requestAnimationFrame(() =>
+      document.getElementById(route.anchor)?.scrollIntoView(),
+    );
+}
+function announce(message) {
+  document.querySelector("#announcement").textContent = message;
+}
+app.addEventListener("click", async (event) => {
+  const target = event.target.closest("[data-action]");
+  if (!target) return;
+  const action = target.dataset.action;
+  if (action === "copy") {
+    try {
+      await navigator.clipboard.writeText(examples[target.dataset.example]);
+      target.innerHTML = `${icon("check")}<span>Copied</span>`;
+      announce("Displayed placeholder copied");
+      setTimeout(() => {
+        if (target.isConnected)
+          target.innerHTML = `${icon("doc")}<span>Copy</span>`;
+      }, 1600);
+    } catch {
+      announce(
+        "Could not access clipboard. Select the displayed text and copy it manually.",
+      );
+      target.querySelector("span").textContent = "Copy failed";
+    }
+    return;
+  }
+  if (action === "signin") {
+    state = { ...state, signedIn: true, preview: "normal" };
+    location.hash = "#/dashboard";
+    render();
+    announce("Signed in to MOCK dashboard. No wallet was connected.");
+  }
+  if (action === "logout") {
+    state = { ...state, signedIn: false };
+    location.hash = "#/dashboard";
+    render();
+    announce("Mock wallet disconnected");
+  }
+  if (action === "retry") {
+    state = { ...state, preview: "normal" };
+    render();
+    announce("Mock data loaded");
+  }
+  if (action === "new") {
+    const draft = newDraft(state);
+    state = draft.state;
+    location.hash = `#/submission/${draft.id}`;
+    render();
+  }
+  if (action === "submit") {
+    state = submitGame(state, target.dataset.game);
+    render();
+    announce("MOCK submission is now In review. No upload was made.");
+  }
+});
+app.addEventListener("change", (event) => {
+  if (event.target.id === "preview") {
+    state = { ...state, preview: event.target.value };
+    render();
+    document.querySelector("#preview")?.focus();
+  }
+});
+window.addEventListener("hashchange", () => {
+  window.scrollTo(0, 0);
+  render();
+  document.querySelector("#main")?.focus({ preventScroll: true });
+});
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.querySelector("#main")?.focus();
+});
+render();

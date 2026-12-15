@@ -1,0 +1,45 @@
+import { readFile, access } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+const root = fileURLToPath(new URL("..", import.meta.url));
+for (const file of [
+  "app.mjs",
+  "state.mjs",
+  "scripts/build.mjs",
+  "scripts/serve.mjs",
+  "scripts/check.mjs",
+]) {
+  const result = spawnSync(process.execPath, ["--check", resolve(root, file)], {
+    stdio: "inherit",
+  });
+  if (result.status) process.exit(result.status);
+}
+const css = await readFile(resolve(root, "styles.css"), "utf8");
+const tokenCSS = await readFile(resolve(root, "dist/tokens.css"), "utf8");
+for (const match of css.matchAll(/var\((--[\w-]+)\)/g))
+  if (!tokenCSS.includes(`${match[1]}:`))
+    throw new Error(`Unknown token ${match[1]}`);
+if (/#[0-9a-f]{3,8}\b/i.test(css)) throw new Error("Use color tokens");
+for (const file of ["index.html", "app.mjs", "styles.css", "state.mjs"]) {
+  if (/[\u2013\u2014]/.test(await readFile(resolve(root, file), "utf8")))
+    throw new Error(`Long dash in ${file}`);
+}
+for (const file of [
+  "assets/fonts/OFL-Unbounded.txt",
+  "assets/fonts/OFL-BeVietnamPro.txt",
+  "assets/fonts/OFL-JetBrainsMono.txt",
+  "assets/store/comet-courier-keyArt.png",
+  "assets/store/block-bloom-icon.png",
+  "icons.mjs",
+])
+  await access(resolve(root, "dist", file));
+const result = spawnSync(
+  process.execPath,
+  ["--test", resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs")],
+  { stdio: "inherit" },
+);
+if (result.status) process.exit(result.status);
+console.log(
+  "Syntax, token references, local assets, licenses and state tests passed",
+);

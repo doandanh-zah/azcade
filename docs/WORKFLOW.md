@@ -7,7 +7,7 @@ AZCADE is built like a small senior dev team: three **area orchestrators** that 
 | Role | Owns | Writes code? | Role file |
 |---|---|---|---|
 | Maintainer (Zah) | Product decisions, gates, final say on everything in `AGENTS.md` 2.5 and on contract docs. Forwards messages between orchestrators | Yes, when he wants | n/a |
-| **Frontend orchestrator (lead)** | Overall product flow, priority and project check, Figma, `apps/`, `docs/DESIGN.md`, tokens, Season readiness. Declares Gate 1 | **No** | `docs/agents/orchestrator-frontend.md` |
+| **Frontend orchestrator (lead)** | Overall product flow, priority and project check, Figma, `apps/` (mobile app and builder web portal), `docs/DESIGN.md`, tokens, Season readiness. Declares Gate 1 | **No** | `docs/agents/orchestrator-frontend.md` |
 | Backend orchestrator | `services/`, `supabase/`, `sdk/unity/`, owns `docs/API.md`. Declares Gate 2 | **No** | `docs/agents/orchestrator-backend.md` |
 | Contract orchestrator | `programs/`, owns `docs/ONCHAIN.md`. Declares Gate 3 | **No** | `docs/agents/orchestrator-contract.md` |
 | Worker (frontend, backend, contract) | One issue in its area | Yes, its area only | `docs/agents/<area>.md` |
@@ -19,11 +19,11 @@ Epics: one tracking issue per area. #4 contract, #5 backend, #6 frontend. Labels
 
 ## Build order and gates
 
-Frontend leads: it decides the product flow, and its gate unlocks the backend. The contract area runs in parallel from the start (decision 0004), because the riskiest unknowns are onchain and Season 0 starts on 28/12/2026.
+Frontend leads: it decides the product flow (store first, decision 0007), and its gate unlocks the backend. The contract area runs in parallel from the start (decision 0004), because the riskiest unknowns are onchain and Season 0 starts on 28/12/2026.
 
 | Gate | Target | Declared by | Passed when | Unlocks |
 |---|---|---|---|---|
-| Gate 1: UI basic | 19/12/2026 | Frontend, confirmed by Zah | Season 0 Figma frames approved; `apps/mobile` runs **on a real Seeker**; the 6 Season 0 screens and the flow (sign-in, pick faction, mock round, paint earned, spray, leaderboard) work on **mock data** that follows `docs/API.md` and `docs/ONCHAIN.md` | Backend workers |
+| Gate 1: UI basic | No hard date (decision 0007). Set after app code starts | Frontend, confirmed by Zah | Mobile Figma and prototype approved; `apps/mobile` runs **on a real Seeker**; the store flow (connect wallet, sign in and verify Seeker, Home, game detail, mock round, paint earned, Library, Search, Profile, Settings) works on **mock data** that follows `docs/API.md` and `docs/ONCHAIN.md`; the Canvas tab is a read-only map mock; builder web portal Figma approved | Backend workers |
 | Gate 2: Backend basic | 24/12/2026 | Backend, confirmed by Zah | Season 0 API routes live on a Supabase dev project, chain calls behind an interface (stub or real program), app switched from mocks to the API | Integration |
 | Gate 3: Contract on devnet | 24/12/2026 | Contract, confirmed by Zah | Season 0 instructions on devnet with tests, program id and IDL published | Integration |
 | Integration | 27/12/2026 | Frontend, confirmed by Zah | Backend calls the real program, app reads the canvas from the Ephemeral Rollup, Unity SDK in the 2 games, full loop on a real Seeker | Season 0 (28/12/2026) |
@@ -33,6 +33,7 @@ Rules:
 - **Before its gate, an area only plans**: drafts issues, and PRs for the contract doc it owns. No workers. The contract area is open now.
 - **Mocks and stubs follow the contract.** Frontend mock data and backend chain stubs use exactly the shapes in `docs/API.md` and `docs/ONCHAIN.md`, so swapping in the real thing changes no screen and no route.
 - **The frontend decides what users see.** A contract change that changes anything on screen needs the frontend orchestrator's agreement before the maintainer approves it.
+- Gate 2, Integration and Season 0 dates may move once the Gate 1 date is set.
 - If a gate is at risk, its orchestrator tells Zah the same day, with a scope cut proposal.
 
 ## Messages between orchestrators

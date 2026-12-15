@@ -2,56 +2,180 @@
 
 **Design first, code second.** No app screen is built before its Figma frame is approved by the maintainer. Figma is the source of truth for UI and UX. Code follows Figma, the same way code follows `docs/API.md`.
 
+This file describes **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them.
+
 ## Figma
 
-- File: `[TBD: Figma file link]` (add it here once created)
-- Pages: `00 Brief`, `01 Foundations` (color, type, spacing, radius, icons), `02 Components`, `03 Screens`, `04 Prototype`, `99 Archive`
-- Tokens: color, type scale, spacing and radius are exported to `docs/design/tokens.json` and used by the app. Never hardcode a color or size that is not a token.
-- Frame size: design for the Seeker screen. Take the exact resolution and safe areas from Solana Mobile docs before creating frames.
+- File: [AZCADE on Figma](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE)
+- Pages: `01 Foundations`, `02 Components`, `03 Screens`, `04 Prototype`, `05 Web` (builder web), `v4 Mock art (MOCK)`. `00 Brief`, `v3 Final theme`, `v3 Fresh directions` and `99 Archive` are history; never build from them.
+- Boards: [v4 patterns](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6408) and [v4.1 parts](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2250-57340) on `02 Components`. Previews: [v4 preview board](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2243-24734) and [v4.1 preview board](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2277-31936) on `03 Screens`.
+- Tokens: every color, text style, spacing, radius and effect is in `docs/design/tokens.json` (format and check: `docs/design/README.md`). Never hardcode a color, size or font that is not a token.
+- Frames are 412 dp wide with 16 dp side margins (380 dp content). The real Seeker density, width and safe areas are `[TBD: measure on a real Seeker]`.
+- All game names, art, prices, counts and player data in Figma are **MOCK**. Numbers we do not have are shown as `[TBD]`.
+
+## Theme
+
+One dark theme. There is no light mode: do not build a theme switch or light tokens. The Figma color collection `AZCADE color` has a single mode.
+
+| Layer | Tokens | Use |
+|---|---|---|
+| Page | `color.base.bg` | Every page background |
+| Surface levels | `color.surface.default` (1), `raised` (2), `elevated` (3), `overlay` | Cards and rows; wells and locked badges; sheets, pressed rows and solid toasts; dialogs and menus |
+| Text | `color.text.primary`, `muted`, `onAccent`, `onArt`, `onArtMuted` | Main, secondary, on light fills, on art and colored cards |
+| Action | `color.action.primary`, `pressed`, `text`, `onTint`, `glow` | Blue leads every action. Links use `action.text` |
+| Paint | `color.paint.accent`, `text`, `onAccent` | Red is for paint moments only (earn, spray, balance). Never a button fill |
+| Tints | `color.tint.*`, `color.control.*` | Translucent fills for selected, pressed, tinted and secondary buttons, toggles, segments |
+| Glass material | `color.surface.glassControl` + `effect.surface.glassBlur` + `color.border.glassEdge` | Floating controls: tab bar, search button, map buttons, glass pill |
+| Sticky header | `color.material.header` + `effect.v3.material.header` + `color.border.default` | Large title header after scroll |
+| Elevation | `effect.v3.elevation.card`, `effect.v3.elevation.sheet`, `effect.v3.glow.primary` | Cards on bg, sheets, primary button glow |
+| Scrims | `color.scrim.artClear` to `color.scrim.art`, `color.scrim.modal` | Text over art, dim behind sheets |
+
+**Ambient glow per game.** Game detail and the feature card take their glow from the game: a radial gradient `color.game.<slug>.ambient` to `ambientSoft` to `ambientClear`, ending in `color.game.ambientEnd`. The Game detail header is a vertical gradient `header` to `deep` to the page. Ranked chart cards use `card`, `cardTop`, `cardNumeral`, `cardText`. Media cards use `bar` and `barText`. Today these exist for the 6 MOCK games; real games get theirs from their art, source `[TBD API]`.
+
+**Categories** have their own `color.category.<slug>.card` and `cardTop` (12, GameFi first). **Achievements** use `color.achievement.gold`, `goldDeep`, `onGold` and `text`.
+
+**Map.** The canvas is drawn over our own vector map style: `color.map.land`, `water`, `park`, `road`, `roadMajor`, `label`, `grid`. Player pixels are the only loud color on the map. The tile provider is `[TBD]` (decision 0007).
+
+**Palette.** The 32 pixel colors are `color.canvas.palette.00` to `31`. The 10 colors marked `outline` are under 3:1 on the empty canvas; their swatch gets a 1 dp `color.canvas.swatchEdge` outline.
+
+**Deprecated.** `color.faction.*` and `color.tint.faction*` stay in Figma only so archived frames render. Never use them.
+
+## Type
+
+Three families, all SIL OFL 1.1 with the Vietnamese subset:
+
+- **Unbounded**: display titles and the wordmark only.
+- **Be Vietnam Pro**: all UI text, including buttons.
+- **JetBrains Mono**: numbers, wallet addresses, mints and coordinates only. Never for words.
+
+Every text style token (size / line height in dp, tracking in percent):
+
+| Token | Font | Size / line | Tracking, case | Use |
+|---|---|---|---|---|
+| `type.wordmark` | Unbounded Black | 28 / 32 | +12%, caps | AZCADE wordmark with the red pixel mark |
+| `type.display.hero` | Unbounded Bold | 26 / 32 | -1% | Hero titles on art, max 2 lines |
+| `type.display.xl` | Unbounded Black | 32 / 36 | -2%, caps | Large display titles |
+| `type.display.lg` | Unbounded Bold | 24 / 28 | -1%, caps | Display section titles |
+| `type.display.md` | Unbounded Bold | 20 / 24 | 0 | Display numbers and short titles |
+| `type.display.rank` | Unbounded Bold | 112 / 112 | -4% | Rank numeral on the Ranked chart card |
+| `type.ui.largeTitle` | Be Vietnam Pro Bold | 34 / 40 | -1% | Page large title |
+| `type.ui.sectionTitle` | Be Vietnam Pro Bold | 22 / 28 | -0.5% | Section title with chevron |
+| `type.ui.title` | Be Vietnam Pro SemiBold | 17 / 24 | 0 | Card, row, sheet and toast titles |
+| `type.ui.body` | Be Vietnam Pro Regular | 15 / 22 | 0 | Body and subtitles |
+| `type.ui.bodyStrong` | Be Vietnam Pro Medium | 15 / 22 | 0 | Emphasis, meta over art |
+| `type.ui.caption` | Be Vietnam Pro Regular | 13 / 18 | 0 | Helper text, meta, chip counts |
+| `type.ui.eyebrow` | Be Vietnam Pro SemiBold | 13 / 18 | 0 | Sentence case eyebrow, field labels |
+| `type.ui.eyebrowCaps` | Be Vietnam Pro SemiBold | 13 / 18 | +6%, caps | Caps eyebrow over hero titles and section headers |
+| `type.ui.pill` | Be Vietnam Pro Bold | 15 / 20 | 0 | Pill button label (Get, View, Play, Open) |
+| `type.ui.button` | Be Vietnam Pro Bold | 17 / 22 | 0 | Full width button label |
+| `type.ui.action` | Be Vietnam Pro Bold | 17 / 24 | 0 | Secondary action row label |
+| `type.ui.micro` | Be Vietnam Pro Regular | 11 / 14 | 0 | Map attribution and legal only, never smaller |
+| `type.mono.numberXl` | JetBrains Mono Bold | 28 / 32 | 0 | Paint balance |
+| `type.mono.numberLg` | JetBrains Mono Bold | 20 / 24 | 0 | Rank, pixel count, paint today |
+| `type.mono.numberMd` | JetBrains Mono Medium | 15 / 20 | 0 | Inline numbers and coordinates |
+| `type.mono.value` | JetBrains Mono Medium | 15 / 20 | 0, no case change | Wallet addresses, mints |
+| `type.mono.label` | JetBrains Mono Medium | 12 / 16 | +8%, caps | Legacy v2 |
+| `type.mono.labelStrong` | JetBrains Mono Bold | 12 / 16 | +8%, caps | Legacy v2 |
+| `type.mono.eyebrow` | JetBrains Mono Medium | 11 / 14 | +8%, caps | Legacy v2 |
+| `type.web.display` | Unbounded Black | 56 / 64 | -1% | Builder web (05 Web, #44) |
+| `type.web.h1` | Unbounded Bold | 40 / 48 | -1% | Builder web |
+| `type.web.h2` | Unbounded Bold | 28 / 36 | 0 | Builder web |
+| `type.web.h3` | Be Vietnam Pro Bold | 20 / 28 | 0 | Builder web |
+| `type.web.lead` | Be Vietnam Pro Regular | 20 / 32 | 0 | Builder web |
+| `type.web.body` | Be Vietnam Pro Regular | 17 / 28 | 0 | Builder web |
+| `type.web.code` | JetBrains Mono Medium | 14 / 22 | 0 | Builder web |
+
+Spacing is a 4 dp based scale (`spacing.0` to `spacing.11`: 0, 2, 4, 8, 12, 16, 20, 24, 32, 40, 48, 64). Radius: `radius.card` (16) for rows and small cards, `radius.cardLarge` (24) for image-first cards, `radius.sheet` (24) for sheet tops, `radius.button` (12) for full width buttons, `radius.full` for capsules.
+
+## Patterns (v4)
+
+The store follows Apple Games patterns, in our own colors, art and type. Each pattern is a component on `02 Components`; build from the component, not from a screenshot.
+
+| Pattern | Component | Notes |
+|---|---|---|
+| Full bleed fan hero | [Fan hero](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2218-6550), [Glass pill button](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2218-6478) | Top of Home, under the status bar, no inset card. Three fanned key art panels, a `type.display.hero` title and one wide glass pill. The large title and avatar sit on top |
+| Section header with eyebrow | [Section header v4](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6503) | Optional colored eyebrow with icon, `type.ui.sectionTitle` title, chevron when it opens a page |
+| Big icon row | [Big icon row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6504) | Continue playing. 96 dp icons, no labels, scrolls sideways, last icon cut at the edge on purpose. Device games carry the On device badge |
+| Feature card | [Feature card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2229-6497) | Glowing illustration, centered title and body |
+| Category tiles | [Category tile](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2229-6540), [Category list row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2250-57451) | 12 categories in this order: GameFi, Action, Puzzle, Adventure, Casual, Strategy, Racing, Sports, Card, Board, Multiplayer, Retro. Two row grid that scrolls sideways on Home; list rows on the Categories page |
+| Live card | [Live card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2229-6541) | Canvas live on Home: a map crop with player art, with the title and chip under it |
+| Ranked chart card | [Ranked chart card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6542) | Top charts and Top paid. Two per row, huge `type.display.rank` numeral behind a tilted icon |
+| Media card and row card | [Media card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6743), [Row card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6746) | Screenshot over an art tinted bar, with row cards stacked under it. The whole card is the target |
+| 2 column media card | [Media card 2 column](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6749) | Two per row. Bottom row: icon on the left, View on the right, bottom aligned |
+| Floating capsule tab bar | [Tab bar v4](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6479) | Glass capsule over content with 4 tabs: Home, Canvas, Library, Search. Search is a tab, not a separate button |
+| Chip row | [Chip row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6530), [Category chip](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6529) | Under the Search hero and on category pages. Scrolls sideways, exactly one chip selected |
+
+v4.1 parts: [On device badge](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6674), [Row card device](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6761), [Library filter](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6812), [Paint note](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6813), [Device games sheet](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2255-6725), [Device games state](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2255-6787), [Achievement badge](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2265-6755), [Achievement row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2265-6789), [Achievement toast](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6782) (In app or SDK overlay, Reward or Cap reached), [SDK overlay spec](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6783), [Game achievements card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6793), [Profile achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6834).
+
+## Rules
+
+- **Small buttons sit on the right.** Pills like Get, View, Play and Open go at the end of their row or card.
+- **Icon left, button right.** In a bottom row with an icon and a button, the icon goes left and the button right.
+- **Full width stays full width.** Full width primary buttons (`Button`, Hierarchy=Primary) keep the full content width.
+- **Primary on the right.** In a button pair, the primary action goes on the right and the secondary (Ghost) on the left.
+- **Touch targets** are at least 44 x 44 dp (`spacing.touchTargetMin`). Small visuals get a larger hit area.
+- **Contrast:** text at least 4.5:1, icons and control edges at least 3:1. `node docs/design/check-tokens.mjs` checks the token pairs.
+- **No dashes in copy.** No em dash or en dash in any user facing text. Use commas, colons, parentheses or periods.
+- **Tokens only.** No raw colors, sizes, fonts or effects in code. If a value is missing, add it in Figma first, then to `tokens.json`.
+- **Paint red is never a button.** Errors are orange (`color.status.error`) and always come with an icon and text.
+- **Numbers in mono,** words in Be Vietnam Pro. Unknown numbers show `[TBD]` in design and never a made up value in code.
+
+## Screens and states
+
+Every screen lives on `03 Screens` in its own section; the frame codes below match the frame names. The clickable flow is on [04 Prototype](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1-5). **Data source** says where the content comes from: MOCK means Figma mock data with no backend yet. Endpoints named here exist in `docs/API.md` today but were written before decision 0007; the backend area (#5) owns their changes. `[TBD]` means no contract exists yet.
+
+| Screen | Figma | States | Data source |
+|---|---|---|---|
+| Sign in | [1 Sign in](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=859-3494) | 1a Idle, 1b Connecting, 1f Wallet cancelled, 1g No compatible wallet, 1h Connected, 1i Waiting for signature, 1j Checking your Seeker, 1c Create player account, 1d Not a Seeker, 1e Error | Mobile Wallet Adapter; `POST /v1/auth/challenge`, `POST /v1/auth/verify` (SGT check) |
+| Home | [2 Home](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=863-4471) | 2a Default, 2b Full scroll, 2c Loading, 2d Error, 2e First visit, 2f Paint chip sheet, 2g Scrolled (sticky glass header) | MOCK. Games from `GET /v1/games`; hero, picks, charts, live card and categories API `[TBD]`; paint from `GET /v1/me` |
+| Game detail | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423) | Free: 3a Not installed (Get on dApp Store), 3b Installed (Play). Paid: 3d Not bought (price), 3i Purchased (Play). 3c Offline, 3k Scrolled. Achievements card on 3b, 3i, 3k | MOCK. `GET /v1/games/:slug`; price and owned state API `[TBD]`; installed state read on the device `[TBD]` |
+| Purchase sheet | [3 Game detail](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=870-10423), component [Purchase sheet](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2043-29561) | 3e Review, 3f Approve in wallet, 3g Purchase complete. Edge cases: 3h Not enough balance, 3j Payment failed | MOCK price. Currency `[TBD: USDC or SOL]` (decision 0007); purchase endpoint `[TBD]`; signing through Mobile Wallet Adapter |
+| Play and paint earned | [4 Play and paint earned](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=869-9558) | 4a Mock round, 4b Checking your round, 4c Paint earned, 4d Daily cap reached, 4e Round not verified, 4f Could not check, 4g Toast on Home. Paint pending: no frame yet, see [Paint pending](#paint-pending) | `POST /v1/sdk/sessions`, `POST /v1/sdk/sessions/:id/result`; `PAINT_CAP_REACHED` from `docs/API.md`; pending (HTTP 202) from open PR #36, not in `docs/API.md` yet; other codes `[TBD]` (backend #5) |
+| Library | [5 Library](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-15916) | 5a Default, 5b Sort menu, 5c Loading, 5d Empty, 5e Scrolled. Device games: 5f All, 5g On device filter, 5h None found, 5i Device games off (Turn on) | MOCK. Played and owned games API `[TBD]`; device games from the phone only (opt in, never uploaded) |
+| Search | [6 Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=1367-16294) | 6a Categories (no query), 6b Results, 6c No results | MOCK. Search and `games[].category` API `[TBD]` |
+| Categories | [10 Categories](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-34375) | 10a All (12 list rows) | MOCK. Category list and counts API `[TBD]` |
+| Canvas map | [7 Canvas](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=866-8801) | Zooms: 7w World (heat dots, pixels hidden), 7a City (pixels visible), 7c Spray zoom. Spray: 7d 3 pixels selected, 7e Approve in wallet, 7f Signing 2 of 3, 7g Partial success, 7h Not enough paint, 7i Sprayed. Pixel info: 7j Painted (color, last sprayed by, when), 7k Empty. 7m Loading tiles, 7n Offline | MOCK map and pixels. `GET /v1/canvas/:seasonId/snapshot`, `POST /v1/spray/build` (to change for the world map, backend #5 and contract #4); map tiles provider `[TBD]` |
+| Ranks | [7 Canvas](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=866-8801) | 7o Default (player leaderboard), 7p Loading, 7q Error, 7r Empty | MOCK. Player leaderboard by pixels sprayed, API `[TBD]` |
+| Profile | [8 Profile](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=865-6230) | 8a Default (with Profile achievements), 8b Loading, 8c Error, 8e Disconnect confirm, 8f Offline | `GET /v1/me`; achievements and paint from achievements `[TBD]` |
+| Settings | [9 Settings](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2041-22551) | 9a Top, 9b Full scroll, 9c Open source licenses, 9d Disconnect confirm, 9e Scrolled. Achievements toggle; "Show games on this device", off by default | Local settings on the device |
+| Device games | [11 Games on this device](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-34511) | 11a Opt in sheet after sign in, 11b Opt in sheet from Library, 11c Device game detail (Open on the right, Paint note, no paint and no achievements) | The phone's installed app list, read only after opt in, kept on the device. "Played" needs usage access `[TBD]` |
+| Achievements | [12 Achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-35296) | 12a List (unlocked, locked with progress, secret), 12b SDK overlay toast, 12c Daily cap reached (unlocks, no paint), 12d In app toast | AZCADE SDK games, API `[TBD]`. Paint per achievement and rarity `[TBD]` (decision 0007) |
+| Season Pass | Not in Figma v4.1 | `[TBD]` | `[TBD]`. Cosmetic only (`docs/PRODUCT.md`) |
+
+### Paint pending
+
+A round result can come back as **pending** (HTTP 202) before the paint is confirmed onchain. Source: the open backend PR #36 (`202 { "status": "pending" }`, retry the same request with backoff). It is not in `docs/API.md` yet; follow `docs/API.md` once #36 merges. No Figma frame exists for it yet, so build it by this rule until one does:
+
+- On the paint earned screen (section 4), show "Paint pending" in place of the confirmed amount. The exact layout waits for a Figma frame.
+- Do not add the paint to the paint chip or balance while it is pending.
+- When the result confirms, update the paint chip (and the screen, if still open) to the confirmed amount; if it confirms as capped or rejected, show the matching state (4d, 4e).
+- Pending never blocks the player: they can leave the screen, and the chip updates when the paint confirms.
+- The final response shape and the retry timeout follow `docs/API.md` after #36 merges; the timeout is `[TBD]` (backend #5).
+
+Copy on every screen is English first, plain and short. Toast copy for the cap: "Daily paint cap reached. No paint today."
+
+## Canvas UX rules
+
+- One shared canvas on a world map. Any player sprays any of the 32 palette colors; later sprays overwrite.
+- Spraying always shows the cost before confirm, and the remaining paint after.
+- Placing many pixels: select up to 32 pixels, then confirm. Pixels across map chunks may need more than one signature (7f).
+- Live updates from other players get a short pulse on changed pixels, but never move the player's viewport.
+- Tap a pixel: the pixel info sheet shows the color (palette name and index), "Last sprayed by" (short wallet, display name `[TBD]`) and when (`[TBD API]`). An empty cell says nobody has sprayed it yet. Never show personal data.
+- At world zoom pixels are hidden and shown as heat dots; they appear from city zoom in.
 
 ## References (learn the pattern, never copy the look)
 
 | Reference | Borrow | Do not copy |
 |---|---|---|
-| gx.games (Opera GX Games) | Image-first game catalog: big cover art cards, a featured banner, horizontal game rails, sort tabs like Updated / Trending / New | Their red-pink accent and dark GX look, logos, layouts pixel for pixel |
-| my.superteam.fun (Superteam Malaysia) | Community energy: bold uppercase section headings, numbered pillar cards, live stat counters, dark theme | Their colors, photos, map art, Superteam branding (factions may show chapter names and logos only with permission) |
-| Reddit r/place | Canvas UX: pinch to zoom and pan, tap a pixel to see who placed it, a bottom bar to confirm the placement, a visible timer or limit, an overview of the whole canvas | Reddit branding and their canvas images |
+| Apple Games app | Store structure: full bleed hero, section headers with eyebrows, big icon rows, ranked charts, media cards, floating capsule tab bar with Search as a tab | Apple colors, icons, art, SF type, exact layouts |
+| gx.games | Image-first game catalog, featured banner, game rails | Their red-pink accent, logos, layouts |
+| Reddit r/place | Canvas UX: zoom and pan, tap a pixel to see who placed it, a bottom bar to confirm, a visible limit | Reddit branding and their canvas images |
 
 Rule: if a screen could be mistaken for one of these products at a glance, it is too close. Change it.
 
-## Brand direction (to be decided in Figma, step "00 Brief")
-
-- Name and slogan: **AZCADE**, "Many games. One world." App name: **Azcade Lobby**.
-- Mood: arcade energy plus a territory war: many games feeding one shared world. Playful, competitive, mobile game feel.
-- Palette: our own. Present 3 palette options to the maintainer before building components. Avoid red-pink as the main accent (too close to GX) and avoid the Solana purple-green gradient as the main identity (every Solana app uses it).
-- Faction colors: the canvas needs a set of clearly different faction colors that stay readable on the canvas background and pass contrast for labels. Design these together with the palette.
-- Type: one display face for headings, one readable face for UI. Both must support Vietnamese diacritics.
-
-## Screens for the Canvas War MVP
-
-1. Onboarding and sign-in (connect wallet, SGT check result, "not a Seeker" state)
-2. Pick your faction (season info, faction cards with live pixel counts)
-3. Home hub (featured game banner, game rails, your paint balance, season countdown)
-4. Game detail (cover, "Made by <Dev> · Published by AZCADE", play button, paint you can earn)
-5. Canvas (zoom and pan, faction territories, spray mode, paint left today, pixel info sheet, overview map)
-6. Paint earned toast or sheet (after a game session reports a result)
-7. Faction leaderboard (pixels, players, rank)
-8. Profile (faction, paint stats, badges, Season Pass status)
-9. Season Pass sheet (cosmetics only, price, buy with USDC)
-10. Empty, loading, error and offline states for each screen above
-
-All 10 are designed in Figma. Season 0 builds only screens 1, 2, 3, 5, 6 and 7 with their states; 4, 8 and 9 are built in Season 1 (decision 0003). Until then the home hub launches a game directly.
-
-## Canvas UX rules
-
-- Pixel color = the player's faction color for Season 1. No free palette.
-- Spraying always shows the cost before confirm, and the remaining paint after.
-- Placing many pixels: let the player select up to 32 pixels, then confirm once (one transaction).
-- Live updates from other players must feel alive (a short pulse on changed pixels), but never move the player's viewport.
-- Tap a pixel: show faction, time, and the player (short wallet or display name), never personal data.
-
 ## Accessibility
 
-- Text contrast at least WCAG AA.
-- Touch targets at least 44 x 44 px.
-- Do not rely on color alone to tell factions apart in lists (add the name or an icon).
+- Text contrast at least 4.5:1, icons and control edges at least 3:1.
+- Touch targets at least 44 x 44 dp.
+- Never use color alone: status always has an icon and text, palette swatches under 3:1 get an outline.
+- `type.ui.micro` (11 dp) is the smallest text, for map attribution and legal only.
