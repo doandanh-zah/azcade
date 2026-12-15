@@ -7,6 +7,7 @@ import {
   examples,
   previewStates,
   statusLabels,
+  publicationExamples, publicationState, publicationLabels, publicationMessages,
 } from "./state.mjs";
 import { iconPaths } from "./icons.mjs";
 const app = document.querySelector("#app");
@@ -140,8 +141,8 @@ const sections = [
   ["submit", "4. Submit for review"],
   ["published", "5. Published"],
 ];
-function sideNav(page) {
-  return `<aside class="sidebar"><nav aria-label="${page === "quickstart" ? "Documentation" : "Builder"} navigation">${page === "quickstart" ? `<span class="nav-label">Get started</span>${link("quickstart", "Quickstart", "selected")}${link("quickstart?section=rounds", "Concepts")}${link("quickstart?section=rounds", "Rounds and paint")}${link("quickstart?section=submit", "Review rules")}<span class="nav-label">Tools</span>${link("quickstart?section=pick", "Agent skill")}${link("quickstart?section=pick", "MCP server")}${link("quickstart?section=rounds", "Unity SDK")}<span class="nav-label">Ship</span>${link("submission/untitled", "Submit a game")}${link("dashboard", "Dashboard")}` : `${link("dashboard", "My games", page === "dashboard" ? "selected" : "")}${link("submission/bloom", "Submissions", page === "submission" ? "selected" : "")}${link("dashboard", "Paint generated")}<span class="disabled-nav">Payouts <span class="pill neutral">Later</span></span>`}</nav></aside>`;
+function sideNav(page, pilot = false) {
+  return `<aside class="sidebar"><nav aria-label="${page === "quickstart" ? "Documentation" : "Builder"} navigation">${page === "quickstart" ? `<span class="nav-label">Get started</span>${link("quickstart", "Quickstart", "selected")}${link("quickstart?section=rounds", "Concepts")}${link("quickstart?section=rounds", "Rounds and paint")}${link("quickstart?section=submit", "Review rules")}<span class="nav-label">Tools</span>${link("quickstart?section=pick", "Agent skill")}${link("quickstart?section=pick", "MCP server")}${link("quickstart?section=rounds", "Unity SDK")}<span class="nav-label">Ship</span>${link("submission/untitled", "Submit a game")}${link("dashboard", "Dashboard")}` : `${link("dashboard", "My games", page === "dashboard" ? "selected" : "")}${link("submission/bloom", "Submissions", page === "submission" ? "selected" : "")}${link("dashboard", pilot ? "Rewards (later)" : "Paint generated")}<span class="disabled-nav">${pilot ? "Payments (later)" : "Payouts"} <span class="pill neutral">Later</span></span>`}</nav></aside>`;
 }
 function quickstart() {
   return `<div class="workspace docs-layout">${sideNav("quickstart")}<main id="main" class="docs-content" tabindex="-1"><p class="eyebrow">Get started</p><h1>Quickstart</h1><p class="lead">From an empty project to a game in review in five steps.</p><section id="pick"><h2>${sections[0][1]}</h2><p>Use the agent skill, the MCP server, or the Unity SDK directly. All three end in the same build.</p>${codeBlock("skill", "Terminal")}</section><section id="rounds"><h2>${sections[1][1]}</h2><p>Start a round when play begins and report the result when it ends. The AZCADE server verifies the round and grants paint, up to the player's daily cap.</p>${codeBlock("round", "C#")}</section><section id="sandbox"><h2>${sections[2][1]}</h2><p>Run rounds against the SDK sandbox on devnet. Check that each round verifies and that paint shows up.</p>${codeBlock("sandbox", "Terminal")}</section><section id="submit"><h2>${sections[3][1]}</h2><p>Upload your signed APK and store listing in the dashboard. Shipping is submit and review, not instant deploy.</p><div class="notice">${icon("alert")}<p>Review checks the round rules: no paid entry, no wagering, and a Season Pass that stays cosmetic. The full checklist is [TBD].</p></div></section><section id="published"><h2>${sections[4][1]}</h2><p>After AZCADE review, submit for Solana dApp Store approval. Approved games appear in the AZCADE store.</p></section>${link("quickstart?section=pick", "<span><small>Next</small><strong>Agent skill</strong></span>" + icon("chevron"), "next-card card")}</main><aside class="toc"><span class="nav-label">On this page</span>${sections.map(([id, label]) => link(`quickstart?section=${id}`, label.replace(/^\d\. /, ""))).join("")}</aside></div>`;
@@ -170,9 +171,22 @@ function dashboard() {
     const totals = metrics(state.games);
     body = `<div class="metrics card"><div><span>Live games</span><strong>${totals.live}</strong></div><div><span>In review or changes needed</span><strong>${totals.review}</strong></div><div><span>Paint generated this season</span><strong>${number(totals.paint)}</strong></div></div><div class="game-table card"><div class="table-heading"><span>Game</span><span>Status</span><span>Paint this season</span><span class="updated">Updated</span><span></span></div>${state.games.map((game) => `<a class="game-row" href="#/submission/${game.id}"><span class="game-name">${gameImage(game)}<strong>${game.name}</strong></span><span>${status(game)}</span><span class="mono">${number(game.paint)}</span><span class="updated muted">${game.updated}</span>${icon("chevron")}</a>`).join("")}</div>`;
   }
-  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1>${state.signedIn && state.preview !== "signed-out" ? button("new", "New submission", "primary") : ""}</div>${body}<p class="caption muted field-map">MOCK data. Field map: builder games, submission status and paint per game this season [TBD API, backend #5].</p>${previewControl()}</main></div>`;
+  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1>${state.signedIn && state.preview !== "signed-out" ? button("new", "New submission", "primary") : ""}</div>${body}${state.signedIn ? `<section class="pilot-examples"><h2>Publication previews</h2><p class="caption muted">MOCK states. No publication or upload is performed.</p><ul>${publicationExamples.map((game) => `<li>${link(`submission/${game.id}`, publicationLabels[publicationState(game)], "text-link")}</li>`).join("")}</ul></section>` : ""}<p class="caption muted field-map">MOCK data. Field map: builder games, submission status and paint per game this season [TBD API, backend #5].</p>${previewControl()}</main></div>`;
+}
+function publicationSubmission(game) {
+  const display = publicationState(game);
+  return `<div class="workspace pilot-workspace">${sideNav("submission", true)}<main id="main" class="dashboard-content pilot-content" tabindex="-1">
+    ${link("dashboard", `${icon("back")} My games`, "text-link back-link")}
+    <div class="pilot-heading"><div class="game-name">${gameImage(game)}<div><h1>${escape(game.name)}</h1><p class="submission-meta">${publicationLabels[display]} | MOCK revision [TBD]</p></div></div>${link("dashboard", "Back to dashboard", "primary")}</div>
+    <section class="card pilot-note"><h2>Review and publication</h2><p>${escape(publicationMessages[display])}</p></section>
+    <section class="card pilot-note"><h2>Current catalog version</h2><p class="muted">${game.publishedRevisionId ? "MOCK prior revision [TBD] remains live while this revision is reviewed or published." : "No active catalog version. Withdrawal preserves review and publication history."}</p></section>
+    <section class="card pilot-artifact"><h2>Artifact identity</h2><dl>${["Revision", "Package", "Version", "SHA-256", "Signing certificate", "Destination"].map((label) => `<div><dt>${label}</dt><dd>${label === "Destination" ? "AZCADE private APK" : "[TBD]"}</dd></div>`).join("")}</dl><p class="caption muted">MOCK artifact fields. Values come from server-validated bytes. Approval applies to this revision only.</p></section>
+    <section class="card pilot-note"><h2>Reward eligibility</h2><p>Not eligible</p><p class="caption muted">Catalog publication grants no Paint or dApp Store approval.</p></section>
+  </main></div>`;
 }
 function submission(id) {
+  const publication = publicationExamples.find((game) => game.id === id);
+  if (publication && state.signedIn) return publicationSubmission(publication);
   const game = state.games.find((item) => item.id === id);
   if (!state.signedIn) return dashboard();
   const rows = [
@@ -196,7 +210,7 @@ function submission(id) {
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
 function render() {
-  const route = parseRoute(location.hash, state.games);
+  const route = parseRoute(location.hash, [...state.games, ...publicationExamples]);
   const pages = {
     landing,
     quickstart,
@@ -236,7 +250,7 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "signin") {
     state = { ...state, signedIn: true, preview: "normal" };
-    location.hash = "#/dashboard";
+    if (parseRoute(location.hash, publicationExamples).page !== "submission") location.hash = "#/dashboard";
     render();
     announce("Signed in to MOCK dashboard. No wallet was connected.");
   }
