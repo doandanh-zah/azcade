@@ -1,0 +1,200 @@
+import postgres from 'postgres'
+import {
+  AuthError,
+  type BuilderStore,
+  type Challenge,
+  type StoredSession,
+} from './core.ts'
+
+type Row = Record<string, unknown>
+type Value = string | Date | null
+function text(row: Row, key: string): string {
+  if (typeof row[key] !== 'string' || !row[key]) {
+    throw new Error('Invalid stored row')
+  }
+  return row[key]
+}
+function time(row: Row, key: string): number {
+  const value = row[key]
+  if (!(value instanceof Date) || !Number.isSafeInteger(value.getTime())) {
+    throw new Error('Invalid stored time')
+  }
+  return value.getTime()
+}
+function challenge(row: Row): Challenge {
+  return {
+    nonce: text(row, 'nonce'),
+    wallet: text(row, 'wallet'),
+    domain: text(row, 'domain'),
+    uri: text(row, 'uri'),
+    message: text(row, 'message'),
+    issuedAt: time(row, 'issued_at'),
+    expiresAt: time(row, 'expires_at'),
+  }
+}
+function session(row: Row): StoredSession {
+  if (row.audience !== 'azcade-builder') throw new Error('Invalid audience')
+  return {
+    id: text(row, 'id'),
+    builderId: text(row, 'builder_id'),
+    tokenHash: text(row, 'token_hash'),
+    issuer: text(row, 'issuer'),
+    audience: row.audience,
+    issuedAt: time(row, 'issued_at'),
+    expiresAt: time(row, 'expires_at'),
+    revokedAt: row.revoked_at === null ? null : time(row, 'revoked_at'),
+  }
+}
+/** TLS verification is mandatory except for explicitly selected disposable loopback tests. */
+export function createPostgresStore(
+  connection: string,
+  options: { localTest?: boolean } = {},
+): BuilderStore & { close(): Promise<void> } {
+  let url: URL
+  try {
+    url = new URL(connection)
+  } catch {
+    throw new AuthError('INTERNAL')
+  }
+  if (
+    !['postgres:', 'postgresql:'].includes(url.protocol) || url.search ||
+    url.hash || !url.hostname ||
+    (options.localTest &&
+      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
+  ) throw new AuthError('INTERNAL')
+  let sql: ReturnType<typeof postgres>
+  try {
+    sql = postgres(connection, {
+      ssl: options.localTest ? false : { rejectUnauthorized: true },
+      max: 2,
+      prepare: false,
+      connect_timeout: 5,
+      onnotice: () => {},
+      debug: false,
+    })
+  } catch {
+    throw new AuthError('INTERNAL')
+  }
+  async function query(
+    statement: string,
+    values: Value[] = [],
+  ): Promise<Row[]> {
+    try {
+      const rows = await sql.begin(async (tx) => {
+        await tx`set local role service_role`
+        return await tx.unsafe(statement, values)
+      })
+      return Array.from(rows) as Row[]
+    } catch {
+      throw new AuthError('INTERNAL')
+    }
+  }
+  async function mapped<T>(work: () => Promise<T>): Promise<T> {
+    try {
+      return await work()
+    } catch {
+      throw new AuthError('INTERNAL')
+    }
+  }
+  return {
+    async put(c) {
+      await query(
+        'insert into azcade_builder.challenges (nonce,wallet,domain,uri,message,issued_at,expires_at) values ($1,$2,$3,$4,$5,$6,$7)',
+        [
+          c.nonce,
+          c.wallet,
+          c.domain,
+          c.uri,
+          c.message,
+          new Date(c.issuedAt),
+          new Date(c.expiresAt),
+        ],
+      )
+    },
+    get(nonce) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select * from azcade_builder.challenges where nonce=$1',
+          [nonce],
+        )
+        return row ? challenge(row) : null
+      })
+    },
+    consume(c) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select * from azcade_builder.consume_challenge($1,$2,$3,$4,$5,$6,$7)',
+          [
+            c.nonce,
+            c.wallet,
+            c.domain,
+            c.uri,
+            c.message,
+            new Date(c.issuedAt),
+            new Date(c.expiresAt),
+          ],
+        )
+        return row ? challenge(row) : null
+      })
+    },
+    resolve(wallet) {
+      return mapped(async () => {
+        // A no-op conflict update returns the stable identity under concurrent first sign-ins.
+        const [row] = await query(
+          'insert into azcade_builder.identities(wallet) values ($1) on conflict(wallet) do update set wallet=excluded.wallet returning id,wallet',
+          [wallet],
+        )
+        return { id: text(row, 'id'), wallet: text(row, 'wallet') }
+      })
+    },
+    identity(id) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select id,wallet from azcade_builder.identities where id=$1',
+          [id],
+        )
+        return row ? { id: text(row, 'id'), wallet: text(row, 'wallet') } : null
+      })
+    },
+    async save(s) {
+      if (s.audience !== 'azcade-builder' || s.revokedAt !== null) {
+        throw new AuthError('INTERNAL')
+      }
+      await query(
+        'insert into azcade_builder.sessions(id,builder_id,token_hash,issuer,audience,issued_at,expires_at,revoked_at) values($1,$2,$3,$4,$5,$6,$7,$8)',
+        [
+          s.id,
+          s.builderId,
+          s.tokenHash,
+          s.issuer,
+          s.audience,
+          new Date(s.issuedAt),
+          new Date(s.expiresAt),
+          s.revokedAt === null ? null : new Date(s.revokedAt),
+        ],
+      )
+    },
+    active(hash, issuer, audience) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select * from azcade_builder.active_session($1,$2,$3)',
+          [hash, issuer, audience],
+        )
+        return row ? session(row) : null
+      })
+    },
+    async revoke(hash) {
+      await query(
+        'update azcade_builder.sessions set revoked_at=clock_timestamp() where token_hash=$1 and revoked_at is null and audience=$2',
+        [hash, 'azcade-builder'],
+      )
+    },
+    async close() {
+      try {
+        await sql.end({ timeout: 5 })
+      } catch {
+        throw new AuthError('INTERNAL')
+      }
+    },
+  }
+}
