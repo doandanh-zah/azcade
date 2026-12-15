@@ -1,14 +1,40 @@
 import { createApp, readEnvironment } from '../../app.ts'
 import { createBuilderAuth } from './core.ts'
-import { createPostgresStore } from './postgres.ts'
+import { createPostgresStore, type DatabaseDiagnostic } from './postgres.ts'
 
+type RequiredSetting =
+  | 'BUILDER_PORTAL_ORIGIN'
+  | 'BUILDER_SESSION_SECRET'
+  | 'BUILDER_DATABASE_URL'
+  | 'BUILDER_SIWS_DOMAIN'
+  | 'BUILDER_SIWS_URI'
+export type StartupDiagnostic =
+  | DatabaseDiagnostic
+  | 'startup_config'
+  | 'startup_store'
+  | 'startup_crypto'
+  | 'startup_database'
+  | `missing_${RequiredSetting}`
 type Peer = { remoteAddr?: { transport?: string; hostname?: string } }
 /** localTest is injection for disposable loopback tests, never an environment switch. */
 export async function createBuilderRuntime(
   read: (name: string) => string | undefined,
-  options: { localTest?: boolean } = {},
+  options: {
+    localTest?: boolean
+    onDiagnostic?: (code: StartupDiagnostic) => void
+  } = {},
 ) {
   const environment = readEnvironment(read)
+  const report = (code: StartupDiagnostic) => {
+    try {
+      if (options.onDiagnostic) options.onDiagnostic(code)
+      else if (
+        read('AZCADE_ENV') === 'dev' &&
+        read('SUPABASE_URL') === 'https://tcqqicjicarycfwxbpks.supabase.co'
+      ) console.info('azcade_builder_startup', code)
+    } catch { /* A diagnostic sink must never change authentication. */ }
+  }
+  let stage: StartupDiagnostic = 'startup_config'
   let store: ReturnType<typeof createPostgresStore> | undefined
   let app = createApp(environment)
   let hmac: CryptoKey | undefined
@@ -19,9 +45,10 @@ export async function createBuilderRuntime(
         !['dev', 'prod'].includes(mode ?? '') ||
         (options.localTest === true && mode !== 'dev')
       ) throw new Error('Invalid mode')
-      const required = (name: string) => {
+      const required = (name: RequiredSetting) => {
         const value = read(name)
         if (!value || value !== value.trim()) {
+          report(`missing_${name}`)
           throw new Error('Missing configuration')
         }
         return value
@@ -33,7 +60,13 @@ export async function createBuilderRuntime(
         portal.protocol !== 'https:'
       ) throw new Error('Invalid origin')
       const secret = required('BUILDER_SESSION_SECRET')
-      store = createPostgresStore(required('BUILDER_DATABASE_URL'), options)
+      const connection = required('BUILDER_DATABASE_URL')
+      stage = 'startup_store'
+      store = createPostgresStore(connection, {
+        localTest: options.localTest,
+        onDiagnostic: report,
+      })
+      stage = 'startup_crypto'
       const auth = await createBuilderAuth({
         domain: required('BUILDER_SIWS_DOMAIN'),
         uri: required('BUILDER_SIWS_URI'),
@@ -41,7 +74,9 @@ export async function createBuilderRuntime(
         store,
       })
       // Prove schema, role and limiter availability without allocating a client window.
+      stage = 'startup_database'
       await store.ready()
+      stage = 'startup_crypto'
       hmac = await crypto.subtle.importKey(
         'raw',
         new TextEncoder().encode(secret),
@@ -56,6 +91,7 @@ export async function createBuilderRuntime(
         limiter: store,
       })
     } catch {
+      report(stage)
       hmac = undefined
       await store?.close().catch(() => {})
       store = undefined
