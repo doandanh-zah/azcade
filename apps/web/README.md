@@ -22,3 +22,19 @@ All wallet sign-in, game records and submission transitions are MOCK, kept in lo
 The Dashboard preview-state control makes loading, empty, error and signed-out states inspectable. Submitting or resubmitting changes that same mock game's status and the return list. Refresh resets the mock session. Real integrations wait for the backend contract.
 
 Use existing design tokens for colors, font styles, spacing and radii. Web geometry is derived from token sizes and the approved 1440/1024 frame layout. No dependency, framework, root workspace or mobile code is changed.
+
+## Builder transport preparation
+
+`builder-client.mjs` is an explicit, dependency-free client for the merged builder
+API proposal. It is not imported by the mock portal or included in its deployment.
+Callers must supply a validated API base and fetch implementation. No production
+endpoint, wallet provider or authentication UI is configured. Tokens live only in
+one client instance; reload requires sign-in again. No signature is requested by
+this module. It supports challenge/verify/logout, owned reads and revision
+mutations with caller-provided ETags and idempotency keys. Network uncertainty is
+reported without automatic mutation retries. Upload bytes and public download URLs
+must use a separate transport that never receives the builder bearer token.
+
+Run `node --test builder-client.test.mjs` from this folder. These injected transport
+tests do not establish a deployed backend, real wallet acceptance, APK validation,
+publication or a working pilot MVP.
