@@ -205,18 +205,15 @@ For that exact project, the reader supplies only missing values:
 | `SOLANA_CLUSTER` | `devnet` |
 | `AZCADE_ENV` | `dev` |
 | `BUILDER_AUTH_ENABLED` | `true` |
-| `BUILDER_SIWS_DOMAIN` | `azcade-builder.vercel.app` |
-| `BUILDER_SIWS_URI` | `https://azcade-builder.vercel.app/` |
-| `BUILDER_PORTAL_ORIGIN` | `https://azcade-builder.vercel.app` |
+| `BUILDER_SIWS_DOMAIN` | `tcqqicjicarycfwxbpks.supabase.co` |
+| `BUILDER_SIWS_URI` | `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api/v1/dev/auth` |
+| `BUILDER_PORTAL_ORIGIN` | `https://tcqqicjicarycfwxbpks.supabase.co` |
 
 Explicit environment values always take precedence, including `false`, blank or
 invalid values. The profile never repairs an explicitly invalid setting to
-enable auth. These public defaults are the FE-approved portal context (#129). The API base
-remains `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`, separate
-from the portal Origin. Former API-host and preview origins are not allowed.
-Changing the issuer invalidates earlier acceptance-context tokens even when the
-signing key is unchanged. The audience remains `azcade-builder` and builder
-chain context remains `solana:devnet`. Real browser-wallet acceptance is pending.
+enable auth. The API-host origin and URI are a temporary hosted acceptance
+context, not a deployed FE portal. Agree and configure the actual HTTPS portal
+origin and identity context before browser-wallet integration.
 
 When enabled, an absent `BUILDER_DATABASE_URL` may use provider
 `SUPABASE_DB_URL`. This remains a server environment credential. Certificate and
