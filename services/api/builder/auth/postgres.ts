@@ -47,6 +47,11 @@ function session(row: Row): StoredSession {
 }
 export type DatabaseDiagnostic =
   | 'database_config'
+  | 'database_config_url'
+  | 'database_config_scheme'
+  | 'database_config_fragment'
+  | 'database_config_query'
+  | 'database_config_value'
   | 'database_tls'
   | 'database_network'
   | 'database_auth'
@@ -92,6 +97,52 @@ export function databaseFailureCategory(error: unknown): DatabaseDiagnostic {
   ) return 'database_unsupported'
   return 'database_unknown'
 }
+/** Only an approved hosted SSL hint is removed; driver TLS policy stays explicit. */
+export function postgresConnectionConfig(
+  connection: string,
+  localTest = false,
+) {
+  const invalid = (code: DatabaseDiagnostic): never => {
+    throw new DatabaseConfigurationError(code)
+  }
+  if (typeof localTest !== 'boolean') invalid('database_config_value')
+  let url: URL
+  try {
+    url = new URL(connection)
+  } catch {
+    return invalid('database_config_url')
+  }
+  if (!['postgres:', 'postgresql:'].includes(url.protocol)) {
+    invalid('database_config_scheme')
+  }
+  // Detect even an empty fragment, which URL.hash represents as an empty string.
+  if (url.href.includes('#')) invalid('database_config_fragment')
+  if (!url.hostname) invalid('database_config_url')
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(
+    url.hostname.toLowerCase(),
+  )
+  if (localTest && !loopback) invalid('database_config_value')
+  if (url.href.includes('?')) {
+    const params = [...url.searchParams]
+    if (params.length !== 1 || params[0][0] !== 'sslmode') {
+      invalid('database_config_query')
+    }
+    if (
+      localTest || loopback ||
+      !['require', 'verify-full'].includes(params[0][1])
+    ) invalid('database_config_value')
+    url.search = ''
+  }
+  return {
+    connection: url.href,
+    ssl: localTest ? false as const : { rejectUnauthorized: true as const },
+  }
+}
+class DatabaseConfigurationError extends Error {
+  constructor(readonly diagnostic: DatabaseDiagnostic) {
+    super('Invalid database configuration')
+  }
+}
 /** TLS verification is mandatory except for explicitly selected disposable loopback tests. */
 export function createPostgresStore(
   connection: string,
@@ -109,30 +160,11 @@ export function createPostgresStore(
       options.onDiagnostic?.(code)
     } catch { /* Diagnostics cannot alter authorization. */ }
   }
-  const invalid = (): never => {
-    report('database_config')
-    throw new AuthError('INTERNAL')
-  }
-  if (
-    options.localTest !== undefined && typeof options.localTest !== 'boolean'
-  ) invalid()
-  const localTest = options.localTest === true
-  let url: URL
-  try {
-    url = new URL(connection)
-  } catch {
-    return invalid()
-  }
-  if (
-    !['postgres:', 'postgresql:'].includes(url.protocol) || url.search ||
-    url.hash || !url.hostname ||
-    (localTest &&
-      !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-  ) invalid()
   let sql: ReturnType<typeof postgres>
   try {
-    sql = postgres(connection, {
-      ssl: localTest ? false : { rejectUnauthorized: true },
+    const config = postgresConnectionConfig(connection, options.localTest)
+    sql = postgres(config.connection, {
+      ssl: config.ssl,
       max: 2,
       prepare: false,
       connect_timeout: 5,
@@ -140,7 +172,12 @@ export function createPostgresStore(
       debug: false,
     })
   } catch (error) {
-    report(databaseFailureCategory(error))
+    if (error instanceof DatabaseConfigurationError) {
+      report(error.diagnostic)
+      report('database_config')
+    } else {
+      report(databaseFailureCategory(error))
+    }
     throw new AuthError('INTERNAL')
   }
   async function query(
