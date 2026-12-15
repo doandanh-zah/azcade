@@ -77,7 +77,7 @@ Index successful AZCADE Solana logs only. Use signature and event ordinal for de
 
 Slot is Solana slot, never a timestamp. Resolve UTC from block time when available. Return null for missing attribution or time. Clear attribution on moderation. Rebuild on forks or gaps, suppress stale metadata, finalize archives from finalized state. Rank same-season players by confirmed pixels_sprayed descending, unranked at zero. Tie policy [TBD: frontend]. No per-pixel owner storage.
 
-Errors: Unauthorized (including binding conflicts), InvalidAccount (owner, PDA or mint), InvalidConfig, InvalidSplit, SeasonNotPending, SeasonNotActive, SeasonNotEnded, AlreadyEnded, GameNotLive, DailyCapReached, ClockRegression, InsufficientPaint, InvalidChunk, InvalidPixelCount, DuplicatePixel, InvalidColor, PixelOutOfBounds, AlreadyPurchased, MathOverflow. Surface CPI failures as failed transactions, never as confirmed grants.
+Errors: Unauthorized (including binding conflicts), InvalidAccount (owner, PDA or mint), InvalidConfig, InvalidSplit, SeasonNotPending, SeasonNotActive, StaleSeason, SeasonNotEnded, AlreadyEnded, GameNotLive, DailyCapReached, ClockRegression, InsufficientPaint, InvalidChunk, InvalidPixelCount, DuplicatePixel, InvalidColor, PixelOutOfBounds, AlreadyPurchased, MathOverflow. Surface CPI failures as failed transactions, never as confirmed grants.
 
 ## Integration changes and verification
 
