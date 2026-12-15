@@ -1,4 +1,9 @@
-import { createPostgresStore, databaseFailureCategory } from './postgres.ts'
+import postgres from 'postgres'
+import {
+  createPostgresStore,
+  databaseFailureCategory,
+  postgresConnectionConfig,
+} from './postgres.ts'
 import {
   AuthError,
   type Challenge,
@@ -233,7 +238,7 @@ Deno.test('database diagnostic classification ignores messages and arbitrary err
   } catch (error) {
     assert(error instanceof AuthError && error.message === 'INTERNAL')
   }
-  assert(events.join(',') === 'database_config')
+  assert(events.join(',') === 'database_config_scheme,database_config')
   try {
     createPostgresStore('not-a-url:' + secret, {
       onDiagnostic: () => {
@@ -242,5 +247,89 @@ Deno.test('database diagnostic classification ignores messages and arbitrary err
     })
   } catch (error) {
     assert(error instanceof AuthError && error.message === 'INTERNAL')
+  }
+})
+
+Deno.test('hosted SSL hints are stripped before driver parsing with verified TLS', async () => {
+  for (const scheme of ['postgres', 'postgresql']) {
+    for (const hint of ['', '?sslmode=require', '?sslmode=verify-full']) {
+      const base =
+        `${scheme}://synthetic:p%40ss@db.example.invalid:5432/database`
+      const config = postgresConnectionConfig(base + hint)
+      assert(config.connection === base)
+      assert(config.ssl !== false && config.ssl.rejectUnauthorized === true)
+      const sql = postgres(config.connection, { ssl: config.ssl })
+      try {
+        assert(typeof sql.options.ssl === 'object')
+        assert(sql.options.ssl.rejectUnauthorized === true)
+        assert(!('sslmode' in sql.options.connection))
+        assert(sql.options.host[0] === 'db.example.invalid')
+        assert(sql.options.database === 'database')
+      } finally {
+        await sql.end()
+      }
+      const store = createPostgresStore(base + hint)
+      await store.close()
+    }
+  }
+})
+Deno.test('unapproved URL formats fail closed with fixed private diagnostics', () => {
+  const base = 'postgres://synthetic:private-marker@db.example.invalid/database'
+  const cases: [string, string][] = [
+    ['not a URL', 'url'],
+    ['https://db.example.invalid/database', 'scheme'],
+    [base + '#', 'fragment'],
+    [base + '#private-marker', 'fragment'],
+    ...[
+      '?',
+      '?ssl=true',
+      '?options=private-marker',
+      '?sslmode=require&sslmode=require',
+      '?sslmode=require&sslmode=disable',
+      '?sslmode=verify-full&ssl=false',
+      '?SSLMODE=require',
+      '?sslmode=require&%73slmode=verify-full',
+    ].map((query): [string, string] => [base + query, 'query']),
+    ...[
+      'disable',
+      'allow',
+      'prefer',
+      'verify-ca',
+      '',
+      'REQUIRE',
+      'private-marker',
+    ]
+      .map((mode): [string, string] => [base + '?sslmode=' + mode, 'value']),
+  ]
+  for (const [url, category] of cases) {
+    const events: string[] = []
+    try {
+      createPostgresStore(url, { onDiagnostic: (code) => events.push(code) })
+      throw new Error('Expected rejection')
+    } catch (error) {
+      assert(error instanceof AuthError && error.message === 'INTERNAL')
+      assert(!JSON.stringify(error).includes('private-marker'))
+    }
+    assert(
+      events.join(',') === 'database_config_' + category + ',database_config',
+    )
+  }
+})
+Deno.test('loopback tests never ignore explicit SSL query intent', () => {
+  for (const host of ['localhost', '127.0.0.1', '[::1]']) {
+    const base = `postgres://synthetic@${host}/database`
+    assert(postgresConnectionConfig(base, true).ssl === false)
+    const verified = postgresConnectionConfig(base)
+    assert(verified.ssl !== false && verified.ssl.rejectUnauthorized === true)
+    for (const localTest of [false, true]) {
+      for (const mode of ['require', 'verify-full', 'disable']) {
+        try {
+          createPostgresStore(base + '?sslmode=' + mode, { localTest })
+          throw new Error('Expected rejection')
+        } catch (error) {
+          assert(error instanceof AuthError && error.message === 'INTERNAL')
+        }
+      }
+    }
   }
 })
