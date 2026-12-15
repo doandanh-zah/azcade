@@ -192,20 +192,23 @@ The named azcade-dev hosted acceptance profile is an explicit development-only
 exception to manual configuration. It applies only to the pinned provider project
 URL, never production or an unknown project/mode. Explicit settings, including
 auth disabled, take precedence. Public defaults select devnet and the project
-HTTPS SIWS/test origin. Database credentials remain provider environment values.
+HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade-builder.vercel.app`,
+`BUILDER_SIWS_URI=https://azcade-builder.vercel.app/` and exact browser origin
+`https://azcade-builder.vercel.app`, as approved in #131 and documented in
+[ENVIRONMENTS.md](ENVIRONMENTS.md). Database credentials remain provider environment values.
 A missing independent builder key may be derived with HKDF-SHA256 from a verified
 private provider secret environment value, with project/builder-purpose separation.
 Public/anon or malformed roots fail closed. Provider-root rotation invalidates
-these sessions. Real frontend origin and hosted peer/TLS acceptance must still be
-verified before FE integration; no APK or Stage 2 activation is implied.
+these sessions. Zah confirmed browser-wallet sign-in/logout after #135/#136/#138; that
+evidence does not verify draft intake, storage or publication; no APK or Stage 2 activation is implied.
 
 ### Immutable records and portal states
 
 All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
 
 - `GameRecord` has `{id,ownerId,slug,draftRevisionId,publishedRevisionId,updatedAt}`. Both revision pointers are nullable. The server controls owner, slug uniqueness and pointers.
-- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata has `{name,description,maker,category,themeKey,icon,keyArt,screenshots}` using existing catalog types. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalized.
-- `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with nonsecret failure details. Only the server sets these fields from the stored bytes.
+- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata is `DraftMetadata` below, with all eight keys present even when incomplete. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalization allocates an artifact record, then includes the current validation projection.
+- `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with `failure: null | {code,message}` containing sanitized details. `id`, `byteLength` and `validationStatus` are always present. `sha256`, `packageName`, `versionName`, `versionCode` and `signingCertificateSha256` are nullable until verified; failed extraction may leave them null. Passed validation requires all identity fields nonnull. `failure` is nonnull only when failed. Declared upload hashes are claims, never verified identity. Only the server sets these fields from the stored bytes.
 - `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; feedback is an array of `{id,revisionId,message,createdAt}`, decisionId is nullable. Immutable audit records also preserve actor, action and prior decision. Builders cannot overwrite feedback.
 - `Publication` has `{id,version,state,revisionId,destination,updatedAt,failure}`; `version` is its positive integer concurrency version, initialized to 1; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
 
@@ -225,14 +228,71 @@ Submitted metadata and artifact identity are immutable. Only an unsubmitted draf
 
 Invalid combinations are rejected. The dashboard returns the active draft/review revision separately from the currently live publication, so two rows' worth of state can coexist for one game. A superseded publication retains history but is not displayed as currently live; the public pointer is authoritative. Withdrawal removes the selected active public pointer atomically, cancels any unresolved replacement, and records an audit reason. It does not delete earlier artifacts or review history.
 
+### Draft metadata and approved options (proposal #142)
+
+**Awaiting FE agreement and independent review.** This specifies future intake,
+not deployed routes or approved storage policy. #143 may independently store
+incomplete JSON drafts without manufacturing catalog defaults.
+
+`DraftMetadata` always has exactly
+`{name,description,maker,category,themeKey,icon,keyArt,screenshots}`. Normalize
+text to NFC then trim before storage and count Unicode code points, not UTF-16
+units. Reject unpaired surrogates and Unicode control characters (Cc); only
+description permits LF and TAB. Reject unknown keys at every request-object
+level, wrong types, duplicate JSON keys, nonfinite numbers and unsafe integers.
+
+| Field | Draft validation | Submit validation |
+|---|---|---|
+| `name` | string, 1..80 code points | same |
+| `description` | string, 0..4000 code points | 1..4000 |
+| `maker` | null or string, 1..80 code points | same, null remains permitted |
+| `category` | null or existing category ID | nonnull category ID |
+| `themeKey` | null or approved `color.game` group name | nonnull approved group name |
+| `icon`, `keyArt` | null or exact approved role URL string | nonnull approved role URL |
+| `screenshots` | array, 0..8 unique approved screenshot URL strings | 1..8 |
+
+Category IDs remain `gameFi`, `action`, `puzzle`, `adventure`, `casual`,
+`strategy`, `racing`, `sports`, `card`, `board`, `multiplayer`, `retro` from
+[mobile types](../apps/mobile/features/data/types.ts). Category display names
+and approved theme group names come from the maintained registry, not guesses.
+URL strings are compared exactly, without normalization, redirect following or
+server fetch. No arbitrary image URL, local MOCK reference or artwork-upload
+endpoint is admitted. Submitted metadata and public catalog metadata require
+the submit column; only maker remains nullable. Draft nullability never weakens
+publication validation.
+
+`POST /v1/dev/games` accepts only `{name}` and creates metadata
+`{name: normalizedName, description:"", maker:null, category:null, themeKey:null,
+icon:null, keyArt:null, screenshots:[]}`. `PATCH` accepts only `{metadata}` and
+replaces all eight keys; omitted keys are errors, not preserved values. One
+unsubmitted active draft per game is allowed. Creating a successor requires an
+owned immutable `baseRevisionId` in `changesRequested`, `rejected` or `approved`
+and no existing unsubmitted draft (otherwise 409). Clone its metadata into the
+new draft with predecessor retained and artifact null; never copy validation
+approval. Existing live revision stays live. No synthetic review-decision route
+is added.
+
+`GET /v1/dev/metadata-options` requires the current builder session and returns
+200 `{categories:[{id,name}],themeKeys:[string],assets:[{id,kind,url}]}` with
+`kind` exactly `icon`, `keyArt` or `screenshot`. The server-maintainer-approved
+registry is filtered by the builder's access; IDs are opaque and URLs are
+approved serving URLs without private capabilities. Asset availability is
+rechecked on PATCH and submit. An unavailable selection returns 400, preserving
+the saved draft for correction. `assets:[]` is valid and honest: save incomplete
+drafts, block submit until approved assets exist. Existing MOCK art is not
+implicitly approved. The route grants no registry write or privileged URL fetch.
+Artifact policy is deliberately not added to this response; uploads remain
+inactive until the separate policy below is approved and configured.
+
 ### Routes and concurrency
 
 All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
 
-Individual revision GET responses include a strong ETag derived from revision ID and `version`. Individual publication GET responses include a strong ETag derived from publication ID and its own `version`. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
+Individual revision GET responses include exactly `ETag: "revision:<uuid>:<version>"`, with canonical lowercase UUID and positive decimal safe-integer version (no leading zeros). Individual publication GET responses include exactly `ETag: "publication:<uuid>:<version>"` using publication ID and its own version. `If-Match` accepts only that single exact quoted strong value, never wildcard, weak tags or lists. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
 
 | Request | Body and success |
 |---|---|
+| `GET /v1/dev/metadata-options` | Approved options as specified above |
 | `GET /v1/dev/games` | `GameRecord[]` |
 | `POST /v1/dev/games` | `{name}` creates game and draft; 201 `{game,revision}` |
 | `GET /v1/dev/games/:id` | `{game,revision,livePublication}`; nullable pointers remain null |
@@ -242,7 +302,7 @@ Individual revision GET responses include a strong ETag derived from revision ID
 | `PATCH /v1/dev/games/:id/revisions/:revisionId` | `{metadata}` replaces draft metadata; `Revision` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads` | `{byteLength,sha256}` reserves a private staging object and signed upload; 201 `{uploadId,uploadUrl,expiresAt}` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads/:uploadId/finalize` | `{}` starts validation; 202 `{artifactId,status:"pending"}` |
-| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | `Artifact`, or 404 before allocation |
+| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | 202 `Artifact` while pending, 200 when passed or failed; 404 before allocation |
 | `POST /v1/dev/games/:id/submit` | `{revisionId}` snapshots a validated draft; `{revisionId,review}` |
 | `GET /v1/dev/games/:id/revisions/:revisionId/review` | `Review` and immutable decision history |
 | `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
@@ -253,9 +313,93 @@ Individual revision GET responses include a strong ETag derived from revision ID
 
 Draft creation and list/history reads have no revision precondition. Upload bytes directly to the provider URL bound to one reserved staging object; a partial upload requires a new attempt. A provider URL is a bearer capability, not proof of validation. Finalization verifies the exact reserved upload, revision and declared size/hash. An approved game cannot be republished from a different object under the same artifact ID. An explicit retry after definitive publication failure starts a new attempt with a new key; uncertainty always reconciles the existing attempt.
 
+Intake JSON bodies have a 65,536-byte UTF-8 limit, including whitespace; excess
+returns 413 `ARTIFACT_TOO_LARGE` (also used for oversized APKs). Idempotency keys
+match `^[A-Za-z0-9._~-]{16,128}$`. Hash the parsed request using SHA-256 over
+[RFC 8785 JSON canonicalization](https://www.rfc-editor.org/rfc/rfc8785), before
+text normalization. Key ordering/JSON whitespace do not matter; different text,
+array order, null versus omission do. Thus names differing only by trimming
+still conflict under the same key. Scope by authenticated builder, HTTP method,
+canonical route including object IDs, and key. Atomically persist the canonical
+body hash, original HTTP status/result and resource ETag with the write. Retries
+recheck current authorization, then replay the stored result before stale-tag
+checks; refresh GET for current state/ETag. Keep entries for pending operations
+and audit retention; no TTL may reopen a duplicate write. Never store bearer
+credentials or SIWS proof in operation records.
+
+Artifact GET uses the same Artifact shape at 202 and 200; failed validation is a
+terminal resource read, not a failing GET. Submit of failed bytes returns 422.
+After asynchronous changes, GET the revision for its new ETag; artifact GET
+supplies no revision precondition. Poll artifact/publication at 2 seconds,
+exponentially back off to 10 seconds, and stop automatic polling after 2 minutes
+or leaving the view. Pending remains pending, with manual resume by GET. Honor
+valid `Retry-After` (delta seconds or HTTP date) on 429/503 as the minimum delay,
+even beyond the poll window. Never auto-finalize, submit or generate new keys.
+
+| Outcome | Client recovery |
+|---|---|
+| 400 `BAD_REQUEST` | Correct invalid metadata/body/key; no silent defaults |
+| 401 `UNAUTHORIZED` | Clear session and sign in again |
+| 403 `FORBIDDEN` | Stop, no object details or ownership inference |
+| 404 `NOT_FOUND` | Artifact not allocated yet or resource absent, never success |
+| 409 `CONFLICT` | Refresh revision/ETag and reconcile; explicit edit needs new key |
+| 413 `ARTIFACT_TOO_LARGE` | Choose smaller input; no automatic reservation retry |
+| 422 `ARTIFACT_REJECTED` | Show sanitized failure; explicit new upload attempt |
+| 429 `RATE_LIMITED` | Honor Retry-After, keep operation identity |
+| 503 `PILOT_NOT_ACTIVE` | Policy missing or quota unavailable; keep draft, stop writes |
+| Network/500 uncertainty | GET current state, replay identical request/key if needed; never assume failure or create a second operation |
+
 Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/invalid transitions, 413 `ARTIFACT_TOO_LARGE`, 422 `ARTIFACT_REJECTED` for failed APK validation and 503 `PILOT_NOT_ACTIVE` for missing activation policy. Existing 400/401/403/404/429/500 apply. Return 202 for ongoing validation/publication, not a definitive failure. Feedback must be escaped by FE and cannot contain credentials or artifact access tokens.
 
 ### Artifact policy and delivery proposal
+
+**Proposed private dev safety settings, not measurements or activation approval:**
+maximum APK 50 MiB (52,428,800 bytes), owner reserved plus stored 100 MiB
+(104,857,600 bytes), global reserved plus stored 512 MiB (536,870,912 bytes),
+and at most two active grants per owner. Count staging, failed/quarantined and
+final objects, plus all outstanding reservations. Reserve final-copy headroom
+before allocating an upload; charge both staging and final bytes while both
+exist. Serialize owner/global reservations and reconcile failed/uncertain
+provider writes before releasing capacity. Never copy over quota. Exhausted
+capacity returns 503 `PILOT_NOT_ACTIVE`, not a second unreserved attempt.
+
+The [current Supabase limits guide](https://supabase.com/docs/guides/storage/uploads/file-limits)
+labels the Free maximum “50 MB”; it does not establish that this project's
+configured global and bucket limits accept 52,428,800 bytes. Keep uploads
+disabled until actual byte-limit configuration and boundary upload acceptance
+are verified on the selected project/bucket. A lower actual limit requires an
+explicit reviewed effective cap, never a silent MB/MiB conversion. No provider
+credentials, configuration change or real upload is part of this docs PR.
+
+Retention proposal: staging becomes cleanup-eligible at `expiresAt + 24h`;
+failed/quarantined objects seven days after terminal failure; unsubmitted final
+objects 30 days after finalization. Submitted/live artifacts and audit history
+are never automatically deleted by these rules. Recheck references and pending
+operations before deletion. These are eligibility rules, not a claim of an
+implemented cleanup job; retain quota charges until deletion is confirmed.
+
+The grant wire fields remain `{uploadId,uploadUrl,expiresAt}`. The server creates
+one unique staging object with upsert disabled. The returned absolute HTTPS URL
+is the native provider signed upload URL, carrying its query capability; use it
+exactly, without rebuilding a path or adding credentials. `expiresAt` is the
+provider's actual two-hour expiry, not a locally shortened claimed revocation.
+A replay returns the original grant/expiry, never silently refreshes it.
+
+Native browser request, following official
+[uploadToSignedUrl source](https://github.com/supabase/storage-js/blob/master/src/packages/StorageFileApi.ts)
+and [reference](https://supabase.com/docs/reference/javascript/storage-from-uploadtosignedurl)
+(checked 2026-12-16): `PUT uploadUrl`, headers `Content-Type:
+application/vnd.android.package-archive`, `Cache-Control: max-age=0`,
+`x-upsert: false`; body is the raw APK ArrayBuffer, not JSON, base64 or FormData.
+Use `credentials: "omit"` and `redirect: "error"`. No Authorization, apikey or
+AZCADE bearer header is required. Let the browser set Content-Length. Provider
+success confirms only staging upload; finalize and server validation still
+follow. Provider responses are not the AZCADE error envelope. Missing/expired
+capability or transport uncertainty requires reconciliation, not overwrite or
+an assumed successful finalize. A genuinely new attempt reserves a new object
+with an explicit new key after refreshing the revision. No new SDK dependency.
+The capability is scoped to an object, not proof of an exact byte length/hash;
+AZCADE checks actual bytes at finalization. Never log the URL or token.
 
 Only signed APK files enter a private Supabase bucket. Use server-generated owner/game/revision/object namespaces, RLS and server object authorization. No anonymous draft listing, public bucket or overwriteable approved path. Validate declared length before upload and enforce the actual stream length, hash and detected file type. A storage filename or MIME header is no proof. Required max APK bytes, per-owner quotas, retention/deletion and storage plan limits must be approved before uploads activate; missing policy disables uploads rather than using guessed defaults.
 
