@@ -178,12 +178,48 @@ frontend deployment or authorize APK delivery.
 
 The profile reads the database credential from `SUPABASE_DB_URL` only when the
 explicit builder variable is absent, preserving verified TLS. When no explicit
-builder secret is supplied, it derives a 256-bit builder-only key using HKDF-SHA256
-from the provider's server-only `SUPABASE_SECRET_KEYS.default` (private secret-key
-format). A legacy `SUPABASE_SERVICE_ROLE_KEY` with service_role identity is used
-only when the new dictionary is absent. Malformed, missing or public roots leave
-auth unavailable. The fixed salt and project/purpose-scoped info separate this
-key from player/admin contexts. No raw root or derived key leaves the server.
-The derivation is deterministic across isolates; rotating the provider root
-invalidates sessions. Explicit independent builder secrets remain preferred for
-production, where this profile and derivation are disabled.
+builder secret is supplied, it derives a 256-bit builder-only key using
+HKDF-SHA256 from the provider's server-only `SUPABASE_SECRET_KEYS.default`
+(private secret-key format). A legacy `SUPABASE_SERVICE_ROLE_KEY` with
+service_role identity is used only when the new dictionary is absent. Malformed,
+missing or public roots leave auth unavailable. The fixed salt and
+project/purpose-scoped info separate this key from player/admin contexts. No raw
+root or derived key leaves the server. The derivation is deterministic across
+isolates; rotating the provider root invalidates sessions. Explicit independent
+builder secrets remain preferred for production, where this profile and
+derivation are disabled.
+
+## Hosted acceptance
+
+`hosted-smoke.ts` targets only the named AZCADE dev API. It uses an ephemeral
+native Ed25519 wallet and the current FE builder client. It never needs a funded
+wallet, SGT, admin access or a service credential. The private key and bearer
+remain in process memory. The script prints only step names, HTTP status and the
+pass/fail result, and never prints response bodies or raw headers.
+
+From the SSD repo root:
+
+```bash
+export AZCADE_SSD_ROOT='/Volumes/Extreme SSD/Project Code'
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno check --config supabase/functions/api/deno.json services/api/builder/auth/hosted-smoke.ts
+deno run --allow-net=tcqqicjicarycfwxbpks.supabase.co:443 --allow-env=AZCADE_SSD_ROOT --allow-write="$AZCADE_SSD_ROOT/.azcade-private" --config supabase/functions/api/deno.json services/api/builder/auth/hosted-smoke.ts
+```
+
+Checks cover health, exact-origin preflight, rejected origins, invalid proof
+followed by a valid proof, replay, tampered token, FE memory logout, idempotent
+logout and the combined ten-request auth limit. An existing exhausted peer
+window permits one bounded cooldown using `Retry-After`, at most sixty seconds.
+A server-Date minute alignment wait of at most 56 seconds avoids counting the
+acceptance requests across two windows. The script does not infer that the Edge
+peer uniquely identifies a real browser client. A shared proxy can share the
+budget, and changing proxy peers can make the final rate assertion fail. Report
+that result instead of bypassing it.
+
+A metadata-only receipt is written to the SSD's `.azcade-private` directory. It
+identifies the synthetic wallet and any created builder/session UUIDs for
+separate server-side verification and restricted cleanup. It contains no bearer,
+proof or keypair. A successful HTTP logout is not proof of a protected resource
+rejecting a revoked token. Verify the durable session's `revoked_at` through an
+authorized database query. Browser-wallet, artifact, SGT, Paint and payment
+acceptance are outside this smoke test.
