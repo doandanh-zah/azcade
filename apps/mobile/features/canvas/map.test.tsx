@@ -113,3 +113,34 @@ it('opens painted and empty cells at the approved 7a heart coordinates', async (
   await tap(225)
   expect(await screen.findByText('Nobody has sprayed this cell yet.')).toBeTruthy()
 })
+
+it('keeps pixel zoom and the same cell after a one-finger pan and return', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  const lookup = vi.spyOn(client, 'getPixelInfo')
+  setClient(client)
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <MapView />
+    </QueryClientProvider>,
+  )
+  await fireEvent(screen.getByTestId('canvas-frame'), 'layout', {
+    nativeEvent: { layout: { width: 412, height: 917 } },
+  })
+  const surface = await screen.findByTestId('canvas-gestures')
+  const touch = (name: string, locationX: number, locationY: number) =>
+    fireEvent(surface, name, { nativeEvent: { touches: [{ locationX, locationY }] } })
+  await fireEvent.press(screen.getByLabelText('Zoom in'))
+  for (const [fromX, fromY, toX, toY] of [
+    [320, 550, 90, 360],
+    [90, 360, 320, 550],
+  ]) {
+    await touch('responderGrant', fromX, fromY)
+    await touch('responderMove', toX, toY)
+    await fireEvent(surface, 'responderRelease')
+    expect(screen.getByLabelText('Zoom in').props.accessibilityState.disabled).toBe(true)
+  }
+  expect(lookup).not.toHaveBeenCalled()
+  await touch('responderGrant', 206, 460)
+  await fireEvent(surface, 'responderRelease')
+  expect(await screen.findByText('Cell 165, 97')).toBeTruthy()
+})

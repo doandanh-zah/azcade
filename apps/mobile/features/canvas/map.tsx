@@ -64,12 +64,10 @@ export function MapView() {
   )
 }
 
-function touches({
-  nativeEvent: {
-    touches: [a, b = a],
-  },
-}: GestureResponderEvent) {
+function touches({ nativeEvent: { touches: points } }: GestureResponderEvent) {
+  const [a, b = a] = points
   return {
+    count: points.length,
     x: (a.locationX + b.locationX) / 2,
     y: (a.locationY + b.locationY) / 2,
     span: Math.hypot(a.locationX - b.locationX, a.locationY - b.locationY),
@@ -123,15 +121,20 @@ function Viewport({
   function update(event: GestureResponderEvent) {
     const now = touches(event)
     const g = gesture.current
-    if (!g || !!now.span !== !!g.start.span) {
-      gesture.current = { start: now, view: camera.current, drag: !!g || !!now.span }
+    if (!g || g.start.count !== now.count || (now.count > 1 && (!now.span || !g.start.span))) {
+      gesture.current = { start: now, view: camera.current, drag: !!g || now.count > 1 }
       return
     }
     const { start } = g
     if (!g.drag && Math.hypot(start.x - now.x, start.y - now.y) < spacing[3]) return
     g.drag = true
-    const ratio = start.span ? now.span / start.span : 1
     const wasWorld = g.view.scale < minCity
+    if (now.count === 1) {
+      setView(move(g.view, start, now, g.view.scale, wasWorld ? worldArt : bounds, frame))
+      return
+    }
+    if (now.count !== 2) return
+    const ratio = now.span / start.span
     // Snap only after a deliberate pinch. The illustrations have separate coordinate systems.
     if (wasWorld ? ratio > 1.2 : g.view.scale * ratio < minCity * 0.8) {
       const next = initial(wasWorld ? minCity : world)
