@@ -82,7 +82,7 @@ export function parseRoute(hash, games = initialGames) {
 export const examples = {
   skill: "[TBD: skill install command]",
   mcp: '{ "mcpServers": { "azcade": "[TBD]" } }',
-  unity: "[TBD: Unity package id]",
+  unity: "[TBD: Unity package id]\n\n// [TBD: sample follows the SDK API]",
   round: "// [TBD: sample from sdk/unity once its API is set]",
   sandbox: "[TBD: sandbox command]",
 };

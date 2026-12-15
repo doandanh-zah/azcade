@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -59,7 +59,8 @@ const faces = fonts.map(
   ([file, family, weight]) =>
     `@font-face{font-family:"${family}";font-weight:${weight};font-style:normal;font-display:swap;src:url("assets/fonts/${file}.ttf") format("truetype")}`,
 );
-await mkdir(resolve(root, "dist/assets"), { recursive: true });
+await rm(resolve(root, "dist"), { recursive: true, force: true });
+await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
 for (const file of ["index.html", "styles.css", "app.mjs", "state.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
@@ -67,11 +68,18 @@ await cp(
   resolve(root, "dist/assets/fonts"),
   { recursive: true },
 );
-await cp(
-  resolve(root, "../mobile/assets/store"),
-  resolve(root, "dist/assets/store"),
-  { recursive: true },
-);
+for (const file of [
+  "ember-run-keyArt.png",
+  "comet-courier-keyArt.png",
+  "tide-tiles-keyArt.png",
+  "comet-courier-icon.png",
+  "block-bloom-icon.png",
+]) {
+  await cp(
+    resolve(root, "../mobile/assets/store", file),
+    resolve(root, "dist/assets/store", file),
+  );
+}
 await writeFile(
   resolve(root, "dist/tokens.css"),
   [...faces, `:root{${vars.join(";")}}`, ...styles].join("\n"),
