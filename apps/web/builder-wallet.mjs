@@ -1,0 +1,104 @@
+import { createBuilderClient } from './builder-client.mjs';
+
+export const builderOrigin = 'https://azcade-builder.vercel.app';
+const api = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api';
+const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
+export function base58(bytes) {
+  let value = 0n;
+  for (const byte of bytes) value = value * 256n + BigInt(byte);
+  let result = '';
+  while (value) { result = alphabet[Number(value % 58n)] + result; value /= 58n; }
+  for (const byte of bytes) { if (byte) break; result = '1' + result; }
+  return result;
+}
+
+// Wallet Standard registration handshake, no connection or signature on discovery.
+export function discoverBuilderWallets(target = window) {
+  const wallets = new Set();
+  const registry = Object.freeze({ register(...entries) {
+    for (const wallet of entries) wallets.add(wallet);
+    return () => entries.forEach(wallet => wallets.delete(wallet));
+  } });
+  const register = event => { if (typeof event.detail === 'function') event.detail(registry); };
+  target.addEventListener('wallet-standard:register-wallet', register);
+  const ready = new Event('wallet-standard:app-ready');
+  Object.defineProperty(ready, 'detail', { value: registry });
+  target.dispatchEvent(ready);
+  return Object.freeze({
+    get: () => [...wallets].filter(wallet => wallet.features?.['standard:connect'] &&
+      wallet.features?.['standard:events'] && wallet.features?.['solana:signMessage']),
+    dispose: () => { target.removeEventListener('wallet-standard:register-wallet', register); wallets.clear(); },
+  });
+}
+
+export function createBuilderWalletController({ origin, fetch: send, now = Date.now }) {
+  if (origin !== builderOrigin || typeof send !== 'function') throw new TypeError('Builder portal context required');
+  let retryAt = 0, generation = 0, busy = false, stop = () => {};
+  let revocation = Promise.resolve();
+  const client = createBuilderClient({ baseUrl: api, now, fetch: async (...args) => {
+    const response = await send(...args);
+    if (response.status === 429) {
+      const header = response.headers.get('Retry-After');
+      const delay = /^\d+$/.test(header ?? '') ? Number(header) * 1000 : Date.parse(header) - now();
+      // Invalid or excessive cooldown fails closed until an explicit new controller.
+      retryAt = Number.isFinite(delay) && delay >= 0 && delay <= 3600000 ? now() + delay : Infinity;
+    }
+    return response;
+  } });
+  function guard(epoch) {
+    if (epoch !== generation) throw new Error('Wallet session changed');
+  }
+  function invalidate() {
+    generation += 1;
+    stop(); stop = () => {};
+    // logout clears local state synchronously, even while revocation is pending.
+    revocation = client.logout();
+    revocation.catch(() => {});
+    return revocation;
+  }
+  return Object.freeze({
+    signedIn: () => client.signedIn(),
+    retryAt: () => retryAt,
+    logout: invalidate,
+    async signIn(wallet, address) {
+      if (busy) throw new Error('Sign-in already pending');
+      if (now() < retryAt) throw new Error('Auth cooldown active');
+      busy = true;
+      try {
+        await invalidate();
+        const epoch = generation;
+        const connect = wallet?.features?.['standard:connect'];
+        const events = wallet?.features?.['standard:events'];
+        const signer = wallet?.features?.['solana:signMessage'];
+        if (!connect || !events || !signer) throw new Error('Unsupported wallet');
+        const connected = await connect.connect();
+        guard(epoch);
+        const account = connected.accounts.find(item => item.address === address);
+        if (!account || !account.chains.includes('solana:devnet') ||
+            !account.features.includes('solana:signMessage')) throw new Error('Unsupported account');
+        if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) throw new Error('Invalid wallet address');
+        stop = events.on('change', () => { invalidate(); });
+        const { data } = await client.challenge(address);
+        guard(epoch);
+        const lines = typeof data?.message === 'string' ? data.message.split('\n') : [];
+        if (lines[0] !== 'azcade-builder.vercel.app wants you to sign in with your Solana account:' ||
+            lines[1] !== address || lines.filter(line => line.startsWith('URI:')).join() !== `URI: ${builderOrigin}/` ||
+            lines.filter(line => line.startsWith('Chain ID:')).join() !== 'Chain ID: solana:devnet' ||
+            !data.nonce || !lines.includes(`Nonce: ${data.nonce}`) || Date.parse(data.expiresAt) <= now() ||
+            !Number.isFinite(Date.parse(data.expiresAt))) throw new Error('Invalid builder challenge');
+        const message = new TextEncoder().encode(data.message);
+        const [signed] = await signer.signMessage({ account, message });
+        guard(epoch);
+        if (!(signed?.signature instanceof Uint8Array) || signed.signature.length !== 64 ||
+            !(signed.signedMessage instanceof Uint8Array) || signed.signedMessage.length !== message.length ||
+            !message.every((byte, index) => signed.signedMessage[index] === byte)) throw new Error('Wallet changed message');
+        const result = await client.verify({ wallet: address, message: data.message, signature: base58(signed.signature) });
+        guard(epoch);
+        return result;
+      } catch (error) {
+        await invalidate().catch(() => {});
+        throw error;
+      } finally { busy = false; }
+    },
+  });
+}

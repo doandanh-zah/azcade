@@ -1,0 +1,117 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { base58, builderOrigin, createBuilderWalletController, discoverBuilderWallets } from './builder-wallet.mjs';
+
+const address = '11111111111111111111111111111111';
+function fixture({ change = '', rate = null } = {}) {
+  let clock = Date.parse('2026-12-16T00:00:00Z'), listener, signed, verified = false, revoked = 0;
+  const account = { address, chains: ['solana:devnet'], features: ['solana:signMessage'] };
+  const message = `azcade-builder.vercel.app wants you to sign in with your Solana account:\n${address}\n\nSign in to AZCADE Builder.\n\nURI: ${builderOrigin}/\nVersion: 1\nChain ID: solana:devnet\nNonce: example\nIssued At: 2026-12-16T00:00:00.000Z`;
+  const wallet = { features: {
+    'standard:connect': { connect: async () => ({ accounts: [account] }) },
+    'standard:events': { on: (_, callback) => { listener = callback; return () => { listener = null; }; } },
+    'solana:signMessage': { signMessage: async ({ message }) => {
+      signed = message;
+      if (change === 'account') listener();
+      return [{ signedMessage: change === 'bytes' ? new Uint8Array() : message, signature: new Uint8Array(64).fill(1) }];
+    } },
+  } };
+  const calls = [];
+  const controller = createBuilderWalletController({ origin: builderOrigin, now: () => clock, fetch: async (url, options) => {
+    calls.push({ url, options });
+    if (rate) return new Response('{}', { status: 429, headers: { 'Retry-After': rate } });
+    if (url.endsWith('/challenge')) return Response.json({ message: change === 'context' ? message.replace('Chain ID: solana:devnet', 'Chain ID: solana:mainnet') : message, nonce: 'example', expiresAt: new Date(clock + 300000).toISOString() });
+    if (url.endsWith('/verify')) {
+      verified = true;
+      const proof = JSON.parse(options.body);
+      assert.equal(proof.message, message);
+      assert.equal(proof.signature, base58(new Uint8Array(64).fill(1)));
+      return Response.json({ token: 'synthetic-session', expiresAt: new Date(clock + 3600000).toISOString(), builder: { id: 'synthetic', wallet: address } });
+    }
+    revoked++;
+    return Response.json({ revoked: true });
+  } });
+  return { controller, wallet, calls, message, move: amount => { clock += amount; }, get signed() { return signed; }, get verified() { return verified; }, get revoked() { return revoked; } };
+}
+
+test('exact issued UTF-8 bytes, memory session and backend logout', async () => {
+  const f = fixture();
+  await f.controller.signIn(f.wallet, address);
+  assert.deepEqual(f.signed, new TextEncoder().encode(f.message));
+  assert.equal(f.controller.signedIn(), true);
+  await f.controller.logout();
+  assert.equal(f.revoked, 1);
+  assert.equal(f.controller.signedIn(), false);
+  assert.ok(f.calls.every(call => call.url.startsWith('https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api/v1/dev/auth/')));
+});
+test('wrong challenge context is rejected before wallet prompt', async () => {
+  const f = fixture({ change: 'context' });
+  await assert.rejects(f.controller.signIn(f.wallet, address), /Invalid builder challenge/);
+  assert.equal(f.signed, undefined);
+});
+test('modified signed bytes and account changes never verify', async () => {
+  for (const change of ['bytes', 'account']) {
+    const f = fixture({ change });
+    await assert.rejects(f.controller.signIn(f.wallet, address));
+    assert.equal(f.verified, false);
+    assert.equal(f.controller.signedIn(), false);
+  }
+});
+test('wallet rejection and expired sessions stay signed out', async () => {
+  const f = fixture();
+  f.wallet.features['solana:signMessage'].signMessage = async () => { throw Error('Rejected'); };
+  await assert.rejects(f.controller.signIn(f.wallet, address), /Rejected/);
+  const valid = fixture();
+  await valid.controller.signIn(valid.wallet, address);
+  valid.move(3600001);
+  assert.equal(valid.controller.signedIn(), false);
+});
+test('429 seconds/date cooldown suppresses requests and repeated prompts', async () => {
+  for (const rate of ['30', 'Wed, 16 Dec 2026 00:00:30 GMT']) {
+    const f = fixture({ rate });
+    await assert.rejects(f.controller.signIn(f.wallet, address));
+    assert.equal(f.controller.retryAt(), Date.parse('2026-12-16T00:00:30Z'));
+    await assert.rejects(f.controller.signIn(f.wallet, address), /cooldown/);
+    assert.equal(f.calls.length, 1);
+  }
+});
+test('discovery registers early and late wallets without connecting', () => {
+  const target = new EventTarget(), wallet = fixture().wallet;
+  target.addEventListener('wallet-standard:app-ready', event => event.detail.register(wallet));
+  const registry = discoverBuilderWallets(target);
+  assert.deepEqual(registry.get(), [wallet]);
+  registry.dispose();
+  assert.deepEqual(registry.get(), []);
+});
+test('base58 preserves leading zeroes and origin must match', () => {
+  assert.equal(base58(new Uint8Array([0, 0, 1])), '112');
+  assert.throws(() => createBuilderWalletController({ origin: 'https://example.invalid', fetch }), /portal context/);
+});
+test('logout while a signature prompt is pending cannot verify or resurrect a session', async () => {
+  const f = fixture();
+  let finish, entered;
+  const waiting = new Promise(resolve => { entered = resolve; });
+  f.wallet.features['solana:signMessage'].signMessage = ({ message }) => {
+    entered();
+    return new Promise(resolve => { finish = () => resolve([{ signedMessage: message, signature: new Uint8Array(64) }]); });
+  };
+  const operation = f.controller.signIn(f.wallet, address);
+  await waiting;
+  await assert.rejects(f.controller.signIn(f.wallet, address), /pending/);
+  await f.controller.logout();
+  finish();
+  await assert.rejects(operation, /changed/);
+  assert.equal(f.verified, false);
+  assert.equal(f.controller.signedIn(), false);
+});
+test('late registration and unregister update discovery without wallet connection', () => {
+  const target = new EventTarget(), registry = discoverBuilderWallets(target), wallet = fixture().wallet;
+  let unregister;
+  const event = new Event('wallet-standard:register-wallet');
+  Object.defineProperty(event, 'detail', { value: api => { unregister = api.register(wallet); } });
+  target.dispatchEvent(event);
+  assert.deepEqual(registry.get(), [wallet]);
+  unregister();
+  assert.deepEqual(registry.get(), []);
+  registry.dispose();
+});
