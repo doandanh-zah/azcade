@@ -58,6 +58,10 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
     catch {
       throw new BuilderClientError(response.ok ? 'invalid-response' : 'server', response.status);
     }
+    if (authenticated && !revocation && response.status !== 401 &&
+        (generation !== epoch || current() !== captured)) {
+      throw new BuilderClientError('session-changed');
+    }
     if (!response.ok) throw new BuilderClientError('server', response.status, payload);
     return { status: response.status, data: payload, etag: response.headers.get('ETag') };
   }
