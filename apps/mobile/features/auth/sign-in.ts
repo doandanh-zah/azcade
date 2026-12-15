@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 
@@ -6,11 +7,21 @@ export type WalletScenario = 'normal' | 'cancelled' | 'unavailable' | 'noSeeker'
 export type SignInStep =
   'idle' | 'connecting' | 'connected' | 'signing' | 'checking' | 'create' | 'error' | Exclude<WalletScenario, 'normal'>
 
-export async function verifySeeker(scenario: WalletScenario): Promise<SignInStep> {
+// One mock player per install. This flag only controls the creation prompt, never verification.
+export const mockPlayerCreated = 'azcade.mock.playerCreated'
+export const ineligibleWallet = 'mock-wallet-no-sgt'
+
+export function signInFailure(error: unknown) {
+  return isClientError(error) && error.code === 'NO_SGT' ? 'noSeeker' : 'error'
+}
+
+export async function verifySeeker(wallet: string) {
   try {
     const player = await getClient().getPlayer()
-    return scenario === 'noSeeker' || !player.seekerVerified ? 'noSeeker' : 'create'
+    if (!player.seekerVerified || wallet === ineligibleWallet) return 'noSeeker'
+    if (player.wallet !== wallet) return 'error'
+    return (await AsyncStorage.getItem(mockPlayerCreated)) === 'true' ? 'returning' : 'create'
   } catch (error) {
-    return isClientError(error) && error.code === 'NO_SGT' ? 'noSeeker' : 'error'
+    return signInFailure(error)
   }
 }

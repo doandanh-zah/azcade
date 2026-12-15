@@ -64,7 +64,11 @@ Run every command from `apps/mobile`.
 - `app/index.tsx` opens Figma 1a. Connect wallet, sign in and create a player are simulated. The
   mock only reads `getClient().getPlayer()`. It never calls a real wallet, signs or sends a transaction.
   For development, open `/?wallet=cancelled`, `/?wallet=unavailable` or `/?wallet=noSeeker` to preview
-  the corresponding state. The dev gallery remains at `/dev/gallery`.
+  the corresponding state. Trying another wallet after the simulated missing Seeker selects the
+  default mock wallet. The dev gallery remains at `/dev/gallery`.
+- Creating the mock player sets a local boolean and starts Home with no played games. Returning
+  players still verify their Seeker, then skip creation and see the returning mock catalog. No
+  address or SGT is stored by this flow.
 - After sign-in, the device games sheet (11a) saves only the opt-in boolean on the phone using
   AsyncStorage. Declining keeps device games off. Library and Settings call `setDeviceGamesEnabled`
   in `features/auth/device-games.ts`, then invalidate the `['device-games']` query. Disconnect via
