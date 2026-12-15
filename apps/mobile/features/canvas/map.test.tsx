@@ -6,6 +6,9 @@ import { setClient } from '../data/client'
 import { createMockClient } from '../data/mock/mock-client'
 import { MapView } from './map'
 
+vi.mock('react-native-reanimated', () => ({
+  useSharedValue: (value: unknown) => ({ value }),
+}))
 vi.mock('./art', () => ({
   worldArt: { width: 1200, height: 931 },
   cityArt: { width: 412, height: 917 },
@@ -50,12 +53,14 @@ it('switches between pan, two fingers and one without a stray tap, then opens a 
   await touch('responderMove', 150, 250)
   await touch('responderMove', 100, 300)
   await touch('responderMove', 200)
+  await touch('responderMove', 176)
   await touch('responderRelease')
   expect(lookup).not.toHaveBeenCalled()
   await touch('responderGrant', 200)
   await touch('responderRelease')
   expect(await screen.findByText(/^Cell /)).toBeTruthy()
   expect(lookup).toHaveBeenCalledTimes(1)
+  expect(lookup).toHaveBeenCalledWith(163, 140)
   await fireEvent.press(screen.getByLabelText('Close'))
   await fireEvent.press(screen.getByLabelText('Zoom out'))
   expect(screen.queryByText('Zoom in to see pixels')).toBeNull()

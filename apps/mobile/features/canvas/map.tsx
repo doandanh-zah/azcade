@@ -2,6 +2,7 @@ import { Canvas, Group, Image, Path, Skia, useImage } from '@shopify/react-nativ
 import { useQuery } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { Modal, Pressable, StyleSheet, View, type GestureResponderEvent } from 'react-native'
+import { useSharedValue } from 'react-native-reanimated'
 import tokens from '../../../../docs/design/tokens.json'
 import { Button, IconButton } from '@/components/ui/button'
 import { Sheet } from '@/components/ui/chrome'
@@ -75,6 +76,8 @@ function touches({
   }
 }
 
+const cameraTransform = ({ x, y, scale }: Camera) => [{ translateX: x }, { translateY: y }, { scale }]
+
 function Viewport({
   frame,
   data,
@@ -99,14 +102,29 @@ function Viewport({
     const target = overview ? { x: 633, y: worldArt.height / 2 } : { x: bounds.width / 2, y: bounds.height / 2 }
     return move({ x: 0, y: 0, scale: 1 }, target, center, scale, overview ? worldArt : bounds, frame)
   }
-  const [view, setView] = useState<Camera>(() => initial(minCity))
+  // Keep hit tests synchronous without reading UI-thread values on each move.
+  const first = initial(minCity)
+  const camera = useRef(first)
+  const transform = useSharedValue(cameraTransform(first))
+  const strokeWidth = useSharedValue(metrics.borderWidth / minCity)
+  const [level, setLevel] = useState<'world' | 'city' | 'zoom' | 'pixel'>('city')
+  function setView(next: Camera) {
+    const previous = camera.current
+    camera.current = next
+    transform.value = cameraTransform(next)
+    if (next.scale === previous.scale) return
+    strokeWidth.value = metrics.borderWidth / next.scale
+    const target =
+      next.scale < minCity ? 'world' : next.scale === minCity ? 'city' : next.scale === maxCity ? 'pixel' : 'zoom'
+    setLevel(target)
+  }
   const [cell, setCell] = useState<Point>()
   const gesture = useRef<{ start: ReturnType<typeof touches>; view: Camera; drag: boolean } | null>(null)
   function update(event: GestureResponderEvent) {
     const now = touches(event)
     const g = gesture.current
     if (!g || !!now.span !== !!g.start.span) {
-      gesture.current = { start: now, view, drag: !!g || !!now.span }
+      gesture.current = { start: now, view: camera.current, drag: !!g || !!now.span }
       return
     }
     const { start } = g
@@ -124,16 +142,17 @@ function Viewport({
       setView(move(g.view, start, now, scale, wasWorld ? worldArt : bounds, frame))
     }
   }
-  const overview = view.scale < minCity
-  const base = view.scale >= maxCity ? detail : cityBase
+  const overview = level === 'world'
+  const base = level === 'pixel' ? detail : cityBase
   function release() {
     const g = gesture.current
     gesture.current = null
     if (!g || g.drag || overview) return
-    const { x, y } = project(view, g.start)
+    const { x, y } = project(camera.current, g.start)
     if (x >= 0 && y >= 0 && x < bounds.width && y < bounds.height) setCell({ x: Math.floor(x), y: Math.floor(y) })
   }
   function zoom(plus: boolean) {
+    const view = camera.current
     if (!plus && view.scale <= minCity) return setView(initial(world))
     if (overview) return setView(initial(minCity))
     // 7c focuses the 7a heart. A manual pinch always uses the actual midpoint.
@@ -143,7 +162,7 @@ function Viewport({
   return (
     <>
       <Canvas style={StyleSheet.absoluteFill} pointerEvents="none">
-        <Group transform={[{ translateX: view.x }, { translateY: view.y }, { scale: view.scale }]}>
+        <Group transform={transform}>
           {overview ? (
             <>
               {worldBase && <Image image={worldBase} x={0} y={0} width={worldArt.width} height={worldArt.height} />}
@@ -156,13 +175,8 @@ function Viewport({
                 {paths.map((path, i) => (
                   <Path key={i} path={path} color={colors.canvas.palette[paletteKey(i)]} />
                 ))}
-                {view.scale > minCity && (
-                  <Path
-                    path={lines}
-                    style="stroke"
-                    strokeWidth={metrics.borderWidth / view.scale}
-                    color={colors.map.grid}
-                  />
+                {(level === 'pixel' || level === 'zoom') && (
+                  <Path path={lines} style="stroke" strokeWidth={strokeWidth} color={colors.map.grid} />
                 )}
               </Group>
             </>
@@ -207,7 +221,7 @@ function Viewport({
             accessibilityRole="button"
             accessibilityLabel={plus ? 'Zoom in' : 'Zoom out'}
             onPress={() => zoom(plus)}
-            disabled={plus ? view.scale >= maxCity : view.scale === world}
+            disabled={plus ? level === 'pixel' : overview}
             style={{
               minHeight: spacing.touchTargetMin,
               minWidth: spacing.touchTargetMin,
@@ -236,6 +250,7 @@ function Viewport({
           cell={{ x: cell.x + origin.x, y: cell.y + origin.y }}
           close={() => setCell(undefined)}
           center={() => {
+            const view = camera.current
             setView(
               move(
                 view,
