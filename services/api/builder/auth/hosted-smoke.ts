@@ -79,6 +79,17 @@ async function run() {
     preflight.headers.get('Access-Control-Allow-Origin') === origin,
     'cors-origin',
   )
+  check(
+    preflight.headers.get('Access-Control-Allow-Methods')?.includes('POST'),
+    'cors-method',
+  )
+  const allowedHeaders =
+    preflight.headers.get('Access-Control-Allow-Headers')?.toLowerCase() ?? ''
+  check(
+    allowedHeaders.includes('content-type') &&
+      allowedHeaders.includes('authorization'),
+    'cors-headers',
+  )
   results.push({ step: 'cors-preflight', status: 204 })
   const rejectedOrigin = await request('/v1/dev/auth/challenge', {
     method: 'POST',
@@ -91,6 +102,14 @@ async function run() {
   await expect(rejectedOrigin, 403, 'unapproved-origin')
   // Neither preflight nor rejected origins reach the SQL limiter.
   authRequests = 0
+  // Start near a server-clock minute boundary so the ten-call assertion does
+  // not accidentally span two rate windows. This wait is bounded to 56s.
+  const serverDate = Date.parse(preflight.headers.get('Date') ?? '')
+  check(Number.isFinite(serverDate), 'server-date')
+  const seconds = Math.floor(serverDate / 1000) % 60
+  if (seconds > 4) {
+    await new Promise((resolve) => setTimeout(resolve, (61 - seconds) * 1000))
+  }
   const keys = await crypto.subtle.generateKey('Ed25519', false, [
     'sign',
     'verify',
