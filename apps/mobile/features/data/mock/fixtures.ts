@@ -185,18 +185,45 @@ export const MOCK_CANVAS_GRID: CanvasGrid = {
   bounds: { west: -180, south: -85, east: 180, north: 85 }, // MOCK
 }
 
-/** Chunks opened at start. (2,1) and (3,1) touch, so a selection can cross their border. */
-export const MOCK_OPEN_CHUNKS: readonly { cx: number; cy: number }[] = [
+// Figma 2035:40867. The mock city begins at grid chunk (2,1).
+export const MOCK_OPEN_CHUNKS = [
   { cx: 2, cy: 1 },
-  { cx: 3, cy: 1 },
-  { cx: 5, cy: 2 },
+  { cx: 2, cy: 2 },
+  { cx: 2, cy: 3 },
+  { cx: 3, cy: 3 },
 ]
 
 export const MOCK_SPRAYED_AT = '2026-12-28T12:00:00Z'
 
-/** Deterministic seed art: a palette index, or null for an empty pixel. */
+const city = new Map<string, number>()
+function stamp(x: number, y: number, palette: number, rows: string[] = ['#']) {
+  rows.forEach((row, dy) =>
+    [...row].forEach((cell, dx) => {
+      if (cell === '#') city.set(`${x + dx},${y + dy}`, palette)
+    }),
+  )
+}
+stamp(34, 30, 7, ['.##.##.', '#######', '#######', '.#####.', '..###..', '...#...'])
+stamp(9, 56, 14, ['...#...', '..###..', '#######', '.#####.', '.##.##.', '#.....#'])
+stamp(52, 95, 17, ['..#..', '.###.', '#####', '.###.'])
+stamp(54, 99, 30, ['#', '#'])
+stamp(14, 118, 14, ['.####.', '#.##.#', '######', '#.##.#', '##..##', '.####.'])
+for (const [x, y, color] of [
+  [20, 20, 7],
+  [21, 20, 14],
+  [60, 44, 17],
+  [61, 45, 22],
+  [44, 80, 7],
+  [45, 80, 14],
+  [45, 81, 17],
+  [10, 140, 22],
+  [64, 130, 7],
+  [30, 100, 14],
+])
+  stamp(x, y, color)
+
 export function mockSeedPixel(x: number, y: number): number | null {
-  return (x * 7 + y * 13) % 11 === 0 ? (x + y) % 32 : null
+  return city.get(`${x - 2 * MOCK_CANVAS_GRID.chunkSize},${y - MOCK_CANVAS_GRID.chunkSize}`) ?? null
 }
 
 export const MOCK_DEVICE_GAMES: readonly DeviceGame[] = [
