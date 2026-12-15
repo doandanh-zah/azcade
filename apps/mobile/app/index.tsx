@@ -1,20 +1,12 @@
-import { Link } from 'expo-router'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { Text } from '@/components/ui/text'
-import { colors } from '@/theme'
+import { Redirect, useLocalSearchParams } from 'expo-router'
+import { useSession } from '@/features/auth/session'
+import { SignIn } from '@/features/auth/sign-in-screen'
 
-// Placeholder. Screens are built only from approved Figma frames (docs/DESIGN.md).
-export default function HomeScreen() {
-  return (
-    <SafeAreaView>
-      <Text variant="ui.body">Azcade Lobby</Text>
-      {__DEV__ ? (
-        <Link href="/dev/gallery">
-          <Text variant="ui.body" color={colors.action.text}>
-            Component gallery (dev only)
-          </Text>
-        </Link>
-      ) : null}
-    </SafeAreaView>
-  )
+export default function Entry() {
+  const { signedIn, enter } = useSession()
+  const { wallet } = useLocalSearchParams()
+  if (signedIn) return <Redirect href="/home" />
+  const scenario =
+    __DEV__ && (wallet === 'cancelled' || wallet === 'unavailable' || wallet === 'noSeeker') ? wallet : 'normal'
+  return <SignIn scenario={scenario} enter={enter} />
 }
