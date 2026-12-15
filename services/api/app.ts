@@ -1,0 +1,54 @@
+import { Hono } from 'hono'
+
+export interface ApiEnvironment {
+  cluster: 'devnet'
+  programId: string | null
+}
+
+export function readEnvironment(
+  read: (name: string) => string | undefined,
+): ApiEnvironment {
+  if (read('SOLANA_CLUSTER') !== 'devnet') {
+    throw new Error('SOLANA_CLUSTER must be devnet')
+  }
+  const programId = read('AZCADE_PROGRAM_ID')?.trim() || null
+  if (programId !== null && !isPublicKey(programId)) {
+    throw new Error('AZCADE_PROGRAM_ID must be a Solana public key')
+  }
+  return { cluster: 'devnet', programId }
+}
+
+function isPublicKey(value: string): boolean {
+  const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz'
+  if (value.length < 32 || value.length > 44) return false
+  let decoded = 0n
+  for (const character of value) {
+    const digit = alphabet.indexOf(character)
+    if (digit === -1) return false
+    decoded = decoded * 58n + BigInt(digit)
+  }
+  let bytes = 0
+  while (decoded > 0n) {
+    decoded >>= 8n
+    bytes += 1
+  }
+  return bytes + (value.match(/^1*/)?.[0].length ?? 0) === 32
+}
+
+export function createApp(environment: ApiEnvironment) {
+  const app = new Hono().basePath('/api')
+  app.get('/v1/health', (context) => context.json({ ok: true, ...environment }))
+  app.notFound((context) =>
+    context.json(
+      { error: { code: 'NOT_FOUND', message: 'Unknown route' } },
+      404,
+    )
+  )
+  app.onError((_error, context) =>
+    context.json(
+      { error: { code: 'INTERNAL', message: 'Unexpected error' } },
+      500,
+    )
+  )
+  return app
+}
