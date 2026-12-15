@@ -11,11 +11,11 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | Expo SDK 58 (`expo` 58.1.3), React Native 0.88.2, React 19.3.0. Template `expo-kit-minimal` from `solana-mobile` CLI 0.7.0 |
 | Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | `@solana-mobile/seeker-connect-react-native` 0.2.0 (the template's wallet SDK, built on MWA); MWA protocol `@solana-mobile/mobile-wallet-adapter-protocol` and `-protocol-kit` 3.0.3 through `@wallet-ui/react-native-kit` 4.4.2 |
 | Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | 2.14.0 |
-| Device identity | Seeker Genesis Token check (Helius DAS / token accounts) + Sign-In With Solana | One device = one player | n/a |
+| Device identity | Server SIWS proof + genuine Token-2022 SGT ownership over isolated Helius mainnet reads (decision 0006) | Player keyed by verified SGT mint. Development test identities remain isolated | Verification policy and dependencies reviewed before auth integration |
 | API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | Hono 5.0.3 (`supabase/functions/api/deno.lock`), local Deno 2.9.8, Supabase CLI 3.6.0. Native Deno check, test, lint and fmt for the Edge foundation |
 | Database | Supabase Postgres | Sessions, games, dev submissions, analytics | n/a |
 | Game SDK | Unity C# package | Most indie mobile games are Unity | [TBD at scaffold] |
-| RPC | Helius (devnet) | DAS API for SGT checks, reliable RPC | n/a |
+| RPC | Helius devnet for program activity, isolated read-only mainnet client for SGT ownership | Mainnet exception covers only the SIWS-verified wallet's SGT check. DAS metadata alone is insufficient | n/a |
 | Web (landing, dev portal later) | Vercel | Static and light pages only | n/a |
 | Package manager (TS) | pnpm | Season 0: one lockfile per app (`apps/mobile/pnpm-lock.yaml`), because the area guard blocks root workspace files (frontend orchestrator decision on #25) | 12.17.0 (`apps/mobile`) |
 | Tests | `anchor test` (program), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | Vitest 5.1.2 (`apps/mobile`) |
@@ -32,3 +32,17 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 ## Why not Rust everywhere
 
 The program is Rust. The API is TypeScript because it shares types with the mobile app and deploys to Supabase with no servers to manage. If an API hot path ever needs Rust, it gets its own decision record.
+
+## Identity and execution boundaries
+
+[Environment guidance](ENVIRONMENTS.md) separates sign-in identity from the
+transaction cluster. The fixed SIWS identity context is `solana:mainnet` because
+SGTs exist there. Every program operation and transaction remains on devnet.
+Server-only keys, exact deployment domain/URI and production-disabled dev
+allowlisting are required. This change adds no dependency.
+
+[Decision 0008](decisions/0008-paint-token-and-canvas-onchain.md) proposes replacing
+the earlier ER path with sponsored Solana base-layer execution. Its presence in
+the repo does not approve or verify that path. Keep chain integration blocked
+until the proposal is approved, coordinated and verified on devnet. Existing ER
+version pins are historical inputs, not permission to enable the old design.
