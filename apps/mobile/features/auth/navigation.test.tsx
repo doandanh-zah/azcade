@@ -57,7 +57,12 @@ it.each(['Allow', 'Not now'])(
   'opens first-visit Home after %s, then switches tabs',
   async (choice) => {
     const { screen, press } = await launch()
-    for (const name of ['Connect wallet', 'Sign in', 'Create my player', choice]) await press(name)
+    expect(screen.getByTestId('signin-map').props.resizeMode).toBe('contain')
+    for (const name of ['Connect wallet', 'Sign in', 'Create my player']) await press(name)
+    expect(screen.queryByTestId('signin-map')).toBeNull()
+    expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
+    await press(choice)
+    expect(screen.queryByTestId('device-games-phone')).toBeNull()
     await screen.findByText('Built for Seeker')
     expect(screen.queryByText('Continue playing')).toBeNull()
     expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')

@@ -1,6 +1,6 @@
 import Clipboard from '@react-native-clipboard/clipboard'
 import { useState } from 'react'
-import { ScrollView, StyleSheet, View } from 'react-native'
+import { Image, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
 import { MockBadge, StatusChip } from '@/components/ui/chip'
@@ -187,12 +187,14 @@ export function SignIn({
             Play verified rounds, earn paint, and spray any of 32 colors on one shared onchain canvas.
           </Text>
         </View>
+        {/* Figma 860:3528 includes the river label, pixel art and rounded clip. */}
         {!wallet && (
-          <View style={styles.map}>
-            <Text variant="ui.micro" color={colors.map.label}>
-              River (MOCK)
-            </Text>
-          </View>
+          <Image
+            testID="signin-map"
+            source={require('../../assets/auth/signin.png')}
+            style={styles.map}
+            resizeMode="contain"
+          />
         )}
         <Steps step={step} />
         {!!wallet && (
@@ -243,11 +245,5 @@ const styles = StyleSheet.create({
   card: { padding: s[5], gap: s[5], backgroundColor: colors.surface.default, borderRadius: radius.cardLarge },
   badge: { width: s[8], height: s[8], borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
   pixel: { width: s[3], height: s[3], backgroundColor: colors.paint.accent },
-  map: {
-    aspectRatio: 380 / 180,
-    backgroundColor: colors.map.land,
-    borderRadius: radius.cardLarge,
-    justifyContent: 'flex-end',
-    padding: s[5],
-  },
+  map: { width: '100%', height: undefined, aspectRatio: 380 / 180 },
 })
