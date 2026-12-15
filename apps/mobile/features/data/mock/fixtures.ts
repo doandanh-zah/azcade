@@ -63,7 +63,7 @@ function mockGame(
     themeKey,
     icon: art('icon'),
     keyArt: art('keyArt'),
-    screenshots: [art('shot1'), art('shot2'), art('shot3')],
+    screenshots: [art('shot1'), art('shot2')],
     description,
     paintPerRound: 10, // MOCK
     price,
