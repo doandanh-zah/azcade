@@ -4,6 +4,7 @@ const origin = 'https://tcqqicjicarycfwxbpks.supabase.co'
 const base = `${origin}/functions/v1/api`
 const results: { step: string; status: number }[] = []
 let token = ''
+let signedExpiresAt = 0
 let authRequests = 0
 let receipt: Record<string, unknown> = {}
 
@@ -129,6 +130,19 @@ async function run() {
         const payload = JSON.parse(
           atob(token.split('.')[1].replaceAll('-', '+').replaceAll('_', '/')),
         )
+        check(
+          Number.isSafeInteger(payload.iat) &&
+            Number.isSafeInteger(payload.exp) &&
+            payload.exp - payload.iat === 3600,
+          'signed-session-duration',
+        )
+        signedExpiresAt = payload.exp * 1000
+        const verificationDate = Date.parse(response.headers.get('Date') ?? '')
+        check(Number.isFinite(verificationDate), 'verification-server-date')
+        // Use the HTTPS response's server clock, with 5s of gateway skew,
+        // instead of assuming that the smoke runner's clock is ahead.
+        const remaining = signedExpiresAt - verificationDate
+        check(remaining > 3500000 && remaining <= 3605000, 'one-hour-session')
         receipt = { wallet, builderId: data.builder.id, sessionId: payload.jti }
       }
       return response
@@ -167,8 +181,10 @@ async function run() {
     client.signedIn() && verified.builder.wallet === wallet,
     'client-session',
   )
-  const remaining = Date.parse(verified.expiresAt) - Date.now()
-  check(remaining > 3500000 && remaining <= 3600000, 'one-hour-session')
+  check(
+    Date.parse(verified.expiresAt) === signedExpiresAt,
+    'session-expiry-match',
+  )
   results.push({ step: 'valid-proof-after-invalid', status: 200 })
   await expect(await post('/v1/dev/auth/verify', proof), 401, 'replay')
   const tampered = token.slice(0, -2) + (token.endsWith('AA') ? 'BB' : 'AA')
