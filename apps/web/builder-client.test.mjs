@@ -96,7 +96,7 @@ test('malformed 401 body still clears credentials and preserves known HTTP failu
 });
 test('creation uses explicit retained keys, exact bodies and no revision precondition', async () => {
   const f = fixture(); await f.client.verify({});
-  const created = { game: { id: 'opaque-game' }, revision: { id: 'draft-1' } };
+  const created = { game: { id: 'opaque-game' }, revision: { id: 'draft-1', predecessorRevisionId: null } };
   f.set(() => reply(created, 201));
   for (const key of [undefined, '', ' ', 'bad\r\nkey']) {
     assert.throws(() => f.client.createGame({ name: 'MOCK title' }, key));
@@ -110,6 +110,7 @@ test('creation uses explicit retained keys, exact bodies and no revision precond
   }
   assert.equal(f.calls.length, before + 2);
   assert.deepEqual(f.calls.at(-1), f.calls.at(-2));
+  f.set(() => reply({ id: 'next', predecessorRevisionId: 'base' }, 201));
   await f.client.createRevision('game/with?query', { baseRevisionId: 'base', publication: 'ignored' }, 'revision-1');
   const [url, options] = f.calls.at(-1);
   assert.equal(url, 'https://example.invalid/api/v1/dev/games/game%2Fwith%3Fquery/revisions');
@@ -131,7 +132,7 @@ test('uncertain creation makes one POST and explicit retries retain caller ident
   await assert.rejects(f.client.createGame({ name: 'MOCK title' }, 'uncertain-1'), { kind: 'uncertain' });
   assert.equal(f.calls.length, before + 1);
   const uncertain = f.calls.at(-1);
-  f.set(() => reply({ game: { id: 'same-game' }, revision: { id: 'same-revision' } }, 201));
+  f.set(() => reply({ game: { id: 'same-game' }, revision: { id: 'same-revision', predecessorRevisionId: null } }, 201));
   await f.client.createGame({ name: 'MOCK title' }, 'uncertain-1');
   assert.deepEqual(f.calls.at(-1), uncertain);
   f.set(() => reply({ error: { code: 'CONFLICT' } }, 409));
@@ -142,10 +143,19 @@ test('owned artifact and review reads preserve absent, pending and feedback resp
   f.set(() => reply({ error: { code: 'NOT_FOUND' } }, 404));
   await assert.rejects(f.client.artifact('game', 'revision'), { status: 404 });
   assert.equal(f.calls.at(-1)[0], 'https://example.invalid/api/v1/dev/games/game/revisions/revision/artifact');
-  f.set(() => reply({ validationStatus: 'pending' }, 202));
+  const artifact = { id: 'artifact', byteLength: 10, sha256: null, packageName: null, versionName: null, versionCode: null, signingCertificateSha256: null, validationStatus: 'pending', failure: null };
+  f.set(() => reply(artifact, 202));
   const pending = await f.client.artifact('game', 'revision');
   assert.equal(pending.status, 202); assert.equal(pending.data.validationStatus, 'pending');
-  const feedback = { state: 'changesRequested', feedback: [{ message: '<synthetic feedback>', revisionId: 'revision' }], decisionId: null };
+  assert.deepEqual(pending.data, artifact);
+  artifact.validationStatus = 'failed'; artifact.failure = { code: 'INVALID_APK', message: 'Synthetic failure' };
+  f.set(() => reply(artifact));
+  assert.deepEqual((await f.client.artifact('game', 'revision')).data, artifact);
+  Object.assign(artifact, { sha256: '0'.repeat(64), packageName: 'invalid.example.synthetic', versionName: '1.0', versionCode: 1, signingCertificateSha256: '0'.repeat(64), validationStatus: 'passed', failure: null });
+  f.set(() => reply(artifact));
+  assert.deepEqual((await f.client.artifact('game', 'revision')).data, artifact);
+  const notes = [{ id: 'note', message: '<synthetic feedback>', revisionId: 'revision', createdAt: '2026-01-01T00:00:00Z' }];
+  const feedback = { review: { state: 'changesRequested', feedback: notes, decisionId: 'decision' }, decisions: [{ id: 'decision', revisionId: 'revision', outcome: 'requestChanges', feedback: notes, createdAt: '2026-01-01T00:00:00Z' }] };
   f.set(() => reply(feedback));
   assert.deepEqual((await f.client.review('game', 'revision')).data, feedback);
   assert.equal(f.calls.at(-1)[0], 'https://example.invalid/api/v1/dev/games/game/revisions/revision/review');
@@ -155,4 +165,54 @@ test('owned artifact and review reads preserve absent, pending and feedback resp
   f.set(() => reply({ error: { code: 'UNAUTHORIZED' } }, 401));
   await assert.rejects(f.client.artifact('game', 'revision'), { status: 401 });
   assert.equal(f.client.signedIn(), false);
+});
+test('intake keys enforce ASCII token boundaries before any request', async () => {
+  const f = fixture(); await f.client.verify({});
+  const before = f.calls.length;
+  for (const key of ['', 'a'.repeat(129), 'a b', 'é', 'a\r\nb', 'a\n', 'a/b']) {
+    assert.throws(() => f.client.createGame({ name: 'Synthetic' }, key));
+    assert.throws(() => f.client.createRevision('game', { baseRevisionId: 'revision' }, key));
+    assert.throws(() => f.client.mutate('patch', { game: 'game', revision: 'revision', body: {}, etag: '"opaque"', idempotencyKey: key }));
+  }
+  assert.equal(f.calls.length, before);
+  f.set(() => reply({}));
+  for (const key of ['a', 'A_0.~-' + 'x'.repeat(122)]) {
+    await f.client.createGame({ name: 'Synthetic' }, key);
+    assert.equal(f.calls.at(-1)[1].headers['Idempotency-Key'], key);
+  }
+});
+test('metadata options preserve owner-filtered registry data without defaults or write headers', async () => {
+  const f = fixture();
+  await assert.rejects(f.client.metadataOptions(), { kind: 'signed-out' });
+  assert.equal(f.calls.length, 0);
+  await f.client.verify({});
+  for (const assets of [[], [{ id: 'asset', kind: 'icon', url: 'https://example.invalid/icon.png' }]]) {
+    const data = { categories: [{ id: 'action', name: 'Action' }], themeKeys: ['cometCourier'], assets };
+    f.set(() => reply(data));
+    assert.deepEqual((await f.client.metadataOptions()).data, data);
+    const [url, options] = f.calls.at(-1);
+    assert.equal(url, 'https://example.invalid/api/v1/dev/metadata-options');
+    assert.equal(options.method, 'GET');
+    assert.equal(options.headers.Authorization, 'Bearer synthetic-token');
+    assert.equal(options.headers['If-Match'], undefined);
+    assert.equal(options.headers['Idempotency-Key'], undefined);
+    assert.equal(options.body, undefined);
+  }
+});
+test('Retry-After and opaque ETags survive pending and error responses without retries', async () => {
+  const f = fixture(); await f.client.verify({});
+  for (const [status, delay] of [[202, '2'], [429, 'Wed, 01 Jan 2031 00:00:00 GMT'], [503, '17']]) {
+    f.set(() => new Response(JSON.stringify({ status: 'pending' }), { status, headers: { 'Retry-After': delay, ETag: '"publication:00000000-0000-0000-0000-000000000001:7"' } }));
+    const before = f.calls.length;
+    if (status === 202) {
+      const result = await f.client.artifact('game', 'revision');
+      assert.equal(result.retryAfter, delay);
+      assert.equal(result.etag, '"publication:00000000-0000-0000-0000-000000000001:7"');
+    } else await assert.rejects(f.client.artifact('game', 'revision'), error => error.status === status && error.retryAfter === delay);
+    assert.equal(f.calls.length, before + 1);
+  }
+  f.set(() => new Response('unavailable', { status: 503, headers: { 'Retry-After': '9' } }));
+  await assert.rejects(f.client.metadataOptions(), { status: 503, retryAfter: '9' });
+  f.set(() => reply({}));
+  assert.equal((await f.client.revision('game', 'revision')).retryAfter, null);
 });

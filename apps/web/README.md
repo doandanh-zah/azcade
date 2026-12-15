@@ -81,3 +81,24 @@ Zah confirmed real Phantom/CocCoc sign-in and logout on the stable origin, recor
 in [the browser acceptance report](https://github.com/doandanh-zah/azcade/issues/5#issuecomment-7750595067).
 This owner-reported wallet result is separate from the 32 automated tests recorded
 for that deployment and does not establish submission, APK delivery or a gate.
+
+## Intake contract transport
+
+`metadataOptions()` reads the authenticated owner-filtered registry unchanged.
+Empty assets remain empty; asset role kinds are not converted to image kinds,
+and no mock assets or artifact policy are supplied. Creation and mutation keys
+must match `^[A-Za-z0-9._~-]{1,128}$` and remain caller-owned across explicit retries.
+
+Response `retryAfter` and `BuilderClientError.retryAfter` expose the raw
+`Retry-After` header string, or null when absent, including pending and error
+responses. Callers must interpret delta seconds or HTTP dates for the agreed
+bounded GET-only polling and honor the minimum delay. This client schedules no
+polling and never retries mutations. ETags are opaque server values, replayed
+unchanged; artifact reads do not supply a revision precondition.
+
+Transport preserves the required nullable predecessor, `{review,decisions}`
+history envelope and unverified nullable APK identity. Future form/poller code
+must distinguish pending202 from terminal200 (including failed validation),
+refetch the revision ETag after asynchronous changes and keep incomplete draft
+selections null. These methods do not activate CRUD, upload, approved assets or
+provider capacity; backend deployment and the editor integration remain separate.
