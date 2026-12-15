@@ -6,6 +6,8 @@ const root = fileURLToPath(new URL("..", import.meta.url));
 for (const file of [
   "app.mjs",
   "state.mjs",
+  "builder-client.mjs",
+  "builder-wallet.mjs",
   "scripts/build.mjs",
   "scripts/serve.mjs",
   "scripts/check.mjs",
@@ -36,7 +38,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs")],
+  ["--test", resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);
