@@ -26,7 +26,7 @@ function fixture({ change = '', rate = null } = {}) {
       const proof = JSON.parse(options.body);
       assert.equal(proof.message, message);
       assert.equal(proof.signature, base58(new Uint8Array(64).fill(1)));
-      return Response.json({ token: 'synthetic-session', expiresAt: new Date(clock + 3600000).toISOString(), builder: { id: 'synthetic', wallet: address } });
+      return Response.json({ token: 'synthetic-session', expiresAt: new Date(clock + 3600000).toISOString(), builder: { id: 'synthetic', wallet: change === 'identity' ? 'synthetic-other' : address } });
     }
     revoked++;
     return Response.json({ revoked: true });
@@ -132,4 +132,20 @@ test('fresh wallet consent chooses its sole account without a second connect', a
   };
   await assert.rejects(multiple.controller.signIn(multiple.wallet), /Unsupported account/);
   assert.equal(multiple.calls.length, 0);
+});
+test('wallet unsubscribe failure or malformed cleanup cannot prevent logout revocation', async () => {
+  for (const cleanup of [undefined, () => { throw Error('Wallet cleanup failed'); }]) {
+    const f = fixture();
+    f.wallet.features['standard:events'].on = () => cleanup;
+    await f.controller.signIn(f.wallet, address);
+    await f.controller.logout();
+    assert.equal(f.controller.signedIn(), false);
+    assert.equal(f.revoked, 1);
+  }
+});
+test('wrong builder identity from verification is rejected and revoked', async () => {
+  const f = fixture({ change: 'identity' });
+  await assert.rejects(f.controller.signIn(f.wallet, address), /identity mismatch/);
+  assert.equal(f.controller.signedIn(), false);
+  assert.equal(f.revoked, 1);
 });

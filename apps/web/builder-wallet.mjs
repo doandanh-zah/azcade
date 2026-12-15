@@ -50,7 +50,10 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
   }
   function invalidate() {
     generation += 1;
-    stop(); stop = () => {};
+    const unsubscribe = stop;
+    stop = () => {};
+    // Untrusted wallet cleanup must never prevent local/server session logout.
+    try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* Session cleanup continues. */ }
     // logout clears local state synchronously, even while revocation is pending.
     revocation = client.logout();
     revocation.catch(() => {});
@@ -96,6 +99,9 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
             !message.every((byte, index) => signed.signedMessage[index] === byte)) throw new Error('Wallet changed message');
         const result = await client.verify({ wallet: address, message: data.message, signature: base58(signed.signature) });
         guard(epoch);
+        if (result.builder?.wallet !== address || typeof result.builder?.id !== 'string' || !result.builder.id) {
+          throw new Error('Builder identity mismatch');
+        }
         return result;
       } catch (error) {
         await invalidate().catch(() => {});
