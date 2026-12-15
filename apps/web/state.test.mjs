@@ -62,3 +62,22 @@ test("hash deep links survive reload and reject unknown IDs/anchors", () => {
 test("all copied examples remain honest placeholders", () => {
   for (const value of Object.values(examples)) assert.match(value, /\[TBD/);
 });
+
+test("starting another draft preserves submitted games and reuses only drafts", async () => {
+  const { newDraft } = await import("./state.mjs");
+  const initial = createState();
+  assert.equal(newDraft(initial).id, "untitled");
+  const submitted = submitGame(initial, "untitled");
+  const next = newDraft(submitted);
+  assert.notEqual(next.id, "untitled");
+  assert.equal(
+    next.state.games.find((game) => game.id === "untitled").status,
+    "review",
+  );
+  assert.equal(next.state.games.length, 4);
+  assert.equal(newDraft(next.state).id, next.id);
+  assert.deepEqual(parseRoute(`#/submission/${next.id}`, next.state.games), {
+    page: "submission",
+    id: next.id,
+  });
+});

@@ -1,5 +1,6 @@
 import {
   createState,
+  newDraft,
   submitGame,
   metrics,
   parseRoute,
@@ -195,7 +196,7 @@ function submission(id) {
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
 function render() {
-  const route = parseRoute(location.hash);
+  const route = parseRoute(location.hash, state.games);
   const pages = {
     landing,
     quickstart,
@@ -251,14 +252,9 @@ app.addEventListener("click", async (event) => {
     announce("Mock data loaded");
   }
   if (action === "new") {
-    state = {
-      ...state,
-      preview: "normal",
-      games: state.games.map((game) =>
-        game.id === "untitled" ? { ...game, status: "draft" } : game,
-      ),
-    };
-    location.hash = "#/submission/untitled";
+    const draft = newDraft(state);
+    state = draft.state;
+    location.hash = `#/submission/${draft.id}`;
     render();
   }
   if (action === "submit") {
@@ -271,10 +267,16 @@ app.addEventListener("change", (event) => {
   if (event.target.id === "preview") {
     state = { ...state, preview: event.target.value };
     render();
+    document.querySelector("#preview")?.focus();
   }
 });
 window.addEventListener("hashchange", () => {
   window.scrollTo(0, 0);
   render();
+  document.querySelector("#main")?.focus({ preventScroll: true });
+});
+document.querySelector(".skip").addEventListener("click", (event) => {
+  event.preventDefault();
+  document.querySelector("#main")?.focus();
 });
 render();

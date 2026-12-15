@@ -36,7 +36,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root, "state.test.mjs")],
+  ["--test", resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);

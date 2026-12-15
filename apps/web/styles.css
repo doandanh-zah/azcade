@@ -599,10 +599,9 @@ footer {
   top: var(--spacing-7);
 }
 .docs-layout {
-  grid-template-columns: calc(var(--spacing-11) * 3 + var(--spacing-3)) minmax(
-      0,
-      1fr
-    ) calc(var(--spacing-11) * 3);
+  grid-template-columns:
+    calc(var(--spacing-11) * 3 + var(--spacing-3)) minmax(0, 1fr)
+    calc(var(--spacing-11) * 3);
 }
 .docs-content h1 {
   margin-block: var(--spacing-5) var(--spacing-7);
@@ -701,10 +700,9 @@ footer {
 .table-heading,
 .game-row {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(
-      0,
-      1fr
-    ) var(--spacing-7);
+  grid-template-columns:
+    minmax(0, 2fr) minmax(0, 1.25fr) minmax(0, 1fr) minmax(0, 1fr)
+    var(--spacing-7);
   gap: var(--spacing-5);
   align-items: center;
   padding: var(--spacing-5) var(--spacing-6);
@@ -963,9 +961,9 @@ select {
     line-height: var(--type-web-h1-line);
   }
   .docs-layout {
-    grid-template-columns: calc(
-        var(--spacing-11) * 3 + var(--spacing-3)
-      ) minmax(0, 1fr);
+    grid-template-columns:
+      calc(var(--spacing-11) * 3 + var(--spacing-3))
+      minmax(0, 1fr);
   }
   .toc {
     display: none;
@@ -1200,4 +1198,8 @@ select {
   .skeleton-icon {
     animation: none;
   }
+}
+
+.wallet {
+  color: var(--color-text-primary);
 }

@@ -62,7 +62,7 @@ export function metrics(games) {
     paint: games.reduce((total, game) => total + game.paint, 0),
   };
 }
-export function parseRoute(hash) {
+export function parseRoute(hash, games = initialGames) {
   const [path, anchor] = hash.replace(/^#\/?/, "").split("?section=");
   const parts = path.split("/");
   if (parts[0] === "quickstart")
@@ -74,10 +74,7 @@ export function parseRoute(hash) {
         ? anchor
         : "",
     };
-  if (
-    parts[0] === "submission" &&
-    initialGames.some((game) => game.id === parts[1])
-  )
+  if (parts[0] === "submission" && games.some((game) => game.id === parts[1]))
     return { page: "submission", id: parts[1] };
   if (parts[0] === "dashboard") return { page: "dashboard" };
   return { page: "landing" };
@@ -89,3 +86,21 @@ export const examples = {
   round: "// [TBD: sample from sdk/unity once its API is set]",
   sandbox: "[TBD: sandbox command]",
 };
+
+export function newDraft(state) {
+  const existing = state.games.find((game) => game.status === "draft");
+  if (existing)
+    return { state: { ...state, preview: "normal" }, id: existing.id };
+  const draft = {
+    id: `draft-${state.games.length + 1}`,
+    name: "Untitled game",
+    status: "draft",
+    paint: 0,
+    updated: "Today",
+    icon: null,
+  };
+  return {
+    state: { ...state, preview: "normal", games: [...state.games, draft] },
+    id: draft.id,
+  };
+}
