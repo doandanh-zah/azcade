@@ -28,8 +28,8 @@ async function authenticate(action) {
   render();
   try {
     if (action === "logout") {
-      await controller.logout();
-      authMessage = "Signed out. Your builder session was revoked.";
+      const result = await controller.logout();
+      authMessage = result?.data?.revoked === true ? "Signed out. Your builder session was revoked." : "Signed out.";
     } else {
       const wallet = registry.get().find(item => item.name === "Phantom");
       if (!wallet) throw new Error("missing-wallet");
