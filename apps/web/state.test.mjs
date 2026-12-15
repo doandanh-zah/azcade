@@ -81,3 +81,18 @@ test("starting another draft preserves submitted games and reuses only drafts", 
     id: next.id,
   });
 });
+
+test("publication previews preserve live pointer and reject inconsistent revision", async () => {
+  const { publicationExamples, publicationState } = await import("./state.mjs");
+  assert.deepEqual(publicationExamples.map(publicationState), ["approved", "publishing", "failed", "rejected", "withdrawn"]);
+  for (const game of publicationExamples) {
+    assert.deepEqual(parseRoute(`#/submission/${game.id}`, publicationExamples), { page: "submission", id: game.id });
+    if (game.id !== "pilot-withdrawn") assert.equal(game.publishedRevisionId, "mock-prior");
+    const state = { games: [game] };
+    assert.equal(submitGame(state, game.id), state);
+  }
+  const prior = publicationExamples[0];
+  assert.throws(() => publicationState({ ...prior, publication: { state: "live", revisionId: prior.revisionId } }), /not current/);
+  assert.throws(() => publicationState({ ...prior, publication: { state: "failed", revisionId: "other" } }), /mismatch/);
+  assert.equal(publicationExamples[4].publishedRevisionId, null);
+});

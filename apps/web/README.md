@@ -38,3 +38,14 @@ must use a separate transport that never receives the builder bearer token.
 Run `node --test builder-client.test.mjs` from this folder. These injected transport
 tests do not establish a deployed backend, real wallet acceptance, APK validation,
 publication or a working pilot MVP.
+
+## Approved publication-state previews
+
+After MOCK sign-in, Dashboard's Publication previews links open the five approved
+#92 states. Deep links use `#/submission/pilot-approved`, `pilot-publishing`,
+`pilot-failed`, `pilot-rejected` and `pilot-withdrawn` with that submission prefix.
+A signed-out deep link keeps its destination after mock sign-in.
+Review state, publication state and previous live pointer are separate MOCK
+fixtures. No builder publish/retry control, real upload, wallet or API is enabled.
+Artifact identity is explicitly TBD; rewards and external store approval remain
+separate from publication. Existing four-state demos remain available.

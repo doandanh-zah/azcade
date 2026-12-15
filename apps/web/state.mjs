@@ -104,3 +104,38 @@ export function newDraft(state) {
     id: draft.id,
   };
 }
+
+// MOCK fixtures, separate from the legacy four-state demo and its metrics.
+export const publicationExamples = [
+  ["approved", "approved", null],
+  ["publishing", "approved", "publishing"],
+  ["failed", "approved", "failed"],
+  ["rejected", "rejected", null],
+  ["withdrawn", "approved", "withdrawn"],
+].map(([id, review, publication]) => ({
+  id: `pilot-${id}`, name: "Block Bloom", icon: "block-bloom-icon.png",
+  revisionId: `mock-${id}`, review: { state: review },
+  publication: publication ? { state: publication, revisionId: `mock-${id}` } : null,
+  publishedRevisionId: id === "withdrawn" ? null : "mock-prior",
+}));
+export function publicationState(game) {
+  const review = game.review?.state, publication = game.publication;
+  if (review === "rejected" && !publication) return "rejected";
+  if (review !== "approved") throw new Error("Unsupported mock review state");
+  if (!publication) return "approved";
+  if (publication.revisionId !== game.revisionId) throw new Error("Revision mismatch");
+  if (["publishing", "failed", "withdrawn"].includes(publication.state)) return publication.state;
+  if (publication.state === "live" && game.publishedRevisionId === game.revisionId) return "live";
+  throw new Error("Publication is not current");
+}
+export const publicationLabels = {
+  approved: "Approved awaiting publication", publishing: "Publishing",
+  failed: "Publication failed", rejected: "Rejected", withdrawn: "Withdrawn",
+};
+export const publicationMessages = {
+  approved: "Approved. Waiting for an authorized publisher to validate the destination and publish this revision.",
+  publishing: "Approved. Publication is pending. Recover the same publication operation before retrying; do not create a second attempt while confirmation is uncertain.",
+  failed: "Approved. Publication did not complete. MOCK failure: destination validation failed. An authorized publisher may retry after fixing the cause.",
+  rejected: "Rejected. MOCK reason: required artifact or listing checks did not pass. Create a new revision to address feedback; this rejected snapshot remains unchanged.",
+  withdrawn: "Withdrawn. This revision is no longer in the active catalog. New download resolutions stop; previously issued signed URLs may remain valid until expiry.",
+};
