@@ -207,9 +207,10 @@ evidence does not verify draft intake, storage or publication; no APK or Stage 2
 All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
 
 - `GameRecord` has `{id,ownerId,slug,draftRevisionId,publishedRevisionId,updatedAt}`. Both revision pointers are nullable. The server controls owner, slug uniqueness and pointers.
-- `Revision` has `{id,gameId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata is `DraftMetadata` below, with all eight keys present even when incomplete. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalization allocates an artifact record, then includes the current validation projection.
+- `Revision` has `{id,gameId,predecessorRevisionId,version,metadata,artifact,review,publication,submittedAt,createdAt}`. Required `predecessorRevisionId` is `string | null`: null for the initial revision, and the owned `baseRevisionId` for a successor. `version` is a positive integer concurrency version, initialized to 1; `submittedAt` is nullable. Metadata is `DraftMetadata` below, with all eight keys present even when incomplete. Art must resolve to validated approved assets, not arbitrary server-fetched URLs. `artifact` is null until finalization allocates an artifact record, then includes the current validation projection.
 - `Artifact` has `{id,byteLength,sha256,packageName,versionName,versionCode,signingCertificateSha256,validationStatus}`. Hashes are lowercase SHA-256 hex, versions are server-extracted APK values, `versionCode` is a positive safe integer. A single signing certificate is proposed for the pilot; unsupported signer changes require a reviewed migration policy. Validation is `pending`, `passed` or `failed` with `failure: null | {code,message}` containing sanitized details. `id`, `byteLength` and `validationStatus` are always present. `sha256`, `packageName`, `versionName`, `versionCode` and `signingCertificateSha256` are nullable until verified; failed extraction may leave them null. Passed validation requires all identity fields nonnull. `failure` is nonnull only when failed. Declared upload hashes are claims, never verified identity. Only the server sets these fields from the stored bytes.
-- `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; feedback is an array of `{id,revisionId,message,createdAt}`, decisionId is nullable. Immutable audit records also preserve actor, action and prior decision. Builders cannot overwrite feedback.
+- `Feedback` has `{id,revisionId,message,createdAt}`. `Review` has `{state,feedback,decisionId}` with state `draft`, `inReview`, `changesRequested`, `rejected` or `approved`; `feedback` is the latest actual decision's `Feedback[]`, or `[]` before a decision. `decisionId` references that latest actual decision, or null before one exists. Do not manufacture decision records for draft creation or submission. Builders cannot overwrite feedback.
+- `ReviewDecision` has exactly `{id,revisionId,outcome,feedback,createdAt}`, with outcome `approve`, `requestChanges` or `reject` and `feedback: Feedback[]`. Review reads return exactly `{review:Review,decisions:ReviewDecision[]}`. `decisions` preserves immutable history in ascending `createdAt`, then `id` order, and is empty before any decision. Actor identity and capability remain in private admin audit records and are never exposed in these client DTOs. This explicit history shape and predecessor field are proposals requiring FE agreement, not claims of deployed support.
 - `Publication` has `{id,version,state,revisionId,destination,updatedAt,failure}`; `version` is its positive integer concurrency version, initialized to 1; the whole object is null before a publish attempt. State is `publishing`, `failed`, `live` or `withdrawn`. Destination is null until verified and failure is null except on definitive failure. Review decisions and publication attempts are separate records, including failed retries.
 
 Submitted metadata and artifact identity are immutable. Only an unsubmitted draft can be patched. Changes requested or rejection permits a new draft revision linked to its predecessor; the old snapshot and decision remain. Approval covers exactly one hash and revision. An edit, new review or failed publication must never remove the previous live revision. Publish validates the replacement first, then atomically switches the public pointer. Poll and retry the same publication ID after transport uncertainty.
@@ -274,7 +275,7 @@ replaces all eight keys; omitted keys are errors, not preserved values. One
 unsubmitted active draft per game is allowed. Creating a successor requires an
 owned immutable `baseRevisionId` in `changesRequested`, `rejected` or `approved`
 and no existing unsubmitted draft (otherwise 409). Clone its metadata into the
-new draft with predecessor retained and artifact null; never copy validation
+new draft with `predecessorRevisionId` equal to that `baseRevisionId` and artifact null; never copy validation
 approval. Existing live revision stays live. No synthetic review-decision route
 is added.
 
@@ -303,17 +304,17 @@ are not server-issued preconditions. Individual revision GET responses include e
 |---|---|
 | `GET /v1/dev/metadata-options` | Approved options as specified above |
 | `GET /v1/dev/games` | `GameRecord[]` |
-| `POST /v1/dev/games` | `{name}` creates game and draft; 201 `{game,revision}` |
+| `POST /v1/dev/games` | `{name}` creates game and initial draft (`predecessorRevisionId:null`); 201 `{game,revision}` |
 | `GET /v1/dev/games/:id` | `{game,revision,livePublication}`; nullable pointers remain null |
-| `GET /v1/dev/games/:id/revisions` | `Revision[]`, including predecessor and decision history |
-| `POST /v1/dev/games/:id/revisions` | `{baseRevisionId}` creates the next draft from an owned immutable revision; 201 `Revision` |
+| `GET /v1/dev/games/:id/revisions` | `Revision[]`, each with required `predecessorRevisionId` and current `review`; full decision history uses the review GET below |
+| `POST /v1/dev/games/:id/revisions` | `{baseRevisionId}` creates the next draft from an owned immutable revision; 201 `Revision` with `predecessorRevisionId: baseRevisionId` |
 | `GET /v1/dev/games/:id/revisions/:revisionId` | `Revision` and ETag |
 | `PATCH /v1/dev/games/:id/revisions/:revisionId` | `{metadata}` replaces draft metadata; `Revision` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads` | `{byteLength,sha256}` reserves a private staging object and signed upload; 201 `{uploadId,uploadUrl,expiresAt}` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads/:uploadId/finalize` | `{}` starts validation; 202 `{artifactId,status:"pending"}` |
 | `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | 202 `Artifact` while pending, 200 when passed or failed; 404 before allocation |
 | `POST /v1/dev/games/:id/submit` | `{revisionId}` snapshots a validated draft; `{revisionId,review}` |
-| `GET /v1/dev/games/:id/revisions/:revisionId/review` | `Review` and immutable decision history |
+| `GET /v1/dev/games/:id/revisions/:revisionId/review` | `{review:Review,decisions:ReviewDecision[]}` in the exact history shape above |
 | `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
 | `POST /v1/admin/games/:id/revisions/:revisionId/publications` | `{}` requests approved artifact publication; 202 `Publication` |
 | `GET /v1/admin/games/:id/publications/:publicationId` | `Publication` and publication ETag for admin recovery and withdrawal |
