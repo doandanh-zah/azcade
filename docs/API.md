@@ -188,6 +188,17 @@ Propose a one-hour signed builder session with distinct issuer, audience, signin
 
 Each pilot game has one owner subject representing its team's nominated wallet. No invitations, role self-assignment, ownership transfer or wallet recovery until separately specified. Admin reviewer and publisher capabilities are provisioned server-side and may both belong to Zah. Admin sessions use their own audience and authorization, never a builder token with a client-selected role. Reject player tokens at builder/admin endpoints and builder tokens at player/admin endpoints. A wallet proof alone does not establish game authorship or distribution rights. Shared crypto primitives from [#84](https://github.com/doandanh-zah/azcade/pull/84) may be reused after review, but its fixed mainnet identity context and mandatory SGT verifier cannot be used unchanged for builders. Auth configuration needs a separate environment-doc update before implementation.
 
+The named azcade-dev hosted acceptance profile is an explicit development-only
+exception to manual configuration. It applies only to the pinned provider project
+URL, never production or an unknown project/mode. Explicit settings, including
+auth disabled, take precedence. Public defaults select devnet and the project
+HTTPS SIWS/test origin. Database credentials remain provider environment values.
+A missing independent builder key may be derived with HKDF-SHA256 from a verified
+private provider secret environment value, with project/builder-purpose separation.
+Public/anon or malformed roots fail closed. Provider-root rotation invalidates
+these sessions. Real frontend origin and hosted peer/TLS acceptance must still be
+verified before FE integration; no APK or Stage 2 activation is implied.
+
 ### Immutable records and portal states
 
 All builder resources use opaque IDs. A game ID differs from its catalog slug. Timestamps use ISO UTC. The following fields are required unless nullable or optional is stated.
