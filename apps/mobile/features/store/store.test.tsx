@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { afterEach, expect, it, vi } from 'vitest'
 import { imageSource } from './catalog'
+import { RoundNotice } from './round'
 import { mockArt } from './mock-art'
 import GameRoute from '@/app/game'
 import Home from '@/app/home'
@@ -17,7 +18,7 @@ vi.mock('expo-router', () => ({
   router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => params,
-  useSitemap: () => ({ children: [{ href: '/device-game' }] }),
+  useSitemap: () => ({ children: [{ href: '/device-game' }, { href: '/achievements' }] }),
 }))
 
 afterEach(async () => {
@@ -133,10 +134,60 @@ it('returns Home during a delayed poll and leaves the next game free of the old 
   expect(screen.queryByText('+10 paint')).toBeNull()
 })
 
-it('bundles every catalog icon and cover and preserves remote image URLs', async () => {
-  const discovery = await createMockClient({ latencyMs: 0 }).getDiscovery()
-  for (const game of [...discovery.topCharts, ...discovery.topPaid]) {
-    for (const ref of [game.icon, game.keyArt]) {
+it('expires a result after five seconds without navigation', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  try {
+    const cache = new QueryClient()
+    cache.setQueryData(['round-notice'], {
+      owner: 'game',
+      kind: 'paintEarned',
+      title: '+10 paint',
+      body: 'Comet Courier',
+    })
+    const screen = await render(
+      <QueryClientProvider client={cache}>
+        <RoundNotice owner="game" />
+      </QueryClientProvider>,
+    )
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(4999)
+    })
+    expect(screen.getByText('+10 paint')).toBeTruthy()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(cache.getQueryData(['round-notice'])).toBeNull()
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    expect(screen.queryByText('+10 paint')).toBeNull()
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('keeps an empty achievement list closed', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  vi.spyOn(client, 'getAchievements').mockResolvedValue([])
+  setClient(client)
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <GameRoute />
+    </QueryClientProvider>,
+  )
+  await fireEvent.press(await screen.findByText('See all'))
+  expect(router.push).not.toHaveBeenCalled()
+})
+
+it('bundles both approved screenshots, game art and device icons and preserves remote image URLs', async () => {
+  const client = createMockClient({ latencyMs: 0 })
+  await client.deviceGames.setEnabled(true)
+  for (const { icon } of (await client.deviceGames.list()).games) {
+    expect(icon.kind === 'mock' && mockArt[icon.key] !== undefined).toBe(true)
+  }
+  for (const game of await client.getGames()) {
+    expect(game.screenshots).toHaveLength(2)
+    for (const ref of [game.icon, game.keyArt, ...game.screenshots]) {
       expect(ref.kind === 'mock' && mockArt[ref.key] !== undefined).toBe(true)
     }
   }
