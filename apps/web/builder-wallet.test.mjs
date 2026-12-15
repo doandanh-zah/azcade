@@ -115,3 +115,21 @@ test('late registration and unregister update discovery without wallet connectio
   assert.deepEqual(registry.get(), []);
   registry.dispose();
 });
+test('fresh wallet consent chooses its sole account without a second connect', async () => {
+  const f = fixture();
+  f.wallet.accounts = [];
+  const connect = f.wallet.features['standard:connect'].connect;
+  let calls = 0;
+  f.wallet.features['standard:connect'].connect = async () => { calls++; return connect(); };
+  await f.controller.signIn(f.wallet);
+  assert.equal(calls, 1);
+  assert.equal(f.controller.signedIn(), true);
+  const multiple = fixture();
+  const original = multiple.wallet.features['standard:connect'].connect;
+  multiple.wallet.features['standard:connect'].connect = async () => {
+    const { accounts } = await original();
+    return { accounts: [...accounts, { ...accounts[0], address: 'synthetic-second' }] };
+  };
+  await assert.rejects(multiple.controller.signIn(multiple.wallet), /Unsupported account/);
+  assert.equal(multiple.calls.length, 0);
+});

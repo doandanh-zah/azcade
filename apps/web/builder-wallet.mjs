@@ -73,9 +73,11 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
         if (!connect || !events || !signer) throw new Error('Unsupported wallet');
         const connected = await connect.connect();
         guard(epoch);
-        const account = connected.accounts.find(item => item.address === address);
+        const account = address === undefined && connected.accounts.length === 1
+          ? connected.accounts[0] : connected.accounts.find(item => item.address === address);
         if (!account || !account.chains.includes('solana:devnet') ||
             !account.features.includes('solana:signMessage')) throw new Error('Unsupported account');
+        address = account.address;
         if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) throw new Error('Invalid wallet address');
         stop = events.on('change', () => { invalidate(); });
         const { data } = await client.challenge(address);
