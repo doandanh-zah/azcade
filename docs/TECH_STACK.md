@@ -6,20 +6,20 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 
 | Layer | Choice | Why | Pinned version |
 |---|---|---|---|
-| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | [TBD at scaffold] |
-| Real-time canvas | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Free, millisecond pixel writes, state commits back to Solana | [TBD at scaffold] |
-| Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | [TBD at scaffold] |
-| Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | [TBD at scaffold] |
-| Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | [TBD at scaffold] |
+| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | 1.0.2 (decision 0005, lockfile at scaffold) |
+| Real-time canvas | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Free, millisecond pixel writes, state commits back to Solana | 0.18.2, `anchor` feature (decision 0005, lockfile at scaffold) |
+| Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | Expo SDK 58 (`expo` 58.1.3), React Native 0.88.2, React 19.3.0. Template `expo-kit-minimal` from `solana-mobile` CLI 0.7.0 |
+| Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | `@solana-mobile/seeker-connect-react-native` 0.2.0 (the template's wallet SDK, built on MWA); MWA protocol `@solana-mobile/mobile-wallet-adapter-protocol` and `-protocol-kit` 3.0.3 through `@wallet-ui/react-native-kit` 4.4.2 |
+| Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | 2.14.0 |
 | Device identity | Seeker Genesis Token check (Helius DAS / token accounts) + Sign-In With Solana | One device = one player | n/a |
-| API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | [TBD at scaffold] |
+| API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | Hono 5.0.3 (`supabase/functions/api/deno.lock`), local Deno 2.9.8, Supabase CLI 3.6.0. Native Deno check, test, lint and fmt for the Edge foundation |
 | Database | Supabase Postgres | Sessions, games, dev submissions, analytics | n/a |
 | Game SDK | Unity C# package | Most indie mobile games are Unity | [TBD at scaffold] |
 | RPC | Helius (devnet) | DAS API for SGT checks, reliable RPC | n/a |
 | Web (landing, dev portal later) | Vercel | Static and light pages only | n/a |
-| Package manager (TS) | pnpm workspaces | One lockfile for TS packages | [TBD at scaffold] |
-| Tests | `anchor test` (program), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | n/a |
-| Lint and format | ESLint + Prettier (TS), `cargo fmt` + `cargo clippy` (Rust) | Standard per language | n/a |
+| Package manager (TS) | pnpm | Season 0: one lockfile per app (`apps/mobile/pnpm-lock.yaml`), because the area guard blocks root workspace files (frontend orchestrator decision on #25) | 12.17.0 (`apps/mobile`) |
+| Tests | `anchor test` (program), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | Vitest 5.1.2 (`apps/mobile`) |
+| Lint and format | ESLint + Prettier (TS), `cargo fmt` + `cargo clippy` (Rust) | Standard per language | ESLint 9.39.5 + `eslint-config-expo` 58.0.4, Prettier 3.10.2, TypeScript 6.0.3 (`apps/mobile`) |
 
 ## Not allowed without a decision record
 

@@ -3,6 +3,8 @@
 Status: accepted (onchain default 1 replaced by 0003)
 Date: 2026-12-12
 
+Note (2026-12-14): partly replaced by 0007. Factions, faction colors and the 128 x 128 canvas (default 3) no longer apply.
+
 ## Context
 
 A competitor and feasibility draft proposed a sponsor-first model, a web or HTML5 prototype, and a hybrid canvas (offchain ledger with hashes anchored onchain). Those conflict with earlier founder decisions. The founder also picked a new brand.

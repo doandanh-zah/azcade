@@ -1,0 +1,11 @@
+{
+  "imports": { "hono": "npm:hono@5.0.3" },
+  "compilerOptions": { "strict": true },
+  "fmt": { "semiColons": false, "singleQuote": true },
+  "tasks": {
+    "check": "deno check index.ts ../../../services/api/app.ts ../../../services/api/app.test.ts",
+    "test": "deno test ../../../services/api/app.test.ts",
+    "lint": "deno lint index.ts ../../../services/api",
+    "format:check": "deno fmt --check index.ts deno.json ../../../services/api"
+  }
+}

@@ -2,19 +2,19 @@
 
 **Many games. One world.** A community-powered mobile game publisher for Solana Mobile. Player app: Azcade Lobby.
 
-Win a verified round in any game in the hub, earn paint, and spray it on one live onchain canvas for your faction. Indie devs get their Android games published on the Solana dApp Store and paid in USDC, with full credit.
+Find games in the Azcade Lobby store, play, earn paint, and spray it on one live onchain world map that every player shares. Indie devs ship their Android games through the builder web portal, get them published on the Solana dApp Store and paid in USDC, with full credit.
 
 > Status: pre-alpha. Docs and contracts first, code next. Devnet only.
 
 ## How it works
 
 1. Sign in on a Seeker. One Seeker Genesis Token = one player.
-2. Join a faction for the season.
-3. Play games in the hub. Wins earn paint (daily cap, enforced onchain).
-4. Spray paint on the shared canvas. Updates are live for everyone, powered by MagicBlock Ephemeral Rollups.
-5. Season ends: factions get results, players get a badge, devs get paid from the Season Pass pool.
+2. Discover games in the store.
+3. Play. Verified rounds and achievements earn paint (daily cap, enforced onchain).
+4. Spray paint on the shared world map in any of 32 colors. Updates are live for everyone, powered by MagicBlock Ephemeral Rollups.
+5. Season ends: players are ranked by pixels sprayed and get a badge, devs get paid from the Season Pass pool.
 
-No token. Paint cannot be bought, sold or transferred. Season Pass is cosmetic only.
+Paint is a non-transferable token in your wallet: it cannot be bought, sold or transferred. There is no tradable token. Season Pass is cosmetic only.
 
 ## Repo layout
 
