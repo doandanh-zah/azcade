@@ -1,4 +1,9 @@
 import { Hono } from 'hono'
+import {
+  type BuilderHttpOptions,
+  type BuilderRuntime,
+  installBuilderRoutes,
+} from './builder/auth/routes.ts'
 
 export interface ApiEnvironment {
   cluster: 'devnet'
@@ -35,8 +40,12 @@ function isPublicKey(value: string): boolean {
   return bytes + (value.match(/^1*/)?.[0].length ?? 0) === 32
 }
 
-export function createApp(environment: ApiEnvironment) {
-  const app = new Hono().basePath('/api')
+export function createApp(
+  environment: ApiEnvironment,
+  builder?: BuilderHttpOptions,
+) {
+  const app = new Hono<BuilderRuntime>().basePath('/api')
+  installBuilderRoutes(app, builder)
   app.get('/v1/health', (context) => context.json({ ok: true, ...environment }))
   app.notFound((context) =>
     context.json(

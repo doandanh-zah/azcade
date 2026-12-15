@@ -84,3 +84,43 @@ is reported ignored. Stop the disposable cluster after testing. Verified locally
 with PostgreSQL 15.15: competing consumes, stable identities, exact timestamps,
 wrong context, expiry, session lookup/revocation and sanitized failure. This is
 not evidence of Supabase deployment, Edge Runtime compatibility or browser E2E.
+
+## HTTP route adapter
+
+`createApp(environment, builderOptions)` registers POST routes under
+`/api/v1/dev/auth/challenge`, `/verify` and `/logout`. Without explicitly
+enabled options containing the builder auth core, durable limiter and exact
+HTTPS portal origin, these routes return `503 PILOT_NOT_ACTIVE`. The Supabase
+entrypoint does not configure these dependencies yet, so this does not activate
+hosted sign-in.
+
+The serving runtime must pass a server-derived, opaque 64-character lowercase
+hex client key as the Hono binding `trustedBuilderClientKey` on each request.
+The request's forwarding headers are never used as authority. The injected
+limiter's `take(key)` must atomically share the ten-per-minute budget across
+challenge, verify and logout, returning `{allowed,retryAfter}`. Successful SQL
+decisions return zero wait. Denied decisions require a one-to-sixty second retry
+interval. Missing trusted identity returns 503; limiter failure returns a
+generic 500. There is no runtime memory-store or unlimited fallback.
+
+CORS allows only the configured HTTPS portal origin, POST and the Authorization
+and Content-Type headers. Preflights perform no auth operation or budget debit.
+Responses use `Cache-Control: no-store` and `Vary: Origin`. Auth JSON bodies are
+bounded to 8 KiB and reject extra fields. Logout accepts an empty request or
+`{}`, uses the bearer token and preserves the core's idempotent revocation
+semantics.
+
+From the SSD repo root, explicitly run the route suite:
+
+```bash
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno check --config supabase/functions/api/deno.json services/api/builder/auth/routes.test.ts
+deno test --config supabase/functions/api/deno.json services/api/builder/auth/routes.test.ts
+```
+
+Tests include the current FE builder client over real Hono request handling,
+native synthetic Ed25519 proofs, concurrent replay, CORS, strict bodies and
+fail-closed limiter behavior. Stores and limiter in this HTTP suite are
+test-only injections. PostgreSQL integration is verified separately by the
+adapter tests. No production IP-source, durable limiter, environment bootstrap,
+browser-wallet or hosted Edge Runtime acceptance is implied by the route tests.
