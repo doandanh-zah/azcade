@@ -11,18 +11,20 @@ and merged [PR #37](https://github.com/doandanh-zah/azcade/pull/37).
 |---|---|---|
 | Solana RPC (public, low limits) | `https://api.devnet.solana.com` | n/a |
 | Helius RPC | `https://devnet.helius-rpc.com/?api-key=$HELIUS_API_KEY` | `https://mainnet.helius-rpc.com/?api-key=$HELIUS_API_KEY`, SGT reads only |
-| MagicBlock Magic Router (send all program txs here) | `https://devnet-router.magicblock.app` | Not authorized |
-| MagicBlock Ephemeral Rollup, Asia (closest to Vietnam) | `https://devnet-as.magicblock.app` | Not authorized |
-| ER Asia validator identity (for delegation) | `MAS1Dt9qreoRMQ14YQuhg8UTZMMzDdKhmkZMECCzk57` | Not authorized |
-
-Source: MagicBlock docs (Ephemeral Rollups RPC and Magic Router pages). Re-check these URLs against the docs before each hackathon submission, they can change.
+| Magic Router, legacy/inactive | No runtime default | Not authorized |
+| Ephemeral Rollup, legacy/inactive | No runtime default | Not authorized |
+| Delegation validator, legacy/inactive | No validator configured | Not authorized |
 
 Execution status follows [ONCHAIN.md](ONCHAIN.md) and proposed
-[decision 0008](decisions/0008-paint-token-and-canvas-onchain.md). The endpoints
-above retain the earlier ER configuration for reference. Their presence does
-not enable delegation, Router sends or ER subscriptions. The base-layer proposal
-is also blocked until its approval, coordination and devnet verification. Keep
-transaction routing disabled until the approved execution path is implemented.
+[decision 0008](decisions/0008-paint-token-and-canvas-onchain.md). The Season 0
+handoff specifies sponsored Solana base-layer transactions and Solana account
+reads and event indexing. It has no ER, Router, delegation or daily commit cron.
+The legacy variables are inactive and are not required auth configuration.
+
+Decision 0008 is still marked proposed. Publishing that design and its handoff
+does not establish approval or devnet verification. Keep real chain execution
+blocked until those gates and cross-area coordination are complete. Do not
+reactivate the earlier ER path as a fallback.
 
 Use a separate Helius client for identity reads. Never route a transaction,
 airdrop or unrelated query through the mainnet endpoint. Never log the endpoint
@@ -37,9 +39,9 @@ All variables are listed in `.env.example`. Never commit real values.
 | `AZCADE_SSD_ROOT` | local machine | no | Code folder on the external SSD, e.g. `/Volumes/<SSD name>/Developer`. All repos live under it (AGENTS.md 1.4) |
 | `SOLANA_CLUSTER` | all | no | `devnet` (only allowed value for now) |
 | `HELIUS_API_KEY` | api | yes | Server-only Helius credential, also used by the isolated mainnet SGT reader |
-| `MAGIC_ROUTER_URL` | api, app | no | Earlier ER-path endpoint, inactive pending execution approval |
-| `ER_RPC_URL` | app | no | Earlier ER-path subscriptions, inactive pending execution approval |
-| `ER_VALIDATOR` | program scripts | no | Earlier delegation identity, inactive pending execution approval |
+| `MAGIC_ROUTER_URL` | api, app | no | Earlier ER-path endpoint, inactive, no runtime default |
+| `ER_RPC_URL` | app | no | Earlier ER-path subscriptions, inactive, no runtime default |
+| `ER_VALIDATOR` | program scripts | no | Earlier delegation identity, inactive, no runtime default |
 | `AZCADE_PROGRAM_ID` | api, app, sdk | no | Deployed program id |
 | `USDC_MINT` | api, program scripts | no | USDC mint for the cluster (devnet test mint) |
 | `SGT_MINT_AUTHORITY` | api | no | Legacy placeholder, insufficient to establish genuine SGT ownership. No default authority is defined here. See the verification policy below |
@@ -50,7 +52,7 @@ All variables are listed in `.env.example`. Never commit real values.
 | `SESSION_JWT_SECRET` | api | yes | Random server-only HS256 session signing secret, at least 32 UTF-8 bytes. No default or client exposure |
 | `DEV_SGT_ALLOWLIST_ENABLED` | api | no | `false` by default. Only exact `true` in `AZCADE_ENV=dev` may enable the explicit development path |
 | `DEV_SGT_ALLOWLIST_JSON` | api | yes | Defaults to `[]`. Server-only JSON array of explicit test wallet and isolated synthetic SGT mint bindings |
-| `INTERNAL_API_KEY` | api, cron | yes | Protects `/internal/*` routes |
+| `INTERNAL_API_KEY` | api | yes | Protects authorized `/internal/*` routes, not a daily ER commit cron |
 | `SUPABASE_URL` | api | no | Supabase project URL |
 | `SUPABASE_SERVICE_ROLE_KEY` | api | yes | Server-side DB access. Never ship to the app. |
 | `EXPO_PUBLIC_API_URL` | app | no | Base URL of the API |

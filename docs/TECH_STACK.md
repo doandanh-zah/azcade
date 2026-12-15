@@ -7,7 +7,7 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | Layer | Choice | Why | Pinned version |
 |---|---|---|---|
 | Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | 1.0.2 (decision 0005, lockfile at scaffold) |
-| Real-time canvas | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Free, millisecond pixel writes, state commits back to Solana | 0.18.2, `anchor` feature (decision 0005, lockfile at scaffold) |
+| Earlier canvas execution, legacy/inactive | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Historical 0005 input, no current runtime integration or ER fallback | 0.18.2, `anchor` feature, historical pin only |
 | Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | Expo SDK 58 (`expo` 58.1.3), React Native 0.88.2, React 19.3.0. Template `expo-kit-minimal` from `solana-mobile` CLI 0.7.0 |
 | Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | `@solana-mobile/seeker-connect-react-native` 0.2.0 (the template's wallet SDK, built on MWA); MWA protocol `@solana-mobile/mobile-wallet-adapter-protocol` and `-protocol-kit` 3.0.3 through `@wallet-ui/react-native-kit` 4.4.2 |
 | Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | 2.14.0 |
@@ -42,7 +42,9 @@ Server-only keys, exact deployment domain/URI and production-disabled dev
 allowlisting are required. This change adds no dependency.
 
 [Decision 0008](decisions/0008-paint-token-and-canvas-onchain.md) proposes replacing
-the earlier ER path with sponsored Solana base-layer execution. Its presence in
-the repo does not approve or verify that path. Keep chain integration blocked
-until the proposal is approved, coordinated and verified on devnet. Existing ER
-version pins are historical inputs, not permission to enable the old design.
+the earlier ER path with sponsored Solana base-layer execution. The contract
+handoff specifies Solana account reads and event indexing, with no ER, Router,
+delegation or daily commit cron. The proposal remains marked proposed. Its
+presence in the repo does not approve or verify that path. Keep chain integration
+blocked until the proposal is approved, coordinated and verified on devnet.
+Existing ER version pins are historical inputs, not a runtime fallback.
