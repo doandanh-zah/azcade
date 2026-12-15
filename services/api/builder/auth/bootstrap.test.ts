@@ -186,3 +186,88 @@ Deno.test({
     }
   },
 })
+
+Deno.test('startup diagnostics contain only fixed stages and public setting names', async () => {
+  const secret = crypto.randomUUID() + crypto.randomUUID()
+  const events: string[] = []
+  const env: Record<string, string> = {
+    SOLANA_CLUSTER: 'devnet',
+    AZCADE_ENV: 'dev',
+    BUILDER_AUTH_ENABLED: 'true',
+    BUILDER_PORTAL_ORIGIN: 'https://builder.example.invalid',
+  }
+  const runtime = await createBuilderRuntime((name) => env[name], {
+    onDiagnostic: (code) => events.push(code),
+  })
+  await runtime.close()
+  assert(events.join(',') === 'missing_BUILDER_SESSION_SECRET,startup_config')
+  env.BUILDER_SESSION_SECRET = secret
+  env.BUILDER_DATABASE_URL = 'not-a-connection:' + secret
+  const invalid = await createBuilderRuntime((name) => env[name], {
+    onDiagnostic: (code) => events.push(code),
+  })
+  await invalid.close()
+  assert(events.slice(-2).join(',') === 'database_config,startup_store')
+  assert(!JSON.stringify(events).includes(secret))
+  const brokenSink = await createBuilderRuntime((name) => env[name], {
+    onDiagnostic: () => {
+      throw new Error(secret)
+    },
+  })
+  assert(
+    (await brokenSink.fetch(
+      new Request('http://localhost/api/v1/dev/auth/challenge', {
+        method: 'POST',
+      }),
+    )).status === 503,
+  )
+  await brokenSink.close()
+})
+Deno.test('non-dev and unpinned runtime diagnostics are silent by default', async () => {
+  const original = console.info
+  const output: unknown[][] = []
+  console.info = (...args) => {
+    output.push(args)
+  }
+  try {
+    for (const mode of ['prod', 'dev']) {
+      const env: Record<string, string> = {
+        SOLANA_CLUSTER: 'devnet',
+        AZCADE_ENV: mode,
+        BUILDER_AUTH_ENABLED: 'true',
+        SUPABASE_URL: 'https://unrelated.example.invalid',
+      }
+      const runtime = await createBuilderRuntime((name) => env[name])
+      await runtime.close()
+    }
+    assert(output.length === 0)
+  } finally {
+    console.info = original
+  }
+})
+
+Deno.test('pinned dev logs fixed diagnostics without configuration values', async () => {
+  const original = console.info
+  const output: unknown[][] = []
+  console.info = (...args) => {
+    output.push(args)
+  }
+  try {
+    const env: Record<string, string> = {
+      SOLANA_CLUSTER: 'devnet',
+      AZCADE_ENV: 'dev',
+      BUILDER_AUTH_ENABLED: 'true',
+      SUPABASE_URL: 'https://tcqqicjicarycfwxbpks.supabase.co',
+    }
+    const runtime = await createBuilderRuntime((name) => env[name])
+    await runtime.close()
+    assert(
+      JSON.stringify(output) === JSON.stringify([
+        ['azcade_builder_startup', 'missing_BUILDER_PORTAL_ORIGIN'],
+        ['azcade_builder_startup', 'startup_config'],
+      ]),
+    )
+  } finally {
+    console.info = original
+  }
+})
