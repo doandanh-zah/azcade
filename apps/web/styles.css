@@ -1227,3 +1227,12 @@ select {
   .pilot-heading .game-name { flex-direction: column; align-items: flex-start; width: 100%; }
   .pilot-heading .primary { margin-left: auto; }
 }
+
+.pilot-content { font-weight: var(--type-web-body-weight); }
+.pilot-note h2 { font-weight: var(--type-ui-eyebrow-weight); }
+.pilot-note .muted, .pilot-note p.caption { color: var(--color-text-muted); }
+.pilot-heading .primary { color: var(--color-text-onAccent); }
+@media (min-width: 900px) {
+  .pilot-workspace, .pilot-page .header-inner { width: calc(100% - var(--spacing-11) * 2); }
+  .pilot-workspace { gap: var(--spacing-9); }
+}

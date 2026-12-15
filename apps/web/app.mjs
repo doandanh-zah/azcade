@@ -217,6 +217,7 @@ function render() {
     dashboard,
     submission: () => submission(route.id),
   };
+  document.body.classList.toggle("pilot-page", Boolean(route.id?.startsWith("pilot-")));
   app.innerHTML = header() + pages[route.page]();
   document.title = `${route.page === "landing" ? "AZCADE" : route.page === "quickstart" ? "Quickstart" : route.page === "dashboard" ? "My games" : "Submission"} · AZCADE for builders`;
   if (route.page === "quickstart" && route.anchor)
