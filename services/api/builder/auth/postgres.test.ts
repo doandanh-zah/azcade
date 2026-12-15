@@ -291,15 +291,18 @@ Deno.test('unapproved URL formats fail closed with fixed private diagnostics', (
       '?sslmode=require&%73slmode=verify-full',
     ].map((query): [string, string] => [base + query, 'query']),
     ...[
-      'disable',
-      'allow',
-      'prefer',
-      'verify-ca',
-      '',
-      'REQUIRE',
-      'private-marker',
-    ]
-      .map((mode): [string, string] => [base + '?sslmode=' + mode, 'value']),
+      ['disable', 'ssl_disable'],
+      ['allow', 'ssl_allow'],
+      ['prefer', 'ssl_prefer'],
+      ['verify-ca', 'ssl_verify_ca'],
+      ['no-verify', 'ssl_no_verify'],
+      ['', 'ssl_other'],
+      ['REQUIRE', 'ssl_other'],
+      ['private-marker', 'ssl_other'],
+    ].map(([mode, category]): [string, string] => [
+      base + '?sslmode=' + mode,
+      category,
+    ]),
   ]
   for (const [url, category] of cases) {
     const events: string[] = []
@@ -309,10 +312,12 @@ Deno.test('unapproved URL formats fail closed with fixed private diagnostics', (
     } catch (error) {
       assert(error instanceof AuthError && error.message === 'INTERNAL')
       assert(!JSON.stringify(error).includes('private-marker'))
+      assert(!error.stack?.includes('private-marker'))
     }
     assert(
       events.join(',') === 'database_config_' + category + ',database_config',
     )
+    assert(!events.join(',').includes('private-marker'))
   }
 })
 Deno.test('loopback tests never ignore explicit SSL query intent', () => {
@@ -322,14 +327,55 @@ Deno.test('loopback tests never ignore explicit SSL query intent', () => {
     const verified = postgresConnectionConfig(base)
     assert(verified.ssl !== false && verified.ssl.rejectUnauthorized === true)
     for (const localTest of [false, true]) {
-      for (const mode of ['require', 'verify-full', 'disable']) {
+      for (
+        const mode of ['require', 'verify-full', 'disable', 'private-marker']
+      ) {
+        const events: string[] = []
         try {
-          createPostgresStore(base + '?sslmode=' + mode, { localTest })
+          createPostgresStore(base + '?sslmode=' + mode, {
+            localTest,
+            onDiagnostic: (code) => events.push(code),
+          })
           throw new Error('Expected rejection')
         } catch (error) {
           assert(error instanceof AuthError && error.message === 'INTERNAL')
+          assert(!JSON.stringify(error).includes('private-marker'))
+          assert(!error.stack?.includes('private-marker'))
         }
+        assert(
+          events.join(',') === 'database_config_loopback_query,database_config',
+        )
       }
     }
+  }
+})
+
+Deno.test('invalid localTest settings emit only fixed private categories', () => {
+  const marker = 'private-marker'
+  const cases: [string, unknown, string][] = [
+    ['127.0.0.1', marker, 'type'],
+    ['127.0.0.1', null, 'type'],
+    ['127.0.0.1', 1, 'type'],
+    ['127.0.0.1', {}, 'type'],
+    ['db.example.invalid', true, 'nonloopback'],
+  ]
+  for (const [host, localTest, category] of cases) {
+    const events: string[] = []
+    try {
+      createPostgresStore(`postgres://synthetic:${marker}@${host}/database`, {
+        localTest: localTest as boolean,
+        onDiagnostic: (code) => events.push(code),
+      })
+      throw new Error('Expected rejection')
+    } catch (error) {
+      assert(error instanceof AuthError && error.message === 'INTERNAL')
+      assert(!JSON.stringify(error).includes(marker))
+      assert(!error.stack?.includes(marker))
+    }
+    assert(
+      events.join(',') ===
+        `database_config_local_test_${category},database_config`,
+    )
+    assert(!events.join(',').includes(marker))
   }
 })

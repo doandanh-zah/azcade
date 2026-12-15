@@ -51,7 +51,15 @@ export type DatabaseDiagnostic =
   | 'database_config_scheme'
   | 'database_config_fragment'
   | 'database_config_query'
-  | 'database_config_value'
+  | 'database_config_local_test_type'
+  | 'database_config_local_test_nonloopback'
+  | 'database_config_loopback_query'
+  | 'database_config_ssl_disable'
+  | 'database_config_ssl_allow'
+  | 'database_config_ssl_prefer'
+  | 'database_config_ssl_verify_ca'
+  | 'database_config_ssl_no_verify'
+  | 'database_config_ssl_other'
   | 'database_tls'
   | 'database_network'
   | 'database_auth'
@@ -105,7 +113,7 @@ export function postgresConnectionConfig(
   const invalid = (code: DatabaseDiagnostic): never => {
     throw new DatabaseConfigurationError(code)
   }
-  if (typeof localTest !== 'boolean') invalid('database_config_value')
+  if (typeof localTest !== 'boolean') invalid('database_config_local_test_type')
   let url: URL
   try {
     url = new URL(connection)
@@ -121,16 +129,35 @@ export function postgresConnectionConfig(
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(
     url.hostname.toLowerCase(),
   )
-  if (localTest && !loopback) invalid('database_config_value')
+  if (localTest && !loopback) invalid('database_config_local_test_nonloopback')
   if (url.href.includes('?')) {
     const params = [...url.searchParams]
     if (params.length !== 1 || params[0][0] !== 'sslmode') {
       invalid('database_config_query')
     }
-    if (
-      localTest || loopback ||
-      !['require', 'verify-full'].includes(params[0][1])
-    ) invalid('database_config_value')
+    if (localTest || loopback) invalid('database_config_loopback_query')
+    const mode = params[0][1]
+    if (!['require', 'verify-full'].includes(mode)) {
+      switch (mode) {
+        case 'disable':
+          invalid('database_config_ssl_disable')
+          break
+        case 'allow':
+          invalid('database_config_ssl_allow')
+          break
+        case 'prefer':
+          invalid('database_config_ssl_prefer')
+          break
+        case 'verify-ca':
+          invalid('database_config_ssl_verify_ca')
+          break
+        case 'no-verify':
+          invalid('database_config_ssl_no_verify')
+          break
+        default:
+          invalid('database_config_ssl_other')
+      }
+    }
     url.search = ''
   }
   return {
