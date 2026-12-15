@@ -12,7 +12,7 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | `@solana-mobile/seeker-connect-react-native` 0.2.0 (the template's wallet SDK, built on MWA); MWA protocol `@solana-mobile/mobile-wallet-adapter-protocol` and `-protocol-kit` 3.0.3 through `@wallet-ui/react-native-kit` 4.4.2 |
 | Canvas rendering | `@shopify/react-native-skia` | GPU drawing for a large pixel grid | 2.14.0 |
 | Device identity | Server SIWS proof + genuine Token-2022 SGT ownership over isolated Helius mainnet reads (decision 0006) | Player keyed by verified SGT mint. Development test identities remain isolated | Verification policy and dependencies reviewed before auth integration |
-| API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | Hono 5.0.3 (`supabase/functions/api/deno.lock`), local Deno 2.9.8, Supabase CLI 3.6.0. Native Deno check, test, lint and fmt for the Edge foundation |
+| API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | Hono 5.0.3 (`supabase/functions/api/deno.lock`), local Deno 2.9.8, Supabase CLI 3.6.0. Postgres.js 4.3.0 for the private builder store. Native Deno check, test, lint and fmt for the Edge foundation |
 | Database | Supabase Postgres | Sessions, games, dev submissions, analytics | n/a |
 | Game SDK | Unity C# package | Most indie mobile games are Unity | [TBD at scaffold] |
 | RPC | Helius devnet for program activity, isolated read-only mainnet client for SGT ownership | Mainnet exception covers only the SIWS-verified wallet's SGT check. DAS metadata alone is insufficient | n/a |
