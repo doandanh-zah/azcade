@@ -45,31 +45,90 @@ function session(row: Row): StoredSession {
     revokedAt: row.revoked_at === null ? null : time(row, 'revoked_at'),
   }
 }
+export type DatabaseDiagnostic =
+  | 'database_config'
+  | 'database_tls'
+  | 'database_network'
+  | 'database_auth'
+  | 'database_schema'
+  | 'database_permission'
+  | 'database_unsupported'
+  | 'database_unknown'
+export function databaseFailureCategory(error: unknown): DatabaseDiagnostic {
+  let code: unknown
+  try {
+    code = error && typeof error === 'object' && 'code' in error
+      ? error.code
+      : undefined
+  } catch {
+    return 'database_unknown'
+  }
+  if (typeof code !== 'string') return 'database_unknown'
+  if (
+    [
+      'UNABLE_TO_VERIFY_LEAF_SIGNATURE',
+      'CERT_HAS_EXPIRED',
+      'SELF_SIGNED_CERT_IN_CHAIN',
+      'DEPTH_ZERO_SELF_SIGNED_CERT',
+      'ERR_TLS_CERT_ALTNAME_INVALID',
+      'UNABLE_TO_GET_ISSUER_CERT_LOCALLY',
+    ].includes(code)
+  ) return 'database_tls'
+  if (
+    [
+      'ECONNREFUSED',
+      'ENOTFOUND',
+      'EAI_AGAIN',
+      'ETIMEDOUT',
+      'CONNECTION_CLOSED',
+      'CONNECT_TIMEOUT',
+    ].includes(code)
+  ) return 'database_network'
+  if (['28P01', '28000'].includes(code)) return 'database_auth'
+  if (['42P01', '3F000', '42883'].includes(code)) return 'database_schema'
+  if (code === '42501') return 'database_permission'
+  if (
+    ['ERR_NOT_IMPLEMENTED', 'ERR_UNSUPPORTED_ESM_URL_SCHEME'].includes(code)
+  ) return 'database_unsupported'
+  return 'database_unknown'
+}
 /** TLS verification is mandatory except for explicitly selected disposable loopback tests. */
 export function createPostgresStore(
   connection: string,
-  options: { localTest?: boolean } = {},
+  options: {
+    localTest?: boolean
+    onDiagnostic?: (code: DatabaseDiagnostic) => void
+  } = {},
 ): BuilderStore & {
   ready(): Promise<void>
   take(key: string): Promise<{ allowed: boolean; retryAfter: number }>
   close(): Promise<void>
 } {
+  const report = (code: DatabaseDiagnostic) => {
+    try {
+      options.onDiagnostic?.(code)
+    } catch { /* Diagnostics cannot alter authorization. */ }
+  }
+  const invalid = (): never => {
+    report('database_config')
+    throw new AuthError('INTERNAL')
+  }
   if (
     options.localTest !== undefined && typeof options.localTest !== 'boolean'
-  ) throw new AuthError('INTERNAL')
+  ) invalid()
   const localTest = options.localTest === true
   let url: URL
   try {
     url = new URL(connection)
   } catch {
-    throw new AuthError('INTERNAL')
+    return invalid()
   }
   if (
     !['postgres:', 'postgresql:'].includes(url.protocol) || url.search ||
     url.hash || !url.hostname ||
     (localTest &&
       !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-  ) throw new AuthError('INTERNAL')
+  ) invalid()
   let sql: ReturnType<typeof postgres>
   try {
     sql = postgres(connection, {
@@ -80,7 +139,8 @@ export function createPostgresStore(
       onnotice: () => {},
       debug: false,
     })
-  } catch {
+  } catch (error) {
+    report(databaseFailureCategory(error))
     throw new AuthError('INTERNAL')
   }
   async function query(
@@ -93,7 +153,8 @@ export function createPostgresStore(
         return await tx.unsafe(statement, values)
       })
       return Array.from(rows) as Row[]
-    } catch {
+    } catch (error) {
+      report(databaseFailureCategory(error))
       throw new AuthError('INTERNAL')
     }
   }

@@ -1,4 +1,4 @@
-import { createPostgresStore } from './postgres.ts'
+import { createPostgresStore, databaseFailureCategory } from './postgres.ts'
 import {
   AuthError,
   type Challenge,
@@ -198,4 +198,49 @@ Deno.test({
       await store.close()
     }
   },
+})
+
+Deno.test('database diagnostic classification ignores messages and arbitrary error codes', () => {
+  const secret = crypto.randomUUID()
+  const expected: Record<string, string> = {
+    ERR_TLS_CERT_ALTNAME_INVALID: 'database_tls',
+    ECONNREFUSED: 'database_network',
+    '28P01': 'database_auth',
+    '42883': 'database_schema',
+    '42501': 'database_permission',
+    ERR_NOT_IMPLEMENTED: 'database_unsupported',
+  }
+  for (const [code, category] of Object.entries(expected)) {
+    assert(
+      databaseFailureCategory({ code, message: secret, connection: secret }) ===
+        category,
+    )
+  }
+  assert(databaseFailureCategory(new Error(secret)) === 'database_unknown')
+  assert(databaseFailureCategory({ code: secret }) === 'database_unknown')
+  assert(
+    databaseFailureCategory(Object.defineProperty({}, 'code', {
+      get() {
+        throw new Error(secret)
+      },
+    })) === 'database_unknown',
+  )
+  const events: string[] = []
+  try {
+    createPostgresStore('not-a-url:' + secret, {
+      onDiagnostic: (code) => events.push(code),
+    })
+  } catch (error) {
+    assert(error instanceof AuthError && error.message === 'INTERNAL')
+  }
+  assert(events.join(',') === 'database_config')
+  try {
+    createPostgresStore('not-a-url:' + secret, {
+      onDiagnostic: () => {
+        throw new Error(secret)
+      },
+    })
+  } catch (error) {
+    assert(error instanceof AuthError && error.message === 'INTERNAL')
+  }
 })
