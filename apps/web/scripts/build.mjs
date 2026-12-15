@@ -1,0 +1,98 @@
+import { cp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { stripTypeScriptTypes } from "node:module";
+import { fileURLToPath } from "node:url";
+import { resolve } from "node:path";
+export const root = fileURLToPath(new URL("..", import.meta.url));
+const tokens = JSON.parse(
+  await readFile(resolve(root, "../../docs/design/tokens.json"), "utf8"),
+);
+export function flatten(value, prefix = [], result = {}) {
+  for (const [key, child] of Object.entries(value)) {
+    if (key.startsWith("$")) continue;
+    const path = [...prefix, key];
+    if (child.$type) result[path.join("-")] = child;
+    else flatten(child, path, result);
+  }
+  return result;
+}
+const flat = flatten(tokens);
+function literal(value) {
+  if (typeof value === "string" && value.startsWith("{")) {
+    const path = value.slice(1, -1).replaceAll(".", "-");
+    if (!flat[path]) throw new Error(`Missing token ${path}`);
+    return literal(flat[path].$value);
+  }
+  return value;
+}
+const vars = [],
+  styles = [];
+for (const [name, token] of Object.entries(flat)) {
+  const value = literal(token.$value);
+  if (token.$type === "color") vars.push(`--${name}:${value}`);
+  if (token.$type === "dimension") vars.push(`--${name}:${value}px`);
+  if (token.$type === "typography") {
+    const family = literal(value.fontFamily),
+      weight = literal(value.fontWeight);
+    vars.push(
+      `--${name}-family:"${family}"`,
+      `--${name}-weight:${weight}`,
+      `--${name}-size:${value.fontSize}px`,
+      `--${name}-line:${value.lineHeight}px`,
+    );
+    const tracking = Number.parseFloat(value.letterSpacing) / 100;
+    styles.push(
+      `.t-${name}{font-family:"${family}",sans-serif;font-weight:${weight};font-size:${value.fontSize}px;line-height:${value.lineHeight}px;letter-spacing:${tracking}em}`,
+    );
+  }
+}
+const fonts = [
+  ["BeVietnamPro-Regular", "Be Vietnam Pro", 400],
+  ["BeVietnamPro-Medium", "Be Vietnam Pro", 500],
+  ["BeVietnamPro-SemiBold", "Be Vietnam Pro", 600],
+  ["BeVietnamPro-Bold", "Be Vietnam Pro", 700],
+  ["Unbounded-Bold", "Unbounded", 700],
+  ["Unbounded-Black", "Unbounded", 900],
+  ["JetBrainsMono-Medium", "JetBrains Mono", 500],
+  ["JetBrainsMono-Bold", "JetBrains Mono", 700],
+];
+const faces = fonts.map(
+  ([file, family, weight]) =>
+    `@font-face{font-family:"${family}";font-weight:${weight};font-style:normal;font-display:swap;src:url("assets/fonts/${file}.ttf") format("truetype")}`,
+);
+await rm(resolve(root, "dist"), { recursive: true, force: true });
+await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
+for (const file of ["index.html", "styles.css", "app.mjs", "state.mjs"])
+  await cp(resolve(root, file), resolve(root, "dist", file));
+await cp(
+  resolve(root, "../mobile/assets/fonts"),
+  resolve(root, "dist/assets/fonts"),
+  { recursive: true },
+);
+for (const file of [
+  "ember-run-keyArt.png",
+  "comet-courier-keyArt.png",
+  "tide-tiles-keyArt.png",
+  "comet-courier-icon.png",
+  "block-bloom-icon.png",
+]) {
+  await cp(
+    resolve(root, "../mobile/assets/store", file),
+    resolve(root, "dist/assets/store", file),
+  );
+}
+await writeFile(
+  resolve(root, "dist/tokens.css"),
+  [...faces, `:root{${vars.join(";")}}`, ...styles].join("\n"),
+);
+await writeFile(
+  resolve(root, "dist/icons.mjs"),
+  stripTypeScriptTypes(
+    await readFile(
+      resolve(root, "../mobile/components/ui/icon-paths.ts"),
+      "utf8",
+    ),
+  ),
+);
+console.log(
+  "Built static site with local fonts, licenses and mock art in apps/web/dist",
+);
