@@ -142,6 +142,24 @@ Every screen lives on `03 Screens` in its own section; the frame codes below mat
 | Achievements | [12 Achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2274-35296) | 12a List (unlocked, locked with progress, secret), 12b SDK overlay toast, 12c Daily cap reached (unlocks, no paint), 12d In app toast | AZCADE SDK games, API `[TBD]`. Paint per achievement and rarity `[TBD]` (decision 0007) |
 | Season Pass | Not in Figma v4.1 | `[TBD]` | `[TBD]`. Cosmetic only (`docs/PRODUCT.md`) |
 
+### Builder publication states (05 Web)
+
+Zah approved the five additional publication states in [#92](https://github.com/doandanh-zah/azcade/issues/92#issuecomment-7742733038) on 15/12/2026. These approved frames extend the existing builder web designs; the existing Draft, In review, Changes requested and Live references remain valid. Implementation is tracked in [#103](https://github.com/doandanh-zah/azcade/issues/103).
+
+| State | 1440 layout | 1024 layout |
+|---|---|---|
+| Approved awaiting publication | [Approved, 1440](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-4802) | [Approved, 1024](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5451) |
+| Publishing | [Publishing, 1440](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-4931) | [Publishing, 1024](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5576) |
+| Publication failed | [Failed, 1440](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5060) | [Failed, 1024](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5701) |
+| Rejected | [Rejected, 1440](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5189) | [Rejected, 1024](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5826) |
+| Withdrawn | [Withdrawn, 1440](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5318) | [Withdrawn, 1024](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2642-5951) |
+
+The content order is game/header, review and publication outcome with next step, current live version, compact artifact identity, then reward context. Artifact rows show a label and one value, without duplicate `[TBD]` text or clock icons for non-time fields. Reuse the existing components, tokens and product fonts at both widths.
+
+Review and publication remain separate. A previous live revision stays visible while its replacement is reviewed, publishing or failed; withdrawn or superseded versions must not appear as currently live. Artifact identity covers revision, package, version, SHA-256, signing certificate and destination. Unknown values remain `[TBD]`; sample data and art remain **MOCK**. Builder views grant no admin publication or retry capability.
+
+Frame approval permits UI implementation, not a declaration of complete action/prototype coverage, backend deployment or a working MVP. Follow the [APK catalog pilot API contract](API.md#apk-catalog-pilot-proposal-stage-1) for runtime integration. Catalog publication establishes neither dApp Store approval nor reward eligibility, and does not authorize public APK delivery or real transactions.
+
 ### Paint pending
 
 A round result can come back as **pending** (HTTP 202) before the paint is confirmed onchain. Source: the open backend PR #36 (`202 { "status": "pending" }`, retry the same request with backoff). It is not in `docs/API.md` yet; follow `docs/API.md` once #36 merges. No Figma frame exists for it yet, so build it by this rule until one does:
