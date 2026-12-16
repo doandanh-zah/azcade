@@ -133,10 +133,10 @@ function renderRecoveryBanner({
   return `<div class="gw-banner${danger ? " gw-banner-danger" : ""}" role="status"><p>${escape(text)}</p>${actions ? `<div class="gw-banner-actions">${actions}</div>` : ""}</div>`;
 }
 
-function renderSaveIndicator({ readonly, busy, dirty, saveState }) {
+function renderSaveIndicator({ readonly, busy, dirty, pending, saveState }) {
   if (readonly) return dot("Immutable snapshot", "info");
   if (saveState === "saving" || busy) return dot("Saving...", "info");
-  if (saveState === "unsaved" || dirty) return dot("Unsaved", "warning");
+  if (saveState === "unsaved" || dirty || pending) return dot("Unsaved", "warning");
   return dot("Saved", "success");
 }
 
@@ -198,9 +198,10 @@ function renderOverview({
     </div>`;
 }
 
-function renderArtworkPicker({ revision, options, readonly, busy }) {
+function renderArtworkPicker({ revision, options, readonly, busy, locked }) {
   const metadata = revision.metadata;
   const assets = options?.assets ?? [];
+  const disabled = readonly || busy || locked;
   const groups = [
     ["icon", "App icon (1:1 · Required for review)"],
     ["keyArt", "Key art (2:3 · Required for review)"],
@@ -219,7 +220,7 @@ function renderArtworkPicker({ revision, options, readonly, busy }) {
         <p class="gw-subtitle">Select from your server-approved asset registry. Arbitrary external image URLs are not accepted.</p>
       </div>
       <div class="gw-header-actions">
-        ${button("Apply artwork to draft", "listing", { disabled: busy, primary: true })}
+        ${button("Apply artwork to draft", "listing", { disabled: busy || locked, primary: true })}
       </div>
     </div>
     ${
@@ -234,7 +235,7 @@ function renderArtworkPicker({ revision, options, readonly, busy }) {
                       .map((asset) => {
                         const active = isSelected(asset);
                         const img = safeUrl({ kind: "url", url: asset.url });
-                        return `<button type="button" class="gw-asset-tile" data-workspace-action="asset:${escape(asset.id)}" aria-pressed="${active ? "true" : "false"}"${readonly || busy ? " disabled" : ""}>${img ? `<img src="${escape(img)}" alt="${escape(asset.kind)}" referrerpolicy="no-referrer">` : '<div class="gw-art-placeholder">Asset</div>'}<span>${active ? "&#10003; " : ""}${escape(asset.id)}</span></button>`;
+                        return `<button type="button" class="gw-asset-tile" data-workspace-action="asset:${escape(asset.id)}" aria-pressed="${active ? "true" : "false"}"${disabled ? " disabled" : ""}>${img ? `<img src="${escape(img)}" alt="${escape(asset.kind)}" referrerpolicy="no-referrer">` : '<div class="gw-art-placeholder">Asset</div>'}<span>${active ? "&#10003; " : ""}${escape(asset.id)}</span></button>`;
                       })
                       .join("")}</div>`
                   : `<p class="gw-helper">No approved ${escape(kind)} assets available yet.</p>`
@@ -251,6 +252,7 @@ function renderListing({
   busy,
   locked,
   dirty,
+  pending,
   saveState,
 }) {
   const metadata = revision.metadata;
@@ -279,12 +281,12 @@ function renderListing({
       <div class="gw-header">
         <div>
           <h1>Store listing</h1>
-          <p class="gw-subtitle">${renderSaveIndicator({ readonly, busy, dirty, saveState })} · Revision ${escape(revision.id)}</p>
+          <p class="gw-subtitle">${renderSaveIndicator({ readonly, busy, dirty, pending, saveState })} · Revision ${escape(revision.id)}</p>
         </div>
         ${
           readonly
             ? ""
-            : `<div class="gw-header-actions">${dirty ? button("Discard", "discard", { disabled: busy }) : ""}<button class="gw-button gw-primary" type="submit"${busy ? " disabled" : ""}>${busy ? "Saving..." : "Save draft"}</button></div>`
+            : `<div class="gw-header-actions">${dirty ? button("Discard", "discard", { disabled: busy || locked }) : ""}<button class="gw-button gw-primary" type="submit"${busy || locked ? " disabled" : ""}>${busy ? "Saving..." : "Save draft"}</button></div>`
         }
       </div>
       <div class="gw-columns">
@@ -301,7 +303,7 @@ function renderListing({
           <hr class="gw-divider">
           <div class="gw-art-bar">
             <h2>Approved store artwork</h2>
-            ${button("Choose approved artwork", "artwork", { disabled: readonly || busy || !assets.length })}
+            ${button("Choose approved artwork", "artwork", { disabled: readonly || busy || locked || !assets.length })}
           </div>
           ${
             thumbs.length
@@ -341,10 +343,10 @@ function renderInReviewLocked({ revision }) {
       </div>
     </div>
     <div class="gw-list">
-      <div class="gw-row"><div class="gw-row-main">${dot("1. Draft created & saved", "success")}</div><div class="gw-row-side"><span class="gw-row-desc">Store listing and approved artwork locked</span></div></div>
-      <div class="gw-row"><div class="gw-row-main">${dot("2. APK validated", art.tone)}</div><div class="gw-row-side"><span class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</span></div></div>
-      <div class="gw-row"><div class="gw-row-main">${dot("3. In AZCADE review (Current)", "info")}</div><div class="gw-row-side"><span class="gw-row-desc">Waiting for AZCADE reviewer decision. Editing is locked until review finishes.</span></div></div>
-      <div class="gw-row"><div class="gw-row-main">${dot("4. AZCADE catalog publication", "neutral")}</div><div class="gw-row-side"><span class="gw-row-desc">Separate step after review approval. Not started yet.</span></div></div>
+      <div class="gw-info-row"><div>${dot("1. Draft created & saved", "success")}</div><p class="gw-row-desc">Store listing and approved artwork locked</p></div>
+      <div class="gw-info-row"><div>${dot("2. APK validated", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
+      <div class="gw-info-row"><div>${dot("3. In AZCADE review (Current)", "info")}</div><p class="gw-row-desc">Waiting for AZCADE reviewer decision. Editing is locked until review finishes.</p></div>
+      <div class="gw-info-row"><div>${dot("4. AZCADE catalog publication", "neutral")}</div><p class="gw-row-desc">Separate step after review approval. Not started yet.</p></div>
     </div>`;
 }
 
@@ -387,6 +389,7 @@ function renderReview({
   history = [],
   readonly,
   busy,
+  locked,
 }) {
   const state = revision.review.state;
   if (state === "inReview") return renderInReviewLocked({ revision });
@@ -424,7 +427,7 @@ function renderReview({
         ${
           canCreateSuccessor
             ? button("Create new draft revision", "successor", {
-                disabled: busy,
+                disabled: busy || locked,
                 primary: true,
               })
             : state === "draft"
@@ -512,7 +515,7 @@ export function renderGameWorkspace({
 
   let body;
   if (activeView === "artwork")
-    body = renderArtworkPicker({ revision, options, readonly, busy });
+    body = renderArtworkPicker({ revision, options, readonly, busy, locked });
   else if (activeView === "listing")
     body = renderListing({
       revision,
@@ -521,6 +524,7 @@ export function renderGameWorkspace({
       busy,
       locked,
       dirty,
+      pending,
       saveState,
     });
   else if (activeView === "pricing") body = renderPricing();
@@ -546,6 +550,7 @@ export function renderGameWorkspace({
       history,
       readonly,
       busy,
+      locked,
     });
   else if (activeView === "publication")
     body = renderPublication({ revision, publishedRevision });

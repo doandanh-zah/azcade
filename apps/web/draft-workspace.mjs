@@ -402,7 +402,7 @@ export function createDraftWorkspace({
             ? this.open(state.game.id, state.revision.id)
             : this.list();
     },
-    render() {
+    render(ownerWallet = "") {
       const message = pending
         ? "An earlier write is unconfirmed. Retry that same attempt before making another change."
         : state.message;
@@ -418,7 +418,7 @@ export function createDraftWorkspace({
         );
         const saveState = state.saving
           ? "saving"
-          : dirty
+          : dirty || Boolean(pending)
             ? "unsaved"
             : "saved";
         return renderGameWorkspace({
@@ -429,7 +429,7 @@ export function createDraftWorkspace({
           history: state.history,
           options: state.options,
           section: state.section,
-          busy: state.busy || state.refreshRequired || Boolean(pending),
+          busy: Boolean(state.busy),
           locked: Boolean(pending || state.refreshRequired),
           dirty,
           saveState,
@@ -438,6 +438,7 @@ export function createDraftWorkspace({
           refreshRequired: Boolean(state.refreshRequired),
           message: state.message,
           artOpen: Boolean(state.artOpen),
+          ownerWallet,
         });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;

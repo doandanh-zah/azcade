@@ -131,6 +131,7 @@
 }
 .gw-header-actions {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--web-dimension-n10);
   flex-shrink: 0;
@@ -150,6 +151,7 @@
   align-items: center;
   justify-content: center;
   gap: var(--web-dimension-n8);
+  height: auto;
   min-height: var(--web-dimension-n36);
   padding: var(--web-dimension-n8) var(--web-dimension-n14);
   border: var(--web-dimension-hairline) solid var(--web-color-controlBorder);
@@ -159,6 +161,7 @@
   font: 500 var(--web-dimension-n13)/var(--web-dimension-n18) var(--web-type-ui), sans-serif;
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 .gw-button.gw-primary {
   background: var(--web-color-action-primary);
@@ -244,6 +247,7 @@
 }
 .gw-banner-actions {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--web-dimension-n8);
   flex-shrink: 0;
 }
@@ -273,9 +277,23 @@
 }
 .gw-row-side {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--web-dimension-n16);
+  justify-content: flex-end;
+  gap: var(--web-dimension-n12);
   flex-shrink: 0;
+}
+.gw-info-row {
+  display: grid;
+  grid-template-columns: minmax(var(--web-dimension-n200), var(--web-dimension-n240)) minmax(0, 1fr);
+  align-items: baseline;
+  gap: var(--web-dimension-n20);
+  padding: var(--web-dimension-n16) var(--web-dimension-n0);
+  border-bottom: var(--web-dimension-hairline) solid var(--web-color-border);
+}
+.gw-info-row .gw-row-desc {
+  margin: 0;
+  overflow-wrap: break-word;
 }
 .gw-callout {
   display: flex;
@@ -348,6 +366,7 @@
 }
 .gw-art-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--web-dimension-n12);
@@ -507,9 +526,10 @@
 }
 .gw-option-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--web-dimension-n10);
+  gap: var(--web-dimension-n8);
 }
 .gw-option-head h2 {
   margin: 0;
@@ -590,6 +610,7 @@
 }
 .gw-actions-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--web-dimension-n10);
   margin-top: var(--web-dimension-n20);
@@ -611,6 +632,9 @@
   }
   .gw-card-grid-3 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .gw-option-card .gw-field-row {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 @media (max-width: 720px) {
@@ -654,6 +678,14 @@
   .gw-row-side {
     width: 100%;
     justify-content: space-between;
+  }
+  .gw-info-row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--web-dimension-n6);
+  }
+  .gw-button {
+    white-space: normal;
+    text-align: center;
   }
   .gw-field-row,
   .gw-card-grid,

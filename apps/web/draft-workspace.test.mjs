@@ -81,4 +81,25 @@ test('owner artwork picker toggles assets from registry only and stays immutable
  assert.equal(model.snapshot().revision.metadata.screenshots.length,1);
  model.action('asset:shot-1');
  assert.equal(model.snapshot().revision.metadata.screenshots.length,0);
+ api.revision=async()=>({data:{...revision,submittedAt:'2026-12-15T19:00:00Z',review:{state:'approved',feedback:[]}},etag:'"locked"'});
+ api.review=async()=>({data:{review:{state:'approved',feedback:[]},decisions:[]}});
+ await model.open('game');model.action('listing');model.action('artwork');model.action('asset:ico-1');
+ assert.equal(model.snapshot().artOpen,false);
+ assert.equal(model.snapshot().revision.metadata.icon,null);
+});
+
+test('settled uncertain write keeps Retry same save enabled, locks edit fields, and does not show Saving',async()=>{
+ const {model,api}=fixture();
+ api.mutate=async()=>{throw Error('network timeout');};
+ await model.open('game');model.action('listing');
+ await model.save({...metadata,name:'Uncertain Edit'});
+ assert.equal(model.snapshot().busy,false);
+ const html=model.render('7Gm4WalletOwner11111111111111111111111111111');
+ assert.match(html,/data-workspace-action="retry">Retry same save<\/button>/);
+ assert.doesNotMatch(html,/data-workspace-action="retry" disabled/);
+ assert.match(html,/<fieldset class="gw-lock" disabled>/);
+ assert.doesNotMatch(html,/>Saving\.\.\.</);
+ assert.match(html,/>Unsaved</);
+ model.action('settings');
+ assert.match(model.render('7Gm4WalletOwner11111111111111111111111111111'),/7Gm4WalletOwner11111111111111111111111111111/);
 });

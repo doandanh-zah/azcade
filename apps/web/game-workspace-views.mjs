@@ -66,17 +66,17 @@ export function renderPricing() {
     </div>
     <p class="gw-eyebrow">AZCADE monetization &amp; economy rules</p>
     <div class="gw-list">
-      <div class="gw-row">
-        <div class="gw-row-main"><p class="gw-row-title">Paid games &amp; in-game purchases</p></div>
-        <div class="gw-row-side"><span class="gw-row-desc">90% Developer / 10% Platform split from config. Blocked until currency (USDC or SOL) is finalized.</span></div>
+      <div class="gw-info-row">
+        <p class="gw-row-title">Paid games &amp; in-game purchases</p>
+        <p class="gw-row-desc">90% Developer / 10% Platform split from config. Blocked until currency (USDC or SOL) is finalized.</p>
       </div>
-      <div class="gw-row">
-        <div class="gw-row-main"><p class="gw-row-title">Season Pass dev pool (Stage 2)</p></div>
-        <div class="gw-row-side"><span class="gw-row-desc">Cosmetic only (~3 USDC planned). 60% dev pool by verified round Paint / 40% platform.</span></div>
+      <div class="gw-info-row">
+        <p class="gw-row-title">Season Pass dev pool (Stage 2)</p>
+        <p class="gw-row-desc">Cosmetic only (~3 USDC planned). 60% dev pool by verified round Paint / 40% platform.</p>
       </div>
-      <div class="gw-row">
-        <div class="gw-row-main"><p class="gw-row-title">Paint policy</p></div>
-        <div class="gw-row-side"><span class="gw-row-desc">Paint is non-transferable and earned only from verified play. Never sold, priced, or used as currency.</span></div>
+      <div class="gw-info-row">
+        <p class="gw-row-title">Paint policy</p>
+        <p class="gw-row-desc">Paint is non-transferable and earned only from verified play. Never sold, priced, or used as currency.</p>
       </div>
     </div>`;
 }
@@ -340,7 +340,7 @@ export function renderPublication({ revision, publishedRevision }) {
               revision.review.state === "approved" &&
               !currentPub) ||
             currentPub === key;
-          return `<div class="gw-row"><div class="gw-row-main">${dot(title, tone)}</div><div class="gw-row-side"><span class="gw-row-desc">${escape(desc)}${active ? " (Current)" : ""}</span></div></div>`;
+          return `<div class="gw-info-row"><div>${dot(title, tone)}</div><p class="gw-row-desc">${escape(desc)}${active ? " (Current)" : ""}</p></div>`;
         })
         .join("")}
     </div>
