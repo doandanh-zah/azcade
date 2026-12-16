@@ -43,3 +43,54 @@ test('revision concurrency version is not displayed as a release ordinal',()=>{
  assert.match(html,/Revision revision/);assert.match(html,/Revision published-id/);
  assert.doesNotMatch(html,/Revision 47|Revision 91/);
 });
+
+test('all 8 navigation sections and target sub-views render without raw ETag or idempotency jargon',()=>{
+ for(const section of ['overview','listing','artwork','pricing','builds','builds-upload','builds-security','sdk','review','preflight','publication','settings']){
+  const html=render({},{section});
+  assert.match(html,/class="gw-shell/);
+  assert.doesNotMatch(html,/If-Match|Idempotency-Key|ETag|422.*quarantine/i);
+ }
+});
+
+test('pricing view shows Free pilot active, Paid disabled 90/10 TBD, and never adds a 9th metadata field',()=>{
+ const html=render({},{section:'pricing'});
+ assert.match(html,/Active in Stage 1 pilot/);
+ assert.match(html,/90% Developer \/ 10% Platform/);
+ assert.match(html,/\[TBD: USDC or SOL\]/);
+ assert.match(html,/data-workspace-action="save-pricing" disabled/);
+ const patched=draftMetadata({...metadata,price:'4.99',currency:'USDC'},metadata);
+ assert.equal(Object.keys(patched).length,8);
+ assert.equal('price' in patched,false);
+});
+
+test('artifact status follows API contract: pending 202 and terminal 200 passed or failed',()=>{
+ const pending=render({artifact:{byteLength:1024,validationStatus:'pending',packageName:null,versionName:null,sha256:null,signingCertificateSha256:null}},{section:'builds'});
+ assert.match(pending,/HTTP 202/);
+ const passed=render({artifact:{byteLength:2048,validationStatus:'passed',packageName:'com.azcade.test',versionName:'1.0.0',versionCode:1,sha256:'abc',signingCertificateSha256:'def'}},{section:'builds'});
+ assert.match(passed,/HTTP 200/);
+ assert.match(passed,/com\.azcade\.test/);
+ const failed=render({artifact:{byteLength:2048,validationStatus:'failed',failure:{code:'bad',message:'internal stack'}}},{section:'builds'});
+ assert.match(failed,/HTTP 200/);
+ assert.doesNotMatch(failed,/422|Quarantined|internal stack/i);
+});
+
+test('in-review snapshot renders locked timeline and publication keeps live pointer separate',()=>{
+ const locked=render({submittedAt:'2026-12-15T19:04:00Z',review:{state:'inReview',feedback:[]}},{section:'review'});
+ assert.match(locked,/is in AZCADE review/);
+ assert.match(locked,/Locked immutable snapshot/);
+ const pub=render({review:{state:'draft',feedback:[]},publication:null},{section:'publication',publishedRevision:{...revision,id:'live-rev-2',publication:{state:'live'}}});
+ assert.match(pub,/Currently live on AZCADE: Revision live-rev-2/);
+ assert.match(pub,/Publication state: Not started/);
+});
+
+test('save lifecycle renders Unsaved, Saving and Saved indicators and recovery actions',()=>{
+ assert.match(render({},{section:'listing',saveState:'saved'}),/>Saved</);
+ assert.match(render({},{section:'listing',dirty:true,saveState:'unsaved'}),/>Unsaved</);
+ assert.match(render({},{section:'listing',busy:true,saveState:'saving'}),/>Saving\.\.\.</);
+ const conflictHtml=render({},{section:'listing',conflict:true});
+ assert.match(conflictHtml,/Discard edits and reload/);
+ assert.match(conflictHtml,/data-workspace-action="reload"/);
+ const pendingHtml=render({},{section:'listing',pending:true,locked:true});
+ assert.match(pendingHtml,/Retry same save/);
+ assert.match(pendingHtml,/data-workspace-action="retry"/);
+});

@@ -100,7 +100,7 @@ async function authenticate(action) {
 }
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
-  if (connected) return drafts.render();
+  if (connected) return drafts.render(identity?.wallet || "");
   return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Login to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Login with Phantom by approving the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
 }
 const escape = (value) =>
@@ -358,7 +358,7 @@ function render() {
       !snapshot.creating;
     if (!connected)
       body = studioLogin({ busy: blocked(), message: authMessage });
-    else if (inGameWorkspace) body = drafts.render();
+    else if (inGameWorkspace) body = drafts.render(identity?.wallet || "");
     else if (studioView === "new") {
       const pending = realAuth && drafts.presentation().pending;
       const statusText = pending
@@ -445,6 +445,16 @@ app.addEventListener("input", (event) => {
       !name || [...name].length > 80;
     form.querySelector(".gw-helper").textContent =
       `${[...name].length} / 80 • Required`;
+    return;
+  }
+  const metaForm = event.target.closest('[data-workspace-form="metadata"]');
+  if (metaForm && realAuth) {
+    drafts.capture(Object.fromEntries(new FormData(metaForm)));
+    const indicator = metaForm.querySelector(".gw-subtitle .gw-dot");
+    if (indicator) {
+      indicator.className = "gw-dot gw-dot-warning";
+      indicator.textContent = "Unsaved";
+    }
   }
 });
 app.addEventListener("click", async (event) => {
@@ -536,7 +546,7 @@ app.addEventListener("change", (event) => {
 window.addEventListener("hashchange", async () => {
   if (adminRoute(location.hash) === null && realAuth && controller.signedIn()) {
     const match =
-      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|builds|review)$/.exec(
+      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|pricing|builds|sdk|review|publication|settings)$/.exec(
         location.hash,
       );
     if (match) {
