@@ -93,11 +93,12 @@ is cgroup peak usage, not a process maximum-RSS measurement.
 Separate controls under the same flags denied an outside-root write and an input
 write (exit 1), denied a direct TCP connection (exit 1), and timeout 1 sleep 3
 returned 124. The cgroup values establish configured hard memory/CPU/PID bounds;
-no deliberate OOM or PID-exhaustion stress was run. Scratch size was inspected,
-not filled to exhaustion. No maximum-size 50 MiB APK,
-malformed/encrypted/archive bomb, stale-database or all-app workload acceptance
-was tested. The measured memory peak leaves limited headroom and does not prove
-all allowed inputs fit.
+no deliberate OOM or PID-exhaustion stress was run. The tested timeout uses
+SIGTERM; an uncatchable kill deadline for an unresponsive process was not proven
+and remains a production prerequisite. Scratch size was inspected, not filled to
+exhaustion. No maximum-size 50 MiB APK, malformed/encrypted/archive bomb,
+stale-database or all-app workload acceptance was tested. The measured memory
+peak leaves limited headroom and does not prove all allowed inputs fit.
 
 Incomplete scans, limit alerts, OOM, timeout or stale update state must remain
 unavailable/pending, never clean. Future work must define database update-age
