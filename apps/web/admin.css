@@ -2,9 +2,9 @@
   background: var(--web-color-surface);
   color: var(--web-color-text-primary);
   min-height: 100vh;
-  font-family: var(--type-ui-body-family);
-  font-size: var(--type-ui-caption-size);
-  line-height: var(--type-ui-body-line);
+  font-family: var(--web-type-ui);
+  font-size: var(--web-dimension-n13);
+  line-height: var(--web-dimension-n20);
 }
 .ac-console * {
   box-sizing: border-box;
@@ -55,13 +55,13 @@
   gap: var(--spacing-5);
 }
 .ac-brand {
-  font-family: var(--type-web-h1-family);
+  font-family: var(--web-type-display);
   font-weight: 900;
   font-size: var(--spacing-5);
 }
 .ac-brand span {
-  font-family: var(--type-ui-body-family);
-  font-size: var(--type-ui-caption-size);
+  font-family: var(--web-type-ui);
+  font-size: var(--web-dimension-n13);
   font-weight: 400;
 }
 .ac-brand i {
@@ -71,7 +71,7 @@
   background: var(--web-color-accent);
 }
 .ac-top > div > span {
-  font-size: var(--type-ui-micro-size);
+  font-size: var(--web-dimension-n11);
 }
 .ac-dependency {
   display: flex;
@@ -86,13 +86,13 @@
   min-height: calc(100vh - var(--spacing-11));
 }
 .ac-sidebar {
-  flex: 0 0 calc(var(--spacing-11) * 4);
+  flex: 0 0 var(--web-dimension-n250);
   background: var(--web-color-admin-sidebar);
   color: var(--web-color-admin-text);
   padding: var(--spacing-8) var(--spacing-6);
 }
 .ac-sidebar p {
-  font-size: var(--type-ui-micro-size);
+  font-size: var(--web-dimension-n11);
   color: var(--web-color-admin-text);
   margin-top: var(--spacing-8);
 }
@@ -105,22 +105,22 @@
   border-radius: var(--spacing-3);
 }
 .ac-sidebar nav a[aria-current] {
-  background: var(--web-color-admin-header);
+  background: var(--web-color-adminSelected);
   font-weight: 600;
 }
 .ac-main {
   flex: 1;
-  padding: var(--spacing-9) var(--spacing-10);
+  padding: var(--web-dimension-n36) var(--web-dimension-n48);
 }
 .ac-main h1 {
-  font-family: var(--type-web-h1-family);
-  font-size: var(--type-ui-sectionTitle-size);
-  line-height: var(--type-ui-sectionTitle-line);
+  font-family: var(--web-type-display);
+  font-size: var(--web-dimension-n24);
+  line-height: var(--web-dimension-n32);
   margin: 0 0 var(--spacing-4);
 }
 .ac-console h2 {
-  font-size: var(--type-ui-body-size);
-  line-height: var(--type-ui-body-line);
+  font-size: var(--web-dimension-n14);
+  line-height: var(--web-dimension-n20);
   margin: 0 0 var(--spacing-5);
 }
 .ac-heading {
@@ -149,7 +149,7 @@
   gap: var(--spacing-3);
 }
 .ac-metrics strong {
-  font-size: var(--type-ui-sectionTitle-size);
+  font-size: var(--web-dimension-n24);
 }
 .ac-section {
   padding: var(--spacing-7) 0;
@@ -213,7 +213,7 @@
   vertical-align: middle;
 }
 .ac-console th {
-  font-size: var(--type-ui-micro-size);
+  font-size: var(--web-dimension-n11);
   font-weight: 500;
   text-transform: uppercase;
 }
@@ -256,7 +256,7 @@
 .ac-property dd {
   margin: 0;
   text-align: right;
-  font-family: var(--type-web-code-family);
+  font-family: var(--web-type-mono);
   overflow-wrap: anywhere;
 }
 .ac-decision,
@@ -288,13 +288,13 @@
   resize: vertical;
 }
 .ac-login {
-  max-width: calc(var(--spacing-touchTargetMin) * 10);
-  margin: var(--spacing-11) auto;
+  max-width: var(--web-dimension-n440);
+  margin: var(--web-dimension-n96) auto;
 }
 .ac-login h1 {
-  font-family: var(--type-web-h1-family);
-  font-size: var(--type-ui-sectionTitle-size);
-  line-height: var(--type-ui-sectionTitle-line);
+  font-family: var(--web-type-display);
+  font-size: var(--web-dimension-n24);
+  line-height: var(--web-dimension-n32);
 }
 .ac-confirm {
   max-width: calc(var(--spacing-11) * 9);
@@ -305,7 +305,7 @@
 }
 @media (max-width: 1024px) {
   .ac-sidebar {
-    flex-basis: calc(var(--spacing-11) * 3);
+    flex-basis: var(--web-dimension-n220);
   }
   .ac-main {
     padding: var(--spacing-8);
