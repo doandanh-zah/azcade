@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Checks docs/design/tokens.json. Node standard modules only, no dependencies.
 //
-// 1. The file parses as JSON and has exactly the groups color, effect, radius, spacing, type.
+// 1. The file parses as JSON and has the five original mirror groups and a separate web handoff namespace.
 // 2. Every token has an allowed $type and a $value; colors are #RRGGBB or #RRGGBBAA; every {alias}
 //    resolves, including the aliases inside typography and effect values.
 // 3. The Figma mirror holds: the number of color and dimension tokens and text styles, and a checksum
@@ -16,7 +16,7 @@
 import { readFileSync } from "node:fs";
 
 const TOKENS = new URL("./tokens.json", import.meta.url);
-const GROUPS = ["color", "effect", "radius", "spacing", "type"];
+const GROUPS = ["color", "effect", "radius", "spacing", "type", "web"];
 const TYPES = new Set(["color", "dimension", "effect", "fontFamily", "fontWeight", "typography"]);
 const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
 const GAMES = ["cometCourier", "blockBloom", "orbitHop", "emberRun", "tideTiles", "runeRunner"];
@@ -129,6 +129,7 @@ function figmaMirror(tokens) {
   const styles = [];
   for (const [path, node] of leaves(tokens)) {
     const group = path.split(".")[0];
+    if (group === "web") continue;
     if (group === "color" || group === "spacing" || group === "radius") {
       const v = isAlias(node.$value) ? `{${node.$value.slice(1, -1).replaceAll(".", "/")}}` : String(node.$value).toUpperCase();
       vars.push(`${path.replaceAll(".", "/")}=${v}`);
@@ -159,6 +160,16 @@ function main() {
 
   const groups = Object.keys(tokens).filter((k) => !k.startsWith("$")).sort();
   if (groups.join() !== GROUPS.join()) errors.push(`top-level groups are ${groups}, expected ${GROUPS}`);
+
+  const webGroups = Object.keys(tokens.web ?? {}).filter(k => !k.startsWith("$")).sort();
+  if (webGroups.join() !== "color,dimension,type") errors.push("web requires color, dimension and type groups");
+  for (const [path, token] of leaves(tokens.web, "web")) {
+    const group = path.split(".")[1];
+    const expectedType = {color: "color", dimension: "dimension", type: "fontFamily"}[group];
+    if (token.$type !== expectedType) errors.push(`${path}: expected ${expectedType}`);
+    if (group === "dimension" && (!Number.isFinite(token.$value) || token.$value < 0)) errors.push(`${path}: invalid web dimension`);
+    if (group === "type" && !/^\{type\.family\.(display|ui|mono)\}$/.test(token.$value)) errors.push(`${path}: use an existing font-family alias`);
+  }
 
   let count = 0;
   let effects = 0;
@@ -210,6 +221,11 @@ function main() {
   if (effects !== expected.effectStyles) errors.push(`Figma mirror: effectStyles is ${effects}, $extensions.azcade.figma says ${expected.effectStyles}`);
 
   const pairs = [...PAIRS];
+  for (const bg of ["web.color.background", "web.color.surface"]) {
+    for (const fg of ["web.color.text.primary", "web.color.text.secondary"]) pairs.push([`${fg} on ${bg}`, fg, bg, 4.5]);
+  }
+  pairs.push(["Web primary action label", "web.color.action.onPrimary", "web.color.action.primary", 4.5]);
+  for (const bg of ["web.color.admin.header", "web.color.admin.sidebar"]) pairs.push([`Admin label on ${bg}`, "web.color.admin.text", bg, 4.5]);
   const palette = tokens.color.canvas.palette;
   for (const [key, node] of Object.entries(palette)) {
     if (node.$extensions?.azcade?.outline) continue;
