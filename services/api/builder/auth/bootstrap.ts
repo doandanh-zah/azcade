@@ -1,3 +1,4 @@
+import { createRevisionRepository } from '../revisions/postgres.ts'
 import { createApp, readEnvironment } from '../../app.ts'
 import { createBuilderAuth } from './core.ts'
 import { createPostgresStore, type DatabaseDiagnostic } from './postgres.ts'
@@ -36,6 +37,7 @@ export async function createBuilderRuntime(
   }
   let stage: StartupDiagnostic = 'startup_config'
   let store: ReturnType<typeof createPostgresStore> | undefined
+  let repository: ReturnType<typeof createRevisionRepository> | undefined
   let app = createApp(environment)
   let hmac: CryptoKey | undefined
   if (read('BUILDER_AUTH_ENABLED') === 'true') {
@@ -84,15 +86,32 @@ export async function createBuilderRuntime(
         false,
         ['sign'],
       )
-      app = createApp(environment, {
-        enabled: true,
-        portalOrigin,
-        auth,
-        limiter: store,
+      repository = createRevisionRepository(connection, {
+        localTest: options.localTest,
       })
+      try {
+        await repository.ready()
+      } catch {
+        await repository.close().catch(() => {})
+        repository = undefined
+      }
+      app = createApp(
+        environment,
+        {
+          enabled: true,
+          portalOrigin,
+          auth,
+          limiter: store,
+        },
+        repository
+          ? { enabled: true, portalOrigin, auth, repository }
+          : undefined,
+      )
     } catch {
       report(stage)
       hmac = undefined
+      await repository?.close().catch(() => {})
+      repository = undefined
       await store?.close().catch(() => {})
       store = undefined
       app = createApp(environment)
@@ -122,6 +141,7 @@ export async function createBuilderRuntime(
       return await app.fetch(request, { trustedBuilderClientKey })
     },
     async close() {
+      await repository?.close()
       await store?.close()
     },
   }
