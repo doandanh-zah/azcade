@@ -6,6 +6,7 @@ create table azcade_builder.review_decisions (
   created_at timestamptz not null default clock_timestamp(),
   actor_builder_id uuid not null references azcade_builder.identities(id),
   prior_decision_id uuid,
+  created_transaction_id xid8 not null,
   unique (revision_id,id),
   unique nulls not distinct (revision_id,prior_decision_id),
   foreign key (revision_id,prior_decision_id)
@@ -43,6 +44,8 @@ create function azcade_builder.guard_review_chain() returns trigger
 language plpgsql security invoker set search_path = '' as $$
 declare head uuid;
 begin
+  -- Always overwrite caller input, including non-null forged markers.
+  new.created_transaction_id := pg_catalog.pg_current_xact_id();
   select latest_decision_id into head from azcade_builder.revisions
     where id=new.revision_id for update;
   if new.prior_decision_id is distinct from head then
@@ -59,6 +62,24 @@ end;
 $$;
 create trigger guard_review_chain before insert on azcade_builder.review_decisions
   for each row execute function azcade_builder.guard_review_chain();
+
+-- Membership is sealed at commit, including the latest decision. The full
+-- transaction ID identifies the top-level transaction across savepoints.
+create function azcade_builder.guard_feedback_membership() returns trigger
+language plpgsql security invoker set search_path = '' as $$
+declare decision_transaction xid8;
+begin
+  select created_transaction_id into decision_transaction
+    from azcade_builder.review_decisions
+    where revision_id=new.revision_id and id=new.decision_id;
+  if found and decision_transaction <> pg_catalog.pg_current_xact_id() then
+    raise exception using errcode='23514', message='Decision feedback is sealed';
+  end if;
+  return new;
+end;
+$$;
+create trigger guard_feedback_membership before insert on azcade_builder.feedback
+  for each row execute function azcade_builder.guard_feedback_membership();
 
 -- Re-read final rows, rather than queued NEW images, at transaction end.
 -- Both sides schedule this check: inserting a decision without moving the
@@ -102,7 +123,9 @@ revoke all on azcade_builder.review_decisions,azcade_builder.feedback
   from public,anon,authenticated;
 grant select,insert on azcade_builder.review_decisions,azcade_builder.feedback to service_role;
 revoke all on function azcade_builder.guard_review_chain(),
-  azcade_builder.check_review_projection() from public,anon,authenticated;
+  azcade_builder.check_review_projection(),azcade_builder.guard_feedback_membership()
+  from public,anon,authenticated;
 grant execute on function azcade_builder.guard_review_chain(),
-  azcade_builder.check_review_projection() to service_role;
+  azcade_builder.check_review_projection(),azcade_builder.guard_feedback_membership()
+  to service_role;
 commit;

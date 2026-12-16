@@ -43,11 +43,12 @@ begin
     projection:=case outcome when 'approve' then 'approved'
       when 'reject' then 'rejected' else 'changesRequested' end;
     insert into azcade_builder.review_decisions
-      (id,revision_id,outcome,actor_builder_id,prior_decision_id)
+      (id,revision_id,outcome,actor_builder_id,prior_decision_id,created_transaction_id)
       values(next_id,'20000000-0000-0000-0000-000000000001',outcome,
-        '00000000-0000-0000-0000-000000000001',head);
+        '00000000-0000-0000-0000-000000000001',head,'1'::xid8);
     insert into azcade_builder.feedback(revision_id,decision_id,message)
-      values('20000000-0000-0000-0000-000000000001',next_id,'Synthetic feedback '||n);
+      values('20000000-0000-0000-0000-000000000001',next_id,'Synthetic feedback '||n),
+        ('20000000-0000-0000-0000-000000000001',next_id,'Synthetic feedback '||n||' extra');
     update azcade_builder.revisions set latest_decision_id=next_id,
       review_state=projection,version=version+1;
     set constraints all immediate;
@@ -57,9 +58,13 @@ begin
 end;
 $$;
 set constraints all immediate;
+-- Caller-supplied transaction markers are replaced by the server trigger.
+select pg_temp.assert_true(bool_and(created_transaction_id=pg_current_xact_id()))
+ from azcade_builder.review_decisions;
+select pg_temp.assert_true(count(*)=6) from azcade_builder.feedback;
 select pg_temp.assert_true(array_agg(outcome order by created_at,id)=
  array['requestChanges','reject','approve']) from azcade_builder.review_decisions;
-select pg_temp.assert_true(count(*)=1 and min(f.message)='Synthetic feedback 3')
+select pg_temp.assert_true(count(*)=2 and min(f.message)='Synthetic feedback 3')
  from azcade_builder.revisions r join azcade_builder.feedback f
  on f.revision_id=r.id and f.decision_id=r.latest_decision_id;
 insert into azcade_builder.revisions(id,game_id,metadata,predecessor_revision_id)
@@ -109,9 +114,34 @@ select pg_temp.assert_true(count(*)=0) from azcade_builder.review_decisions;
 set local role authenticated;
 select pg_temp.assert_true(count(*)=0) from azcade_builder.feedback;
 reset role;
+-- Optional actual-commit checks run ONLY in a dedicated disposable database.
+-- They intentionally retain six synthetic rows until that database is discarded.
+\if :{?review_commit_checks}
+commit;
+begin;
+set local role service_role;
+-- Both latest and superseded decisions are sealed, regardless of timestamps.
+select pg_temp.expect_failure($q$insert into azcade_builder.feedback
+ (revision_id,decision_id,message,created_at)
+ select revision_id,id,'Late current',created_at from azcade_builder.review_decisions
+ where outcome='approve'$q$,'23514');
+select pg_temp.expect_failure($q$insert into azcade_builder.feedback
+ (revision_id,decision_id,message)
+ select revision_id,id,'Late old' from azcade_builder.review_decisions
+ where outcome='requestChanges'$q$,'23514');
+select pg_temp.assert_true(count(*)=6) from azcade_builder.feedback;
+select pg_temp.assert_true(bool_and(n=2)) from (
+ select d.id,count(f.id) n from azcade_builder.review_decisions d
+ left join azcade_builder.feedback f on f.revision_id=d.revision_id and f.decision_id=d.id
+ group by d.id
+) counts;
+rollback;
+\else
+
 rollback;
 select not exists(select from azcade_builder.review_decisions) as fixtures_rolled_back \gset
 \if :fixtures_rolled_back
 \else
   \quit 1
+\endif
 \endif

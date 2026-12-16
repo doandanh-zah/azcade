@@ -240,8 +240,8 @@ constraints do not authorize actors or implement the full review transition API.
 Exact storage and projection for #147:
 
 - `review_decisions(id, revision_id, outcome, created_at, actor_builder_id,
-  prior_decision_id)`: outcomes are `approve`, `requestChanges`, `reject`.
-  The last two fields are private and never part of a client DTO.
+  prior_decision_id, created_transaction_id)`: outcomes are `approve`, `requestChanges`, `reject`.
+  Actor, predecessor and transaction marker are private and never part of a client DTO.
 - `feedback(id, revision_id, decision_id, message, created_at)`: same-revision
   composite FK binds each feedback row to its actual decision. Client Feedback
   includes only `id`, `revisionId`, `message`, `createdAt`.
@@ -343,3 +343,30 @@ Verified with PostgreSQL 15.15 using separate psql processes. Unlike the HTTP
 adapter, this primitive deliberately does not deduplicate calls. Stop the owned
 cluster with `pg_ctl -D "$AZCADE_TEST_ROOT/data" stop` after testing. Local SQL
 acceptance does not establish hosted Supabase, provider or browser acceptance.
+
+Feedback membership seals when its decision transaction commits. The database
+BEFORE INSERT trigger always assigns `created_transaction_id` from
+`pg_current_xact_id()` (a full top-level xid8), overwriting supplied values.
+Feedback INSERT checks that marker against the current transaction. This permits
+multiple feedback rows and savepoints within the decision transaction, but rejects
+all later additions to both current and superseded decisions. Timestamps and
+PostgreSQL row xmin are not used. The private marker is never a client DTO field.
+
+For actual separate-commit membership tests, use a fresh disposable database
+with all migrations applied and run the review fixture with this optional flag:
+
+```bash
+"$AZCADE_PG_BIN/psql" -v ON_ERROR_STOP=1 -v review_commit_checks=1 -f supabase/tests/builder_reviews.sql
+```
+
+This mode commits synthetic decision/feedback fixtures, rejects later inserts
+against both latest and superseded decisions, and verifies every historical
+feedback count remains two. Discard its dedicated database/cluster afterward;
+normal fixture mode still rolls back everything. Both modes were verified with
+PostgreSQL 15.15 after all six migrations and alongside all six SQL fixtures.
+
+After sealing, the two-connection predecessor race also passed: the first writer
+committed a new decision and the stale second writer was rejected after waiting
+for its revision lock. Separate mismatched-state and standalone-decision COMMITs
+were rejected; original feedback membership stayed unchanged. The owned cluster
+was stopped after these checks.
