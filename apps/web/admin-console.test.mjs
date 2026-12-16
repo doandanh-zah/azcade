@@ -60,4 +60,19 @@ test("selected Tide Tiles inspection cannot display Orbit Hop identity", () => {
   assert.doesNotMatch(html, /Orbit Hop|studio.novapixel.orbithop|34.2 MiB/);
   assert.match(renderAdminConsole("queue"), /href="#\/admin\/inspect\/tide"/);
   assert.match(renderAdminConsole("inspect/unknown"), /Access denied/);
+  assert.match(renderAdminConsole("inspect/tide/extra"), /Access denied/);
+});
+
+test("admin action groups and denied self-link stay clean", () => {
+  const deniedHtml = renderAdminConsole("denied");
+  assert.doesNotMatch(deniedHtml, /Preview access denied/);
+  assert.match(renderAdminConsole("login"), /Preview access denied/);
+  assert.match(
+    renderAdminConsole("publications"),
+    /<div class="ac-actions"><button[^>]*>Check publication status<\/button><button[^>]*>Publish to AZCADE<\/button><\/div>/,
+  );
+  assert.match(
+    renderAdminConsole("builders"),
+    /<div class="ac-actions"><button[^>]*>Record consent<\/button><a href="#\/admin\/assets">View asset registry<\/a><\/div>/,
+  );
 });

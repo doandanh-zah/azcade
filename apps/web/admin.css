@@ -29,6 +29,9 @@
   padding: var(--spacing-4) var(--spacing-5);
   background: var(--web-color-surface);
 }
+.ac-console button {
+  white-space: nowrap;
+}
 .ac-console button:disabled {
   cursor: not-allowed;
   color: var(--web-color-text-secondary);
@@ -129,14 +132,22 @@
   align-items: center;
   gap: var(--spacing-7);
 }
+.ac-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--web-dimension-n12);
+}
 .ac-heading > a,
 .ac-operation > a,
+.ac-actions > a,
 .ac-console td > a {
   display: inline-flex;
   align-items: center;
   padding: var(--spacing-4) var(--spacing-5);
   border: var(--web-dimension-hairline) solid var(--web-color-border);
   border-radius: var(--spacing-3);
+  white-space: nowrap;
 }
 .ac-metrics {
   display: grid;
@@ -156,12 +167,33 @@
   border-top: var(--web-dimension-hairline) solid var(--web-color-border);
 }
 .ac-operation {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(var(--web-dimension-n200), 1.1fr) minmax(0, 1fr) auto;
   align-items: center;
-  justify-content: space-between;
-  gap: var(--spacing-7);
+  gap: var(--web-dimension-n16) var(--web-dimension-n20);
   padding: var(--spacing-5) 0;
   border-bottom: var(--web-dimension-hairline) solid var(--web-color-border);
+}
+.ac-operation-asset {
+  grid-template-columns: minmax(var(--web-dimension-n200), 1.2fr) minmax(0, 0.7fr) minmax(0, 0.9fr) auto;
+}
+.ac-operation > p {
+  margin: 0;
+}
+.ac-operation > a,
+.ac-operation > button,
+.ac-operation > .ac-actions {
+  justify-self: end;
+}
+.ac-operation > .ac-actions {
+  flex-wrap: nowrap;
+}
+.ac-builder-meta {
+  display: grid;
+  gap: var(--web-dimension-n4);
+}
+.ac-builder-meta span {
+  color: var(--web-color-text-secondary);
 }
 .ac-game {
   display: flex;
@@ -314,7 +346,10 @@
     padding-inline: var(--spacing-7);
   }
   .ac-operation {
-    flex-wrap: wrap;
+    gap: var(--web-dimension-n12) var(--web-dimension-n16);
+  }
+  .ac-operation-asset {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.7fr) minmax(0, 0.9fr) auto;
   }
   .ac-inspection {
     grid-template-columns: minmax(0, 1fr);
@@ -367,9 +402,18 @@
     margin: var(--spacing-7) var(--spacing-5);
     padding: var(--spacing-7);
   }
-  .ac-operation {
-    display: grid;
+  .ac-operation,
+  .ac-operation-asset {
     grid-template-columns: 1fr;
+    gap: var(--web-dimension-n12);
+  }
+  .ac-operation > a,
+  .ac-operation > button,
+  .ac-operation > .ac-actions {
+    justify-self: start;
+  }
+  .ac-operation > .ac-actions {
+    flex-wrap: wrap;
   }
   .ac-property {
     display: block;

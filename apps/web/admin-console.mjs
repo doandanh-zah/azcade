@@ -133,7 +133,7 @@ function inspection(gameKey = "orbit") {
   )}${section("3. Owner consent & pilot checks", "<p>MOCK ownership and written consent evidence. Real evidence remains a Backend dependency.</p>")}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled placeholder="Required for Request changes or Reject"></textarea></label>${disabled("Approve revision")}${disabled("Request changes")}${disabled("Reject revision")}${link("changes", "Preview request changes form")}</aside></div>`;
 }
 function publications() {
-  return `<p>MOCK publication examples. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section("Approved, awaiting publication", `<p>Rev.3 (v1.3.0). The previous live version stays available until a replacement is verified.</p>${disabled("Check publication status")}${disabled("Publish to AZCADE")}`)}${section("Previous attempt failed", "<p>The previous live version was never removed.</p>" + disabled("Retry publication"))}${section("Currently live, danger zone", "<p>Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p>" + link("withdraw", "Preview withdrawal confirmation"))}`;
+  return `<p>MOCK publication examples. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section("Approved, awaiting publication", `<p>Rev.3 (v1.3.0). The previous live version stays available until a replacement is verified.</p><div class="ac-actions">${disabled("Check publication status")}${disabled("Publish to AZCADE")}</div>`)}${section("Previous attempt failed", "<p>The previous live version was never removed.</p>" + `<div class="ac-actions">${disabled("Retry publication")}</div>`)}${section("Currently live, danger zone", "<p>Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p>" + `<div class="ac-actions">${link("withdraw", "Preview withdrawal confirmation")}</div>`)}`;
 }
 function confirmation(withdraw = false) {
   return `<div class="ac-confirm"><h2>${withdraw ? "Withdraw this publication?" : "Send revision feedback"}</h2><p>${withdraw ? "Stops new downloads only after the authorized server operation succeeds. Existing audit history is retained." : "The submitted revision remains immutable. The builder prepares a new revision after receiving feedback."}</p><label>${withdraw ? "Required audit reason" : "Required feedback"}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw ? "Confirm withdrawal" : "Send request changes")}${link(withdraw ? "publications" : "inspect", "Cancel and return")}</div>`;
@@ -171,7 +171,7 @@ function audit() {
   return `<p>Append-only operational history. All entries below are MOCK.</p><div class="ac-table-wrap"><table><thead><tr><th>Time</th><th>Capability</th><th>Revision</th><th>Action</th><th>Reason</th></tr></thead><tbody>${records.map((record) => `<tr><td>[TBD]</td>${record.map((value) => `<td>${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function builders() {
-  return `<p>MOCK builder records. Written distribution consent is required before public catalog activation.</p>${["Nova Pixel Studio", "Coral Labs", "Greenleaf Indie"].map((name, i) => `<div class="ac-operation"><strong>${name}</strong><span>Storage [TBD] / 300 MiB</span>${status(i === 1 ? "MOCK pending consent" : "MOCK consent verified")}${disabled("Record consent")}${link("assets", "View asset registry")}</div>`).join("")}`;
+  return `<p>MOCK builder records. Written distribution consent is required before public catalog activation.</p>${["Nova Pixel Studio", "Coral Labs", "Greenleaf Indie"].map((name, i) => `<div class="ac-operation ac-operation-builder"><div class="ac-builder-meta"><strong>${name}</strong><span>Storage [TBD] / 300 MiB</span></div>${status(i === 1 ? "MOCK pending consent" : "MOCK consent verified")}<div class="ac-actions">${disabled("Record consent")}${link("assets", "View asset registry")}</div></div>`).join("")}`;
 }
 function assets() {
   const assets = [
@@ -180,7 +180,7 @@ function assets() {
     ["bloom-keyart-v1.png", "keyArt (2:3)", "a6a5faea9eca1811.png"],
     ["tide-icon-v1.png", "icon (1:1)", "3ab54212212bde0c.png"],
   ];
-  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file]) => `<div class="ac-operation"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><strong>${name}</strong></div><span>Role: ${role}</span>${status("MOCK asset state")}${disabled("Change asset approval")}</div>`).join("")}`;
+  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file]) => `<div class="ac-operation ac-operation-asset"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><strong>${name}</strong></div><span>Role: ${role}</span>${status("MOCK asset state")}${disabled("Change asset approval")}</div>`).join("")}`;
 }
 function gates() {
   return `<p>Runtime switches are server controlled. This preview cannot change platform configuration.</p>${properties(
@@ -205,12 +205,14 @@ function sdk() {
   )}${section("Season lifecycle", "<p>The reward-eligible game roster must be prepared before season activation. This preview does not register games or activate a season.</p>" + disabled("Configure season"))}`;
 }
 function login(denied = false) {
-  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${link("denied", "Preview access denied")}<a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
 export function renderAdminConsole(page = "login") {
-  const [requested, gameKey] = page.split("/");
+  const parts = page.split("/");
+  const [requested, gameKey] = parts;
   const validContext =
-    gameKey === undefined || (requested === "inspect" && gameKey === "tide");
+    parts.length === 1 ||
+    (parts.length === 2 && requested === "inspect" && gameKey === "tide");
   const current =
     Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
   const sidebar = [
