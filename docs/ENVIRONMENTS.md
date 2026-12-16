@@ -198,10 +198,11 @@ inactive when an explicit `AZCADE_ENV` is anything except `dev`, or an explicit
 `SOLANA_CLUSTER` is anything except `devnet`. Other projects and production keep
 the explicit configuration requirements above.
 
-For that exact project, the approved portal context is recorded in
-[#131](https://github.com/doandanh-zah/azcade/issues/131); runtime changes and
-hosted smoke evidence belong to
-[#129](https://github.com/doandanh-zah/azcade/issues/129). The reader supplies
+For that exact project, the canonical portal context requested in
+[#213](https://github.com/doandanh-zah/azcade/issues/213) follows the portal
+domain change in [PR #214](https://github.com/doandanh-zah/azcade/pull/214).
+Backend runtime alignment and hosted acceptance evidence belong to
+[#215](https://github.com/doandanh-zah/azcade/issues/215). The reader supplies
 only missing values:
 
 | Setting | Hosted dev profile value |
@@ -209,28 +210,33 @@ only missing values:
 | `SOLANA_CLUSTER` | `devnet` |
 | `AZCADE_ENV` | `dev` |
 | `BUILDER_AUTH_ENABLED` | `true` |
-| `BUILDER_SIWS_DOMAIN` | `azcade-builder.vercel.app` |
-| `BUILDER_SIWS_URI` | `https://azcade-builder.vercel.app/` |
-| `BUILDER_PORTAL_ORIGIN` | `https://azcade-builder.vercel.app` |
+| `BUILDER_SIWS_DOMAIN` | `azcade.zahdoan.space` |
+| `BUILDER_SIWS_URI` | `https://azcade.zahdoan.space/` |
+| `BUILDER_PORTAL_ORIGIN` | `https://azcade.zahdoan.space` |
 
 Explicit environment values always take precedence, including `false`, blank or
 invalid values. The profile never repairs an explicitly invalid setting to
 enable auth. Other projects and production receive none of these defaults.
 
 Builder CORS permits only the exact approved origin
-`https://azcade-builder.vercel.app`, with no trailing slash. Reject the former
-API-host Origin, arbitrary preview origins and wildcard origins; never reflect
-an unapproved Origin. The SIWS URI includes its trailing slash exactly as shown.
+`https://azcade.zahdoan.space`, with no trailing slash. There is one canonical
+backend context, not parallel accepted portal contexts. Reject the legacy
+`https://azcade-builder.vercel.app` Origin, the former API-host Origin, arbitrary
+preview origins and wildcard origins; never reflect an unapproved Origin. The
+SIWS URI includes its trailing slash exactly as shown.
 The builder chain context remains `solana:devnet` and the session audience
 remains `azcade-builder`.
 
 The API base remains
 `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`; the portal context
 changes neither endpoints nor credentials. Switching `BUILDER_SIWS_URI` changes
-the expected session issuer, so old API-host acceptance-context sessions become
-invalid even when the signing key is unchanged. Builders must sign in again
-against the new context. Real browser-wallet acceptance is still pending;
-recording approved values here does not establish runtime rollout or acceptance.
+the expected session issuer, so sessions issued for the legacy Vercel or former
+API-host context become invalid even when the signing key is unchanged. Builders
+must sign in again against the new issuer-bound context. Builder identity and
+game ownership remain bound to the same wallet; the domain change does not
+create a new owner or transfer ownership. Earlier legacy-context browser-wallet
+evidence does not establish acceptance of this domain. Recording approved values
+here does not establish runtime rollout or new-domain acceptance under #215.
 
 When enabled, an absent `BUILDER_DATABASE_URL` may use provider
 `SUPABASE_DB_URL`. This remains a server environment credential. Certificate and
