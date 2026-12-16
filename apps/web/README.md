@@ -115,3 +115,9 @@ Hosted CRUD controller wiring is a separate task. Upload and submit stay disable
 there is no simulated mutation, artwork approval or public publication.
 Run `node --test game-workspace.test.mjs` or the standard build/check commands.
 Browser composition and hosted CRUD acceptance are not established by these tests.
+
+This foundation intentionally leaves Builds row View, successor creation and the
+artwork chooser interaction for the hosted controller task (#205). Those controls
+must be completed and composition-tested before claiming the full approved UI is
+ready. Artifact failures currently use generic fixed copy; proposed security-code
+mapping waits for its owning contract PR to merge.

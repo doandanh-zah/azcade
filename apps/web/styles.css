@@ -1240,7 +1240,7 @@ select {
 /* Approved issue 140 rev2 workspace, contained separately from the existing portal. */
 .game-workspace { display:grid; grid-template-columns:calc(var(--spacing-10) * 4 + var(--spacing-3)) minmax(0,1fr); gap:var(--spacing-9); padding:var(--spacing-9) var(--spacing-11); }
 .game-workspace h1,.gw-create h1 { font-family:var(--type-web-h2-family); font-size:var(--type-web-h2-size); line-height:var(--type-web-h2-line); margin:0; }
-.game-workspace h2 { font-size:var(--type-web-h3-size); line-height:var(--type-web-h3-line); margin:0; }
+.game-workspace h2 { font-family:var(--type-web-h3-family); font-weight:var(--type-web-h3-weight); font-size:var(--type-web-h3-size); line-height:var(--type-web-h3-line); margin:0; }
 .game-workspace p { margin:0; }
 .gw-main,.gw-rail,.gw-fields,.gw-create form { display:flex; flex-direction:column; gap:var(--spacing-7); min-width:0; }
 .gw-sidebar nav { display:flex; flex-direction:column; gap:var(--spacing-1); }

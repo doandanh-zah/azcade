@@ -27,9 +27,9 @@ test('incomplete owner registry stays empty and cannot invent publication or upl
   assert.match(render({}, {section:'review'}),/data-workspace-action="submit" disabled/);
   assert.doesNotMatch(render(),/MOCK|Revision 1 • Validated/);
 });
-test('early failed null size and sanitized security outcome are a resource, not verified bytes',()=>{
+test('early failed null size remains unavailable and failure uses generic copy',()=>{
   const html=render({artifact:{byteLength:null,validationStatus:'failed',failure:{code:'security',message:'unsafe internal log'}}},{section:'builds'});
-  assert.match(html,/>Bytes<\/dt><dd>\[TBD\]/); assert.match(html,/APK security validation failed\./); assert.doesNotMatch(html,/unsafe internal log/);
+  assert.match(html,/>Bytes<\/dt><dd>\[TBD\]/); assert.match(html,/APK validation failed\./); assert.doesNotMatch(html,/unsafe internal log/);
 });
 test('create name bounds use normalized codepoints and field remains name-only',()=>{
   assert.match(renderCreateGame(),/type="submit" disabled/);
