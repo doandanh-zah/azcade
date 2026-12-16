@@ -45,7 +45,7 @@
 .ac-art img{width:var(--spacing-11);height:var(--spacing-11);object-fit:cover;border-radius:var(--spacing-3)}
 .ac-art img:last-child{width:calc(var(--spacing-11)*2)}
 .ac-property{display:flex;justify-content:space-between;gap:var(--spacing-5);padding:var(--spacing-4) 0;border-bottom:var(--web-dimension-hairline) solid var(--web-color-border)}
-.ac-property dd{margin:0;text-align:right;font-family:var(--type-mono-caption-family);overflow-wrap:anywhere}
+.ac-property dd{margin:0;text-align:right;font-family:var(--type-web-code-family);overflow-wrap:anywhere}
 .ac-decision,.ac-confirm,.ac-login{padding:var(--spacing-9);border:var(--web-dimension-hairline) solid var(--web-color-border);border-radius:var(--radius-card);background:var(--web-color-background)}
 .ac-decision button,.ac-decision>a,.ac-confirm button,.ac-confirm>a,.ac-login button,.ac-login>a{display:block;width:100%;margin-top:var(--spacing-5);text-align:center}
 .ac-console label{display:grid;gap:var(--spacing-3)}
