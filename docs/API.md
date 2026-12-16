@@ -563,7 +563,7 @@ unexpired lease per worker and job. Claims/reports serialize in the database;
 expired or retryable work can be reclaimed with a new generation. No renewal or
 automatic mutation/release of foundation artifacts is provided.
 
-Prepare rechecks the same identity, generation, expiry and credential. Its URL is
+Prepare rechecks the same identity, generation, expiry and credential. Its internal `sha256` is the reserved expected digest for worker comparison, not verified public Artifact identity. The worker must hash the immutable download itself. Its URL is
 an HTTPS signed download capability for the server-selected private final object,
 valid for at most 60 seconds and never beyond the lease. It contains no provider
 service credential. No input may choose a bucket, key, URL, artifact, worker or

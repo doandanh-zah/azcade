@@ -279,3 +279,21 @@ procedure above. It rolls back synthetic fixtures and checks operator-only
 privileges, eligibility, idempotence, immutable history and charges, global
 budget equality/one byte over, and rejection of the original job after closure.
 These are SQL checks, not hosted recovery or provider acceptance.
+
+## Immutable copy prepare (#197)
+
+Inactive `copy.ts` commits one copy intent before provider COPY. Unknown results
+never repeat COPY, even while the final key is absent. Current leases can later
+observe the server-only final object and receive a lease-bounded download URL.
+Actual top-level size is recorded once; attached draft version advances once.
+Expected digest remains an upload claim until independently hashed by the
+worker. All staging/copy charges stay held. Completion, headroom conversion,
+HTTP wiring, scanner integration and activation are separate prerequisites.
+
+Native test uses a fresh disposable SSD PostgreSQL with all migrations applied:
+`deno test -A --config supabase/functions/api/deno.json services/api/builder/artifacts/copy.test.ts`.
+The fixture commits synthetic records; never run on shared/hosted databases.
+
+Official COPY route source reads `x-upsert === 'true'`; the existing adapter
+sends `x-upsert: false` (no overwrite):
+https://github.com/supabase/storage/blob/master/src/http/routes/object/copyObject.ts
