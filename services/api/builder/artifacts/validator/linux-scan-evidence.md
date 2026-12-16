@@ -100,6 +100,13 @@ exhaustion. No maximum-size 50 MiB APK, malformed/encrypted/archive bomb,
 stale-database or all-app workload acceptance was tested. The measured memory
 peak leaves limited headroom and does not prove all allowed inputs fit.
 
+An independent review restart did not reach verified readiness within its
+60-second observation window; the reviewer then force-stopped the owned VM.
+Restart readiness and a repeat scan were therefore not independently verified.
+That bounded observation establishes neither a conclusive startup failure nor a
+successful scan rerun; the historical sample measurements above remain
+unchanged.
+
 Incomplete scans, limit alerts, OOM, timeout or stale update state must remain
 unavailable/pending, never clean. Future work must define database update-age
 policy and skipped/encrypted/archive failure mapping, bind these observations to
