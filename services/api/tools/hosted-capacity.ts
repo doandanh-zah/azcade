@@ -16,7 +16,8 @@ export function capacityEvidence(value: unknown) {
   if (
     Object.keys(r).length !== keys.length ||
     !keys.every((k) => Object.hasOwn(r, k)) ||
-    !['verified', 'failed', 'unknown'].includes(String(r.outcome))
+    (typeof r.outcome !== 'string' ||
+      !['verified', 'failed', 'unknown'].includes(r.outcome))
   ) throw Error('Invalid evidence')
   for (const k of keys.slice(1)) {
     if (

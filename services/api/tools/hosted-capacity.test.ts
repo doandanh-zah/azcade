@@ -84,3 +84,21 @@ Deno.test('operator lifecycle keeps capability private and removes environment',
   }
   assert(rejected && !env.size && receipts.length === 1)
 })
+Deno.test('receipt outcome and verified constraints reject coercion', () => {
+  for (const outcome of [['verified'], {}, null, 1]) {
+    let rejected = false
+    try {
+      capacityEvidence({
+        outcome,
+        observedCap: 8,
+        statusB: 200,
+        bytesB: 8,
+        statusOver: 413,
+        bytesOver: 0,
+      })
+    } catch {
+      rejected = true
+    }
+    assert(rejected)
+  }
+})

@@ -64,6 +64,7 @@ export function createCapacityRuntime(read: Read, factory: Factory) {
         ) return failure('UNAUTHORIZED', 401)
         const reader = request.body?.getReader()
         let bytes = 0, text = ''
+        const decoder = new TextDecoder('utf-8', { fatal: true })
         try {
           if (reader) {
             while (true) {
@@ -71,12 +72,13 @@ export function createCapacityRuntime(read: Read, factory: Factory) {
               if (part.done) break
               bytes += part.value.length
               if (bytes > 65536) return failure('ARTIFACT_TOO_LARGE', 413)
-              text += new TextDecoder('utf-8', { fatal: true }).decode(
+              text += decoder.decode(
                 part.value,
                 { stream: true },
               )
             }
           }
+          text += decoder.decode()
           const input = JSON.parse(text)
           if (
             !input || typeof input !== 'object' || Array.isArray(input) ||

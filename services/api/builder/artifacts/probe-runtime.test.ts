@@ -124,3 +124,28 @@ Deno.test('malformed modern root never selects legacy and errors are sanitized',
     assert(!(await response!.text()).includes('private'))
   }
 })
+Deno.test('reject truncated UTF8 and UTF8 split across chunks before JSON parsing', async () => {
+  const runtime = createCapacityRuntime(
+    (n) => values[n],
+    () => ({ run: () => Promise.resolve({}), close: () => Promise.resolve() }),
+  )
+  for (
+    const chunks of [[new Uint8Array([123, 125, 0xe2])], [
+      new Uint8Array([123, 125, 0xe2]),
+      new Uint8Array([0x82, 0xac]),
+    ]]
+  ) {
+    const stream = new ReadableStream<Uint8Array>({
+      start(c) {
+        for (const chunk of chunks) c.enqueue(chunk)
+        c.close()
+      },
+    })
+    const request = new Request(target, {
+      method: 'POST',
+      headers: { Authorization: bearer },
+      body: stream,
+    })
+    assert((await runtime.handle(request))?.status === 400)
+  }
+})
