@@ -344,7 +344,7 @@ function render() {
       !snapshot.creating
     )
       body = drafts.render();
-    else if (snapshot.creating || studioView === "new") {
+    else if ((snapshot.creating && studioView === "dashboard") || studioView === "new") {
       const pending = realAuth && drafts.presentation().pending;
       const notice = snapshot.message
         ? `<p role="status">${escape(snapshot.message)}</p>${pending ? '<button class="st-button" data-workspace-action="retry">Retry same save</button>' : ""}`
