@@ -12,7 +12,7 @@ import { createPrivateStorage } from './storage.ts'
 
 type Storage = Pick<
   ReturnType<typeof createPrivateStorage>,
-  'uploadGrant' | 'seal' | 'unseal'
+  'validateBucket' | 'uploadGrant' | 'seal' | 'unseal'
 >
 export class GrantError extends Error {
   constructor(
@@ -136,13 +136,18 @@ export function createGrantRepository(
             values(${a.session.sub},${route},${key},${hash},${upload.id},${tag}) returning *`
           await tx`insert into azcade_builder.game_audit(actor_builder_id,action,game_id,revision_id,data) values(${a.session.sub},'reserveArtifact',${game},${revision},'{}')`
           await tx`update azcade_builder.games set updated_at=clock_timestamp() where id=${game}`
-          return { fresh: true, row }
+          const [reservation] =
+            await tx`select cap_bytes from azcade_builder.artifact_uploads where id=${upload.id}`
+          return { fresh: true, row, capBytes: Number(reservation.cap_bytes) }
         })
         const row = command.row
         const uploadId = row.upload_id as string
         let grant: { uploadUrl: string; expiresAt: string }
         if (command.fresh) {
           // Committed claim survives process death/provider timeout. Never retry issuance.
+          await storage.validateBucket(command.capBytes)
+          // Validation may wait on provider IO; recheck revocation/ownership before signing.
+          await authorized(a, game, revision, async () => {})
           grant = await storage.uploadGrant(uploadId)
           const sealed = await storage.seal(grant, {
             ownerId: a.session.sub,

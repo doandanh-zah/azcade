@@ -29,6 +29,11 @@ Deno.test({
     const revisions = createRevisionRepository(connection, { localTest: true })
     let calls = 0
     let mode = 'ok'
+    let reads = 0
+    let adapterCap = 52428800
+    let drift: Record<string, unknown> = {}
+    let clockOffset = 0
+    let beforeValidation: (() => Promise<void>) | undefined
     let unblock: (() => void) | undefined
     const codec = createPrivateStorage({
       origin: 'https://storage.example.test',
@@ -37,6 +42,43 @@ Deno.test({
     }, 'sb_secret_' + 'x'.repeat(32))
     const storage = {
       ...codec,
+      async validateBucket(expected: number) {
+        const provider = createPrivateStorage(
+          {
+            origin: 'https://storage.example.test',
+            bucket: 'private-apks',
+            capBytes: adapterCap,
+          },
+          'sb_secret_' + 'x'.repeat(32),
+          (async () => {
+            reads++
+            if (beforeValidation) await beforeValidation()
+            if (mode === 'timeout') return await new Promise<Response>(() => {})
+            if (mode === 'missing') return new Response('{}', { status: 404 })
+            return new Response(JSON.stringify({
+              id: 'private-apks',
+              public: false,
+              file_size_limit: adapterCap,
+              allowed_mime_types: ['application/vnd.android.package-archive'],
+              ...drift,
+            }))
+          }) as typeof fetch,
+        )
+        await provider.validateBucket(expected)
+      },
+      async unseal(...args: Parameters<typeof codec.unseal>) {
+        const later = createPrivateStorage(
+          {
+            origin: 'https://storage.example.test',
+            bucket: 'private-apks',
+            capBytes: 1,
+          },
+          'sb_secret_' + 'x'.repeat(32),
+          undefined,
+          () => Date.now() + clockOffset,
+        )
+        return await later.unseal(...args)
+      },
       async uploadGrant(id: string) {
         calls++
         if (mode === 'wait') {
@@ -122,7 +164,12 @@ Deno.test({
       mode = 'ok'
       unblock()
       const one = await first
+      clockOffset = 10800000
+      drift = { public: true }
+      const replayReads = reads
       const two = await reserve('same', 'stale')
+      assert(reads === replayReads)
+      drift = {}
       assert(JSON.stringify(one) === JSON.stringify(two) && calls === 1)
       await fails(
         () =>
@@ -160,10 +207,83 @@ Deno.test({
       await sql`update azcade_builder.sessions set revoked_at=clock_timestamp() where id=${a.session.jti}`
       await fails(() => reserve('same'), 'UNAUTHORIZED')
       await sql`update azcade_builder.sessions set revoked_at=null where id=${a.session.jti}`
+      // Each failed validation commits B, but never reaches the signing endpoint.
+      for (
+        const scenario of [
+          { cap: 2, adapter: 3 },
+          { cap: 3, adapter: 2 },
+          { cap: 4, actual: 3 },
+          { cap: 4, actual: 5 },
+          { cap: 4, drift: { public: true } },
+          { cap: 4, drift: { id: 'other' } },
+          { cap: 4, drift: { allowed_mime_types: ['text/plain'] } },
+          { cap: 4, drift: { file_size_limit: null } },
+          { cap: 4, mode: 'missing' },
+          { cap: 4, mode: 'timeout' },
+          { cap: 4, mode: 'revoke' },
+        ]
+      ) {
+        adapterCap = scenario.adapter ?? scenario.cap
+        drift = scenario.drift ??
+          (scenario.actual ? { file_size_limit: scenario.actual } : {})
+        mode = scenario.mode ?? 'ok'
+        const owner = await actor(
+          crypto.randomUUID().replaceAll('-', '').replaceAll('0', '1'),
+        )
+        const next = await make(owner)
+        await sql`update azcade_builder.artifact_policy set enforced_cap=${scenario.cap}`
+        let release: (() => void) | undefined
+        let entered = false
+        beforeValidation = async () => {
+          if (mode === 'revoke') {
+            await sql`update azcade_builder.sessions set revoked_at=clock_timestamp() where id=${owner.session.jti}`
+          }
+          if (mode === 'timeout') {
+            entered = true
+            await new Promise<void>((r) => {
+              release = r
+            })
+          }
+        }
+        const work = () =>
+          repo.reserve(owner, next.game, next.revision, 'binding', {
+            ...input,
+            byteLength: 1,
+          }, next.etag)
+        const before: number = calls
+        const pending = fails(
+          work,
+          mode === 'revoke' ? 'UNAUTHORIZED' : 'PILOT_NOT_ACTIVE',
+        )
+        if (mode === 'timeout') {
+          while (!entered) await new Promise((r) => setTimeout(r, 5))
+          await fails(work, 'PILOT_NOT_ACTIVE')
+          release!()
+        }
+        await pending
+        assert(calls === before)
+        const [retained] =
+          await sql`select * from azcade_builder.artifact_uploads where owner_id=${owner.session.sub}`
+        assert(
+          Number(retained.cap_bytes) === scenario.cap &&
+            Number(retained.staging_charge) === scenario.cap &&
+            Number(retained.copy_charge) === scenario.cap &&
+            retained.copy_unresolved,
+        )
+        const readCount = reads
+        await fails(
+          work,
+          mode === 'revoke' ? 'UNAUTHORIZED' : 'PILOT_NOT_ACTIVE',
+        )
+        assert(reads === readCount && calls === before)
+      }
+      beforeValidation = undefined
+      drift = {}
       for (const outcome of ['unknown', 'rejected', 'database']) {
         // New independent game. Retained previous charges count toward same owner.
         await sql`update azcade_builder.artifact_policy set enforced_cap=1`
         mode = outcome
+        adapterCap = 1
         const owner = await actor(
           String(3 + ['unknown', 'rejected', 'database'].indexOf(outcome))
             .repeat(32),
