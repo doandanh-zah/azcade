@@ -283,7 +283,7 @@
   align-items: flex-start;
 }
 .st-login > section {
-  width: var(--web-dimension-n460);
+  width: var(--web-dimension-n440);
   max-width: 100%;
   padding: var(--web-dimension-n40);
   border: var(--web-dimension-hairline) solid var(--web-color-border);
@@ -504,3 +504,5 @@
     font-size: var(--web-dimension-n12);
   }
 }
+
+.st-create > section { width: calc(var(--web-dimension-n440) + var(--web-dimension-n40)); }
