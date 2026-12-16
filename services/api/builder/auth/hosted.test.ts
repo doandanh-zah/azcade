@@ -141,10 +141,10 @@ Deno.test('pinned dev profile uses provider environment without leaking raw root
   const b = await createHostedReader(reader(values))
   assert(a('SOLANA_CLUSTER') === 'devnet' && a('AZCADE_ENV') === 'dev')
   assert(a('BUILDER_AUTH_ENABLED') === 'true')
-  assert(a('BUILDER_PORTAL_ORIGIN') === 'https://azcade-builder.vercel.app')
-  assert(a('BUILDER_SIWS_DOMAIN') === 'azcade-builder.vercel.app')
+  assert(a('BUILDER_PORTAL_ORIGIN') === 'https://azcade.zahdoan.space')
+  assert(a('BUILDER_SIWS_DOMAIN') === 'azcade.zahdoan.space')
   assert(
-    a('BUILDER_SIWS_URI') === 'https://azcade-builder.vercel.app/',
+    a('BUILDER_SIWS_URI') === 'https://azcade.zahdoan.space/',
   )
   assert(a('BUILDER_DATABASE_URL') === values.SUPABASE_DB_URL)
   assert(/^[a-f0-9]{64}$/.test(a('BUILDER_SESSION_SECRET') ?? ''))
@@ -285,4 +285,25 @@ Deno.test('missing malformed or public-only roots leave auth unconfigured', asyn
     }),
   )
   assert(/^[a-f0-9]{64}$/.test(legacy('BUILDER_SESSION_SECRET') ?? ''))
+})
+
+Deno.test('explicit legacy and invalid context settings are never silently migrated', async () => {
+  for (const value of ['https://azcade-builder.vercel.app', '', 'invalid']) {
+    const values = {
+      SUPABASE_URL: AZCADE_DEV_URL,
+      BUILDER_PORTAL_ORIGIN: value,
+      BUILDER_SIWS_DOMAIN: value,
+      BUILDER_SIWS_URI: value,
+    }
+    const read = await createHostedReader(reader(values))
+    for (
+      const key of [
+        'BUILDER_PORTAL_ORIGIN',
+        'BUILDER_SIWS_DOMAIN',
+        'BUILDER_SIWS_URI',
+      ]
+    ) {
+      assert(read(key) === value)
+    }
+  }
 })
