@@ -2,9 +2,11 @@
 export function createOwnedGames({ api, changed, invalidated, concurrency = 3, now = Date.now }) {
   let generation = 0, retryAt = 0;
   let rows = [];
+  let active = 0;
+  const waiting = [];
   const emit = () => changed();
   function clear() { generation++; rows = []; retryAt = 0; }
-  async function hydrate(row, captured) {
+  async function hydrateNow(row, captured) {
     if (now() < retryAt) { row.state = 'error'; emit(); return; }
     try {
       const { data: detail } = await api.game(row.game.id);
@@ -32,6 +34,12 @@ export function createOwnedGames({ api, changed, invalidated, concurrency = 3, n
       row.state = 'error';
     }
     if (captured === generation) emit();
+  }
+  async function hydrate(row, captured) {
+    if (active >= concurrency) await new Promise(resolve => waiting.push(resolve));
+    else active++;
+    try { if (captured === generation) await hydrateNow(row, captured); }
+    finally { if (waiting.length) waiting.shift()(); else active--; }
   }
   return {
     clear,

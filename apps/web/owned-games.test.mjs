@@ -32,3 +32,11 @@ test('row concurrency is bounded and revisions are not mutated',async()=>{
   let active=0,max=0;const {model}=setup({game:async id=>{active++;max=Math.max(max,active);await Promise.resolve();active--;return {data:{game:game(id)}};}});
   await model.load(Array.from({length:12},(_,i)=>game(String(i))));assert.ok(max<=3);assert.equal(model.snapshot().length,12);
 });
+
+test('explicit retries share the same bounded read scheduler',async()=>{
+  const {model,api}=setup({game:async()=>{throw Error('offline');}});
+  await model.load(Array.from({length:7},(_,i)=>game(String(i))));
+  let active=0,max=0;api.game=async id=>{active++;max=Math.max(max,active);await new Promise(resolve=>setImmediate(resolve));active--;return {data:{game:game(id)}};};
+  await Promise.all(model.snapshot().map(row=>model.retry(row.game.id)));
+  assert.ok(max<=3);assert.ok(model.snapshot().every(row=>row.state==='loaded'));
+});
