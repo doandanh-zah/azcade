@@ -539,12 +539,14 @@ Future routes reject unknown body fields and use `Authorization: Bearer avw_...`
 | `POST /internal/artifacts/leases/:id/result` | `{generation,result}` | 200 `{result}` after storing a trusted report or identical replay |
 
 `result` is exactly `{outcome:"passed",byteLength,sha256,packageName,versionName,
-versionCode,signingCertificateSha256}` with complete validated Artifact identity,
+versionCode,signingCertificateSha256,validationProfileId}` with complete validated
+Artifact identity and the required canonical profile UUID proposed below,
 or `{outcome:"failed",code}` for definitive rejection, or
 `{outcome:"retryable",code}` for infrastructure/toolchain uncertainty. Codes are
-`size`, `digest`, `apk`, `signature`, `toolchain`; messages are fixed sanitized
+`size`, `digest`, `apk`, `signature`, `security`, `toolchain`; messages are fixed sanitized
 server copy, never raw tool output. Retryable outcomes keep validation pending.
-Only definitive byte/manifest/signature evidence may reject an APK; timeouts,
+Only definitive byte/manifest/signature evidence or known official malware
+detection under the proposed profile may reject an APK; timeouts,
 crashes or missing tools cannot assert corruption. Passed identity must match the
 reserved length/hash and cap. Replacement package/signer continuity and increasing
 versionCode remain mandatory at trusted completion (#156), which atomically
@@ -576,9 +578,82 @@ scratch are the private validation budget; refuse work when unavailable. Parse
 manifest, check exact size/hash and `apksigner` signatures without installing or
 executing the app. Availability on a host is not registered validation evidence.
 These integrity checks establish neither gameplay proof nor malware safety.
-Scanner/version and quarantine/review policy above remain unresolved approval
-dependencies, including before upload activation; this foundation does not waive
-them or claim malware-clean status or public distribution permission.
+The validation profile below is a contract proposal, not implemented policy or
+activation evidence. Its FE-visible security failure requires frontend agreement
+before merge; this foundation does not claim malware-clean status or public
+distribution permission.
+
+### Proposed private validation profile (#198)
+
+This proposal selects ClamAV 1.5.5 from the official linux/arm64 image
+`clamav/clamav:1.5.5_base-debian13-slim`, pinned to
+`sha256:e0fd14a48dc3188cf87fd366c444492257525066d4ab37b9b6a2d4365104be80`.
+Use a complete, signature-verified official database snapshot, mounted read-only
+for the whole job. Pin actual engine/runtime image, Android build-tools 37.0.0
+apksig JAR, JDK 17, binary-manifest helper and database SHA-256 identities.
+Neither an installed tool nor a client-declared digest is validation evidence.
+
+A privileged operator provisions a private validation-profile UUID bound to the
+worker UUID and exact credential hash. It records those immutable identities,
+official database versions and timestamps, last successful verification/update
+check and profile expiry. Credentials and profile authorization last at most
+24 hours; profile expiry cannot outlive its bound credential. No browser can
+register a profile or choose its worker, tools or actor. At report acceptance,
+use the database clock: the successful official verification/update check must
+be no older than 24 hours, and the signed daily database publication must be no
+older than 72 hours. Unknown, future, stale, revoked or mismatched records fail
+closed. Main/bytecode databases still require valid official signatures; their
+older release timestamps alone do not make a current daily snapshot stale.
+These are selected dev operational limits, not measurements or a safety guarantee.
+
+The required internal passed-report `validationProfileId` must identify that
+currently authorized operator profile for the exact reporting credential and
+lease generation. Recheck authorization, profile freshness and actual hashes
+before work and again before accepting a report, including an idempotent replay.
+A trusted worker may report passed only after actual bounded bytes and SHA-256
+from the immutable final snapshot match the reserved claims, binary manifest and
+signatures yield complete package/version/signer identity, replacement continuity
+passes, and a complete scan finishes without detection. The profile UUID alone
+is no substitute for this execution. No browser-supplied scan or gameplay result
+is accepted. Structural extraction proves neither Unity provenance nor rights.
+
+One job must have hard limits of 1 GiB RAM, swap disabled, two CPU equivalents,
+120 seconds wall time, 512 MiB total writable scratch and at most 50 MiB input.
+Use fixed tools with bounded pipes, minimal privileges, read-only root/snapshot/
+database and no scan-time network. Enforce an uncatchable container kill deadline;
+a cooperative SIGTERM timeout alone is insufficient. Do not install or execute
+the submitted app. The [sample evidence](../services/api/builder/artifacts/validator/linux-scan-evidence.md)
+proves only its recorded sample: full 50 MiB/archive stress, hard deadline and
+repeatable restart readiness remain activation prerequisites. Do not increase
+budgets silently to make a workload pass.
+
+Known official malware detection uses internal `{outcome:"failed",code:"security"}`
+and quarantines/rejects the artifact. The proposed FE-visible result is existing
+`validationStatus:"failed"`, `failure:{code:"security",message:"APK security validation failed."}`
+and terminal Artifact GET 200, with no new portal state. **Frontend agreement is
+required for this code/message before merge or implementation.** Raw signatures,
+paths, scanner output and capabilities must not enter public responses or audit.
+
+Incomplete, skipped, encrypted or overlimit archives, heuristic limit alerts,
+stale databases, unsupported parsers, timeout, crash, OOM and unavailable tools
+produce `{outcome:"retryable",code:"toolchain"}` and remain pending. They are
+neither clean nor proof of malware or invalid gameplay. Distinguish a genuine
+known detection from heuristic resource-limit alerts; ambiguous output is
+retryable. Recovery preserves the existing job and reserved bytes, never blindly
+issues another grant or copy.
+
+True terminal completion must atomically persist the exact artifact result and
+advance the attached revision version once, preserving immutable reports and
+current-credential replay checks. Superseded work cannot regain the current
+pointer; previous live artifacts stay available. Current structural inspection
+or report-ledger success alone cannot pass an Artifact. Profile storage,
+attestation checks, scanner execution and trusted completion still require
+separate reviewed implementation and acceptance. Public publication remains
+subject to its separate review, consent and distribution gates. Routes, ETags,
+polling, quotas and the nine portal states are unchanged.
+
+Official references: [ClamAV scanning](https://docs.clamav.net/manual/Usage/Scanning.html),
+[FreshClam verification and updates](https://docs.clamav.net/manual/Usage/Configuration.html#freshclamconf).
 
 `probe` is reserved for a separately reviewed operator-preprovisioned bounded
 capacity probe, never usable to claim validation work. No probe controller,
