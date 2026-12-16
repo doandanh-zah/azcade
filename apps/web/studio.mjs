@@ -1,66 +1,149 @@
-const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const link = (route, label, kind = '') => `<a class="st-button ${kind}" href="#/${route}">${label}</a>`;
-const button = (action, label, disabled = false) => `<button class="st-button st-primary" data-action="${action}"${disabled ? ' disabled' : ''}>${label}</button>`;
-const reviewLabels = {draft:'Draft',inReview:'In review',changesRequested:'Changes requested',rejected:'Rejected',approved:'Approved'};
-const status = value => `<span class="st-status">${escape(value)}</span>`;
+const escape = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+const link = (route, label, kind = "") =>
+  `<a class="st-button ${kind}" href="#/${route}">${label}</a>`;
+const button = (action, label, disabled = false) =>
+  `<button class="st-button st-primary" data-action="${action}"${disabled ? " disabled" : ""}>${label}</button>`;
+const reviewLabels = {
+  draft: "Draft",
+  inReview: "In review",
+  changesRequested: "Changes requested",
+  rejected: "Rejected",
+  approved: "Approved",
+};
+const status = (value) => `<span class="st-status">${escape(value)}</span>`;
 export function studioHeader(identity) {
-  return `<header class="st-header"><a class="st-brand" href="#/">AZCADE<span aria-hidden="true"></span></a><span class="st-mode">/ Builder Studio</span><nav aria-label="Builder navigation">${link('dashboard','My games')}${link('guide','Publishing guide')}${identity ? link('account',`${escape(identity.wallet.slice(0,4))}...${escape(identity.wallet.slice(-4))} ▾`) : link('login','Login')}</nav></header>`;
+  return `<header class="st-header"><a class="st-brand" href="#/">AZCADE<span aria-hidden="true"></span></a><span class="st-mode">/ Builder Studio</span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
 }
 function sidebar(view) {
-  const entries = [['studio','Dashboard'],['dashboard','My games'],['assets','Assets & team'],['analytics','Analytics & payouts'],['account','Account & session']];
-  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><details><summary>Studio menu</summary><nav aria-label="Studio management">${entries.map(([route,label])=>`<a href="#/${route}"${view===route ? ' aria-current="page"' : ''}>${label}</a>`).join('')}</nav></details><div class="st-quota"><span>Pilot storage quota</span><p>[TBD] / 300 MiB</p><small>Usage reporting is not available yet.</small></div></aside>`;
+  const entries = [
+    ["studio", "Dashboard"],
+    ["dashboard", "My games"],
+    ["assets", "Assets & team"],
+    ["analytics", "Analytics & payouts"],
+    ["account", "Account & session"],
+  ];
+  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><details><summary>Studio menu</summary><nav aria-label="Studio management">${entries.map(([route, label]) => `<a href="#/${route}"${view === route ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></details><div class="st-quota"><span>Pilot storage quota</span><p>[TBD] / 300 MiB</p><small>Usage reporting is not available yet.</small></div></aside>`;
 }
 function rowMarkup(row) {
   const id = escape(row.game.id);
-  if (row.state === 'loading') return `<tr><td colspan="5"><span class="st-skeleton">Loading game details...</span></td></tr>`;
-  if (row.state === 'error') return `<tr><td>Game details unavailable</td><td colspan="3">Your saved draft is safe.</td><td><button class="st-button" data-owned-retry="${id}">Retry loading game</button></td></tr>`;
+  if (row.state === "loading")
+    return `<tr><td colspan="5"><span class="st-skeleton">Loading game details...</span></td></tr>`;
+  if (row.state === "error")
+    return `<tr><td>Game details unavailable</td><td colspan="3">Your saved draft is safe.</td><td><button class="st-button" data-owned-retry="${id}">Retry loading game</button></td></tr>`;
   const metadata = row.revision?.metadata;
   const published = row.published?.publication;
-  const live = row.game.publishedRevisionId === row.published?.id && published?.state === 'live';
-  return `<tr><td><div class="st-game">${metadata?.icon?.url ? `<img src="${escape(metadata.icon.url)}" alt="">` : '<span class="st-art-empty" aria-hidden="true"></span>'}<div><strong>${escape(metadata?.name || 'Untitled draft')}</strong><small>${escape(row.game.slug)}</small></div></div></td><td>${status(reviewLabels[row.revision?.review?.state] || 'No revision')}</td><td>${status(live ? 'Live on AZCADE' : 'Not published')}</td><td><time>${escape(row.game.updatedAt || '[TBD]')}</time></td><td><button class="st-button" data-owned-game="${id}">Open game</button></td></tr>`;
+  const live =
+    row.game.publishedRevisionId === row.published?.id &&
+    published?.state === "live";
+  return `<tr><td><div class="st-game">${metadata?.icon?.url ? `<img src="${escape(metadata.icon.url)}" alt="">` : '<span class="st-art-empty" aria-hidden="true"></span>'}<div><strong>${escape(metadata?.name || "Untitled draft")}</strong><small>${escape(row.game.slug)}</small></div></div></td><td>${status(reviewLabels[row.revision?.review?.state] || "No revision")}</td><td>${status(live ? "Live on AZCADE" : "Not published")}</td><td><time>${escape(row.game.updatedAt || "[TBD]")}</time></td><td><button class="st-button" data-owned-game="${id}">Open game</button></td></tr>`;
 }
 function games(rows, busy) {
-  if (!rows.length) return busy ? skeleton() : '<section class="st-empty"><h2>No games yet</h2><p>Create your first private game draft to start editing your store listing.</p></section>';
-  return `<div class="st-table-wrap"><table><thead><tr>${['Game','Review','Catalog','Updated','Action'].map(label=>`<th scope="col">${label}</th>`).join('')}</tr></thead><tbody>${rows.map(rowMarkup).join('')}</tbody></table></div>`;
+  if (!rows.length)
+    return busy
+      ? skeleton()
+      : '<section class="st-empty"><h2>No games yet</h2><p>Create your first private game draft to start editing your store listing.</p></section>';
+  return `<div class="st-table-wrap"><table><thead><tr>${["Game", "Review", "Catalog", "Updated", "Action"].map((label) => `<th scope="col">${label}</th>`).join("")}</tr></thead><tbody>${rows.map(rowMarkup).join("")}</tbody></table></div>`;
 }
 function skeleton() {
-  return `<div class="st-loading" role="status" aria-label="Loading owned games"><h2>Loading your games...</h2>${Array.from({length:3},()=>'<div class="st-skeleton-row"><span></span><span></span><span></span></div>').join('')}</div>`;
+  return `<div class="st-loading" role="status" aria-label="Loading owned games"><h2>Loading your games...</h2>${Array.from({ length: 3 }, () => '<div class="st-skeleton-row"><span></span><span></span><span></span></div>').join("")}</div>`;
 }
-export function studioLogin({busy = false, message = ''} = {}) {
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button('signin',busy ? 'Waiting for wallet...' : 'Continue with Phantom',busy)}<div class="st-social"><p>Turnkey social login · Coming soon · Not enabled</p><div>${['Google','X','GitHub'].map(name=>`<button class="st-button" disabled>${name}</button>`).join('')}</div></div><p class="st-secondary">Sessions stay in browser memory for 1 hour. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link('admin','Admin Operations Login →')}</section></main>`;
+export function studioLogin({ busy = false, message = "" } = {}) {
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy)}<div class="st-social"><p>Turnkey social login · Coming soon · Not enabled</p><div>${["Google", "X", "GitHub"].map((name) => `<button class="st-button" disabled>${name}</button>`).join("")}</div></div><p class="st-secondary">Sessions stay in browser memory for 1 hour. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
 }
-export function studioCreate({name = '',busy = false,notice = ''} = {}) {
-  const normalized = name.normalize('NFC').trim();
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section>${link('dashboard','← Back to My games')}<h1>Create a new game</h1><p>Create a private initial draft. You can complete your store listing and APK later.</p>${notice}<form data-workspace-form="create"><label>Game name<input name="name" value="${escape(name)}" required${busy ? ' disabled' : ''}></label><p class="gw-helper">${[...normalized].length} / 80 • Required</p><div class="st-actions">${link('dashboard','Cancel')}<button class="st-button st-primary" type="submit"${busy || !normalized || [...normalized].length>80 ? ' disabled' : ''}>Create draft</button></div></form></section></main>`;
+export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
+  const normalized = name.normalize("NFC").trim();
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section>${link("dashboard", "← Back to My games")}<h1>Create a new game</h1><p>Create a private initial draft. You can complete your store listing and APK later.</p>${notice}<form data-workspace-form="create"><label>Game name<input name="name" value="${escape(name)}" required${busy ? " disabled" : ""}></label><p class="gw-helper">${[...normalized].length} / 80 • Required</p><div class="st-actions">${link("dashboard", "Cancel")}<button class="st-button st-primary" type="submit"${busy || !normalized || [...normalized].length > 80 ? " disabled" : ""}>Create draft</button></div></form></section></main>`;
 }
 function account(identity, expiresAt, now) {
-  const minutes = expiresAt ? Math.max(0,Math.ceil((Date.parse(expiresAt)-now)/60000)) : null;
-  const fields = [['Connected wallet',identity?.wallet || '[TBD]'],['Auth method','Phantom · solana:devnet (offchain SIWS)'],['Role','Builder (game owner only, no admin access)'],['Session',`In-memory only${minutes === null ? '' : ` · ${minutes} minutes remaining`}`]];
-  return `<h1>Account & session</h1><p>Signing out is always an explicit action from here, never triggered by clicking your wallet address.</p><dl class="st-account">${fields.map(([label,value])=>`<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join('')}</dl><button class="st-button" data-action="logout">Sign out of builder session</button><p class="st-secondary">Revokes the server session and clears browser memory.</p>`;
+  const minutes = expiresAt
+    ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60000))
+    : null;
+  const fields = [
+    ["Connected wallet", identity?.wallet || "[TBD]"],
+    ["Auth method", "Phantom · solana:devnet (offchain SIWS)"],
+    ["Role", "Builder (game owner only, no admin access)"],
+    [
+      "Session",
+      `In-memory only${minutes === null ? "" : ` · ${minutes} minutes remaining`}`,
+    ],
+  ];
+  return `<h1>Account & session</h1><p>Signing out is always an explicit action from here, never triggered by clicking your wallet address.</p><dl class="st-account">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl><button class="st-button" data-action="logout">Sign out of builder session</button><p class="st-secondary">Revokes the server session and clears browser memory.</p>`;
 }
 function assets(options, identity) {
-  return `<h1>Studio assets & team</h1><p>Approved store artwork and studio ownership.</p><h2>Approved artwork registry</h2><div class="st-assets">${options?.assets?.length ? options.assets.map(asset=>`<figure><img src="${escape(asset.url)}" alt="Approved ${escape(asset.kind)}"><figcaption>${escape(asset.kind)}</figcaption></figure>`).join('') : '<p>No approved assets yet. Choose artwork inside a game draft once approved assets are available.</p>'}</div><h2>Studio ownership & team</h2><dl class="st-account"><div><dt>Owner wallet</dt><dd>${escape(identity?.wallet || '[TBD]')}</dd></div><div><dt>Distribution consent</dt><dd>[TBD] · Backend verification required</dd></div><div><dt>Team invitations</dt><dd>Stage 2 · Not enabled</dd></div></dl>`;
+  return `<h1>Studio assets & team</h1><p>Approved store artwork and studio ownership.</p><h2>Approved artwork registry</h2><div class="st-assets">${options?.assets?.length ? options.assets.map((asset) => `<figure><img src="${escape(asset.url)}" alt="Approved ${escape(asset.kind)}"><figcaption>${escape(asset.kind)}</figcaption></figure>`).join("") : "<p>No approved assets yet. Choose artwork inside a game draft once approved assets are available.</p>"}</div><h2>Studio ownership & team</h2><dl class="st-account"><div><dt>Owner wallet</dt><dd>${escape(identity?.wallet || "[TBD]")}</dd></div><div><dt>Distribution consent</dt><dd>[TBD] · Backend verification required</dd></div><div><dt>Team invitations</dt><dd>Stage 2 · Not enabled</dd></div></dl>`;
 }
 function analytics() {
-  return `<h1>Analytics & payouts</h1><p>Metrics appear here once the corresponding services are activated. No estimated activity is shown.</p><dl class="st-account">${[['AZCADE catalog downloads','Stage 1 · [TBD]'],['Verified rounds & Paint','Stage 2 · Not active'],['Season Pass developer pool','Stage 2 · 60% developer pool / 40% platform'],['Paid games & purchases','Stage 2 · 90% developer / 10% platform']].map(([label,value])=>`<div><dt>${label}</dt><dd>${value}</dd></div>`).join('')}</dl><p>Checkout currency: [TBD: USDC or SOL]. No settlement or Paint integration is activated.</p>`;
+  return `<h1>Analytics & payouts</h1><p>Metrics appear here once the corresponding services are activated. No estimated activity is shown.</p><dl class="st-account">${[
+    ["AZCADE catalog downloads", "Stage 1 · [TBD]"],
+    ["Verified rounds & Paint", "Stage 2 · Not active"],
+    [
+      "Season Pass developer pool",
+      "Stage 2 · 60% developer pool / 40% platform",
+    ],
+    ["Paid games & purchases", "Stage 2 · 90% developer / 10% platform"],
+  ]
+    .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
+    .join(
+      "",
+    )}</dl><p>Checkout currency: [TBD: USDC or SOL]. No settlement or Paint integration is activated.</p>`;
 }
 function states() {
-  const examples = [['Empty','No games yet','Create your first game draft.'],['Loading','Loading your games...','Owned details are being read.'],['Load error','Could not load your games','Your saved drafts are safe.'],['Save lifecycle','Unsaved → Saving → Saved','Feedback stays next to the save action.'],['409 conflict','Draft updated elsewhere','Your edits stay in the form until you explicitly discard and reload.'],['Pending recovery','Could not confirm last save','Retry the same save before making another edit.']];
-  return `<h1>System states & recovery</h1><p>UI reference only. These examples do not change your data.</p><div class="st-state-grid">${examples.map(([label,title,description])=>`<section><small>${label}</small><h2>${title}</h2><p>${description}</p></section>`).join('')}</div>${link('loading','Open full loading screen →')}`;
+  const examples = [
+    ["Empty", "No games yet", "Create your first game draft."],
+    ["Loading", "Loading your games...", "Owned details are being read."],
+    ["Load error", "Could not load your games", "Your saved drafts are safe."],
+    [
+      "Save lifecycle",
+      "Unsaved → Saving → Saved",
+      "Feedback stays next to the save action.",
+    ],
+    [
+      "409 conflict",
+      "Draft updated elsewhere",
+      "Your edits stay in the form until you explicitly discard and reload.",
+    ],
+    [
+      "Pending recovery",
+      "Could not confirm last save",
+      "Retry the same save before making another edit.",
+    ],
+  ];
+  return `<h1>System states & recovery</h1><p>UI reference only. These examples do not change your data.</p><div class="st-state-grid">${examples.map(([label, title, description]) => `<section><small>${label}</small><h2>${title}</h2><p>${description}</p></section>`).join("")}</div>${link("loading", "Open full loading screen →")}`;
 }
-export function renderStudio({view = 'dashboard',rows = [],busy = false,message = '',identity = null,expiresAt = null,options = null,now = Date.now()} = {}) {
+export function renderStudio({
+  view = "dashboard",
+  rows = [],
+  busy = false,
+  message = "",
+  identity = null,
+  expiresAt = null,
+  options = null,
+  now = Date.now(),
+} = {}) {
   let content;
-  if (view === 'account') content = account(identity,expiresAt,now);
-  else if (view === 'assets') content = assets(options,identity);
-  else if (view === 'analytics') content = analytics();
-  else if (view === 'states') content = states();
-  else if (view === 'loading') content = skeleton();
+  if (view === "account") content = account(identity, expiresAt, now);
+  else if (view === "assets") content = assets(options, identity);
+  else if (view === "analytics") content = analytics();
+  else if (view === "states") content = states();
+  else if (view === "loading") content = skeleton();
   else {
-    const loaded = rows.filter(row=>row.state==='loaded');
-    const live = loaded.filter(row=>row.game.publishedRevisionId===row.published?.id && row.published?.publication?.state==='live').length;
-    content = `<div class="st-title"><div><h1>${view==='studio' ? 'Studio overview' : 'My games'}</h1><p>Your privately owned games and revisions.</p></div><button class="st-button st-primary" data-workspace-action="new">Create game</button></div>`;
-    if (view === 'studio') content += `<dl class="st-metrics"><div><dt>Total games</dt><dd>${rows.length}</dd></div><div><dt>Live on AZCADE</dt><dd>${busy ? '[TBD]' : live}</dd></div><div><dt>Storage used</dt><dd>[TBD]</dd></div></dl>`;
-    content += games(rows,busy);
+    const loaded = rows.filter((row) => row.state === "loaded");
+    const live = loaded.filter(
+      (row) =>
+        row.game.publishedRevisionId === row.published?.id &&
+        row.published?.publication?.state === "live",
+    ).length;
+    content = `<div class="st-title"><div><h1>${view === "studio" ? "Studio overview" : "My games"}</h1><p>Your privately owned games and revisions.</p></div><button class="st-button st-primary" data-workspace-action="new">Create game</button></div>`;
+    if (view === "studio")
+      content += `<dl class="st-metrics"><div><dt>Total games</dt><dd>${rows.length}</dd></div><div><dt>Live on AZCADE</dt><dd>${busy ? "[TBD]" : live}</dd></div><div><dt>Storage used</dt><dd>[TBD]</dd></div></dl>`;
+    content += games(rows, busy);
   }
-  return `<div class="st-light st-workspace">${sidebar(view)}<main id="main" tabindex="-1" class="st-main">${message ? `<p role="status">${escape(message)}</p>` : ''}${content}</main></div>`;
+  return `<div class="st-light st-workspace">${sidebar(view)}<main id="main" tabindex="-1" class="st-main">${message ? `<p role="status">${escape(message)}</p>` : ""}${content}</main></div>`;
 }
