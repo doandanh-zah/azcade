@@ -19,7 +19,7 @@ const reviewLabels = {
 };
 const status = (value) => `<span class="st-status">${escape(value)}</span>`;
 export function studioHeader(identity) {
-  return `<header class="st-header"><a class="st-brand" href="#/">AZCADE<span aria-hidden="true"></span></a><span class="st-mode">/ Builder Studio</span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
+  return `<header class="st-header"><a class="st-brand" href="#/">AZCADE<span aria-hidden="true"></span></a><span class="st-mode">/ <span class="st-full-mode">Builder Studio</span><span class="st-short-mode">Builders</span></span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
 }
 function sidebar(view) {
   const entries = [
@@ -29,7 +29,8 @@ function sidebar(view) {
     ["analytics", "Analytics & payouts"],
     ["account", "Account & session"],
   ];
-  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><details><summary>Studio menu</summary><nav aria-label="Studio management">${entries.map(([route, label]) => `<a href="#/${route}"${view === route ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav></details><div class="st-quota"><span>Pilot storage quota</span><p>[TBD] / 300 MiB</p><small>Usage reporting is not available yet.</small></div></aside>`;
+  const navigation = `<nav aria-label="Studio management">${entries.map(([route, label]) => `<a href="#/${route}"${view === route ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
+  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><div class="st-desktop-nav">${navigation}</div><details class="st-mobile-nav"><summary>Studio menu</summary>${navigation}</details><div class="st-quota"><span>Pilot storage quota</span><p>[TBD] / 300 MiB</p><small>Usage reporting is not available yet.</small></div></aside>`;
 }
 function rowMarkup(row) {
   const id = escape(row.game.id);
