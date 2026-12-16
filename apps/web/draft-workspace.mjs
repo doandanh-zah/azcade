@@ -8,7 +8,7 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
   async function run(work) {
     if (state.busy || now() < cooldown) return;
     const captured = epoch;
-    state.busy = true; state.message = ''; emit();
+    state.busy = true; state.message = ''; state.writeFailure = false; emit();
     try { await work(() => { if (captured !== epoch) throw new Error('Session changed'); }); }
     catch (error) {
       if (captured !== epoch) return;
@@ -38,8 +38,8 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
     let result;
     try {
       result = op.type === 'create' ? await api.createGame(op.body,op.key) : op.type === 'successor' ? await api.createRevision(op.game,op.body,op.key) : await api.mutate('patch',{game:op.game,revision:op.revision,body:op.body,etag:op.etag,idempotencyKey:op.key});
-    } catch(error) { if (error.status && error.status !== 429 && error.status < 500) pending = null; throw error; }
-    guard(); pending = null; state.creating = false; state.refreshRequired = true;
+    } catch(error) { if (error.status && error.status !== 429 && error.status < 500) { pending = null; state.writeFailure = true; } throw error; }
+    guard(); pending = null; if (op.type === 'create') state.createName = ''; state.creating = false; state.refreshRequired = true;
     // A successful mutation is final even if the subsequent read fails.
     const gameId = op.type === 'create' ? result.data.game.id : op.game;
     const revisionId = op.type === 'create' ? result.data.revision.id : result.data.id;
@@ -77,7 +77,7 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
     },
     render() {
       const message = pending ? 'An earlier write is unconfirmed. Retry that same attempt before making another change.' : state.message;
-      const notice = message ? `<p role="status">${escape(message)}</p><button class="gw-button" data-workspace-action="retry"${state.busy ? ' disabled' : ''}>Retry</button>${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ''}` : '';
+      const notice = message ? `<p role="status">${escape(message)}</p>${!state.writeFailure || pending ? `<button class="gw-button" data-workspace-action="retry"${state.busy ? ' disabled' : ''}>Retry</button>` : ''}${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ''}` : '';
       if (state.creating) return notice + `<fieldset class="gw-lock"${pending ? ' disabled' : ''}>${renderCreateGame({name:state.createName ?? '',busy:state.busy})}</fieldset>`;
       if (state.game) {
         const successor = !state.game.draftRevisionId && ['approved','rejected','changesRequested'].includes(state.revision.review.state) ? '<button class="gw-button" data-workspace-action="successor">Create new revision</button>' : '';
