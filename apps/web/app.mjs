@@ -345,7 +345,7 @@ function render() {
       !snapshot.creating
     )
       body = drafts.render();
-    else if ((snapshot.creating && studioView === "dashboard") || studioView === "new") {
+    else if (studioView === "new") {
       const pending = realAuth && drafts.presentation().pending;
       const notice = snapshot.message
         ? `<p role="status">${escape(snapshot.message)}</p>${pending ? '<button class="st-button" data-workspace-action="retry">Retry same save</button>' : ""}`
@@ -365,6 +365,15 @@ function render() {
         expiresAt,
         options: snapshot.options,
       });
+    if (
+      realAuth &&
+      connected &&
+      drafts.presentation().pending &&
+      studioView !== "new"
+    )
+      body =
+        '<section role="status"><p>A previous write is unconfirmed. Your input is preserved.</p><button class="st-button" data-workspace-action="retry">Retry same save</button></section>' +
+        body;
     app.innerHTML =
       studioHeader(connected ? identity || mockIdentity : null) +
       (!realAuth

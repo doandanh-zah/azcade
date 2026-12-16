@@ -349,9 +349,11 @@ export function createDraftWorkspace({
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;
     },
     destination: () =>
-      state.game && state.revision
-        ? `#/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${state.section}`
-        : "#/dashboard",
+      state.creating
+        ? "#/new"
+        : state.game && state.revision
+          ? `#/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${state.section}`
+          : "#/dashboard",
     snapshot: () => structuredClone(state),
   };
 }
