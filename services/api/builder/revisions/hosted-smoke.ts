@@ -3,7 +3,7 @@ import { canonicalJSON, CATEGORY_IDS, THEME_KEYS } from './model.ts'
 import type { Revision } from './model.ts'
 
 const base = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api'
-const origin = 'https://azcade-builder.vercel.app'
+const origin = 'https://azcade.zahdoan.space'
 const results: { step: string; status: number }[] = []
 const receipt: {
   builderIds: string[]
@@ -219,7 +219,7 @@ async function wallet() {
       check(
         typeof message === 'string' &&
           message.startsWith(
-            'azcade-builder.vercel.app wants you to sign in with your Solana account:\n',
+            'azcade.zahdoan.space wants you to sign in with your Solana account:\n',
           ) && message.includes(`\nURI: ${origin}/\n`) &&
           message.includes('\nChain ID: solana:devnet\n'),
         'siws-context',
@@ -284,19 +284,29 @@ async function run() {
     serverDate = Date.parse(response.headers.get('Date') ?? '')
     results.push({ step: `cors-${method}`, status: 204 })
   }
-  for (const method of ['OPTIONS', 'GET', 'POST', 'PATCH']) {
-    const response = await request('/v1/dev/games', {
-      method,
-      headers: {
-        Origin: 'https://unapproved.invalid',
-        'Access-Control-Request-Method': 'PATCH',
-      },
-    })
-    check(
-      !response.headers.has('Access-Control-Allow-Origin'),
-      'bad-origin-no-cors',
-    )
-    await expect(response, 403, `bad-origin-${method}`)
+  for (
+    const rejected of [
+      'https://azcade-builder.vercel.app',
+      'https://azcade-builder-preview.vercel.app',
+      'https://azcade.zahdoan.space.attacker.invalid',
+      new URL(base).origin,
+      'https://unapproved.invalid',
+    ]
+  ) {
+    for (const method of ['OPTIONS', 'GET', 'POST', 'PATCH']) {
+      const response = await request('/v1/dev/games', {
+        method,
+        headers: {
+          Origin: rejected,
+          'Access-Control-Request-Method': 'PATCH',
+        },
+      })
+      check(
+        !response.headers.has('Access-Control-Allow-Origin'),
+        'bad-origin-no-cors',
+      )
+      await expect(response, 403, `bad-origin-${method}`)
+    }
   }
   check(Number.isFinite(serverDate), 'server-date')
   const seconds = Math.floor(serverDate / 1000) % 60

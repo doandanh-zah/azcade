@@ -175,11 +175,11 @@ The entrypoint selects a versioned profile only when provider `SUPABASE_URL`
 exactly identifies `https://tcqqicjicarycfwxbpks.supabase.co`, with missing or
 explicit dev mode and devnet cluster. Explicit environment settings always win,
 including disabling auth. Production, unknown projects and unknown modes receive
-no profile defaults. The FE-approved public context (#129) is:
+no profile defaults. The FE-approved canonical public context (#213/#215) is:
 
-- `BUILDER_PORTAL_ORIGIN=https://azcade-builder.vercel.app`
-- `BUILDER_SIWS_DOMAIN=azcade-builder.vercel.app`
-- `BUILDER_SIWS_URI=https://azcade-builder.vercel.app/`
+- `BUILDER_PORTAL_ORIGIN=https://azcade.zahdoan.space`
+- `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`
+- `BUILDER_SIWS_URI=https://azcade.zahdoan.space/`
 
 The API base stays `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`.
 Former API-host and preview origins are rejected. Changing the issuer
@@ -248,3 +248,30 @@ proof or keypair. A successful HTTP logout is not proof of a protected resource
 rejecting a revoked token. Verify the durable session's `revoked_at` through an
 authorized database query. Browser-wallet, artifact, SGT, Paint and payment
 acceptance are outside this smoke test.
+
+## Canonical portal migration (#215)
+
+The sole canonical portal is `https://azcade.zahdoan.space`, SIWS domain
+`azcade.zahdoan.space`, URI/issuer `https://azcade.zahdoan.space/`. The former
+`https://azcade-builder.vercel.app` origin is rejected. Old-context sessions
+require fresh wallet login. Existing builder IDs, games, revisions, receipts and
+ownership remain unchanged; this migration rotates no signing secret or provider
+root and grants no admin capability. Explicit settings still take precedence.
+
+Native canonical migration acceptance uses a fresh expendable loopback
+PostgreSQL database and applies the real migrations. It checks legacy-token
+rejection, wrong signed domain/URI, exact-origin rejection, stable builder
+identity and existing game/revision/receipt access after fresh login, without
+capability grants. Keep its database, logs and cache on SSD; stop the cluster
+afterward.
+
+```bash
+AZCADE_TEST_DATABASE_URL='postgres://localhost:56215/postgres' \
+  deno test --config supabase/functions/api/deno.json \
+  --allow-env --allow-net=127.0.0.1,localhost --allow-read=supabase/migrations \
+  services/api/builder/auth/hosted-context.postgres.test.ts
+```
+
+This opt-in test drops the private builder schema and must never target a shared
+or hosted database. Native evidence does not establish hosted cutover
+acceptance.
