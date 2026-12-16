@@ -13,12 +13,33 @@ proposal does not activate authentication, approve dependencies or change
 
 ## Proposed decision
 
-Start with Google OAuth on builder web and Android/Seeker through Turnkey's
+Zah selected **Google, X and GitHub** for both surfaces. Use Turnkey's
 managed Auth Proxy, framework-neutral core SDK on web and React Native Wallet Kit
-on mobile. Use AZCADE's approved UI, not the SDK's stock screen.
-Apple and other providers are later scope. Native login/error/link/conflict
+on mobile for the documented providers. Use AZCADE's approved UI, not the
+SDK's stock screen. Apple and other unselected providers are outside this scope. Native login/error/link/conflict
 frames need Figma approval before implementation. Keep the current external
 wallet connection available specifically for Seeker eligibility and signing.
+
+### Provider feasibility and callback gates
+
+| Selected provider | Verified integration evidence | Configuration and remaining gate |
+|---|---|---|
+| Google | Core/native SDK support; native `handleGoogleOauth` and OIDC ID-token path documented | Web client ID, correct registered origins/redirects, nonce and audience checks. Native guide uses `https://oauth-redirect.turnkey.com/?scheme=YOURAPPSCHEME/` and `https://oauth-origin.turnkey.com/`. Builder callback must be exact HTTPS and separately configured. |
+| X | Core/native support; native `handleXOauth`; Turnkey wraps OAuth2 authorization-code + PKCE into a short-lived OIDC token | Create X app, enable `tweet.read` and `user.read` for `/2/users/me`, upload client ID/secret through Turnkey's encrypted credential setup. Native guide specifies `YOUR_APP_SCHEME://` for X, not Google's redirect. Validate exact accepted web/native callbacks against pinned SDK/provider settings in a controlled test. |
+| GitHub | Requested target, direct SDK/Auth Proxy integration **unverified** | The general auth overview mentions GitHub, but current detailed provider table and `OAuthProviders` enum in sdk-types1.14.0 list no GitHub; core2.16.0/native2.8.0 expose no GitHub-specific helper. Do not invent a GitHub OIDC token, provider enum or callback. Obtain documented vendor-supported flow or separately review an OIDC-broker design before implementation. |
+
+All three remain selected; GitHub is an explicit unresolved integration dependency,
+not silently dropped or advertised as available. The complete three-provider
+rollout cannot be accepted until its proof, callback and account-linking path is
+specified. A broker, if needed, is an additional auth provider requiring its own
+approval, costs and contract review, not permission inferred from this record.
+
+X access to `/2/users/me` may require a paid provider plan. Turnkey's current
+troubleshooting guide warns legacy Free apps may lack access and need the
+Pay-Per-Use migration. Confirm the owner's actual tier and budget; do not purchase
+or promise free X login. Register each provider callback exactly, rather than
+assuming the same Google redirect works for X or GitHub. Cross-provider linking
+requires fresh proofs and must not auto-merge matching email addresses.
 
 Social sign-in establishes an AZCADE application account, **not** an eligible
 SGT player, a chain signer or publisher permission. Builder identity requires
@@ -95,7 +116,7 @@ requires no React rewrite of the current vanilla portal. Its ESM bundling, CSP,
 popup callback, IndexedDB, dependency size and static-host integration still need
 a reviewed build spike. Never import a privileged server stamper into the portal.
 
-Zah must own the Turnkey organization/Auth Proxy configuration and Google OAuth
+Zah must own the Turnkey organization/Auth Proxy configuration and Google/X/GitHub OAuth
 client configuration. Public mobile values are organization ID, Auth Proxy config
 ID, provider client ID and reviewed app scheme/redirect. Privileged API keys and
 OAuth client secrets stay in their appropriate server/vendor secret stores,
@@ -119,12 +140,12 @@ remain [TBD: owner-approved configuration]. No paid provisioning is authorized.
    checks. Never merge by email or wallet address assertions, create replacement
    owner IDs, orphan games or grant admin/reviewer rights. Define conflict,
    rollback and lost-social-account policies, keeping SIWS available meanwhile.
-2. FE obtains approved web/mobile login/link/recovery frames and dependency set,
-   implements Google login behind disabled configuration, then controlled Seeker
+2. Resolve the GitHub integration dependency and exact provider callbacks; FE obtains approved web/mobile login/link/recovery frames and dependency set,
+   implements documented provider flows behind disabled configuration, then controlled Seeker
    acceptance. Basic identity should not automatically create a wallet.
 3. Test cancellation, browser interruption, cold/warm deep links, invalid callback,
    wrong organization, expired/tampered/replayed JWT, revoked credential, logout
-   uncertainty and re-login. Test duplicate Google identity, provider outage,
+   uncertainty and re-login. Test duplicate Google/X/GitHub identity, provider outage,
    no-SGT wallet, already-bound SGT/wallet, another account claiming the same
    player, concurrent linking and social account loss. No email-based auto-merge.
 4. Require end-to-end non-admin dev acceptance and rollback preserving existing
@@ -145,6 +166,10 @@ installed, vendor account provisioned or runtime login tested in this research.
 
 - [Framework-neutral core SDK](https://docs.turnkey.com/solutions/embedded-wallets/integration-guide/typescript/index)
 - [Core package metadata](https://registry.npmjs.org/@turnkey/core/2.16.0)
+- [Detailed provider types, X scopes and credential setup](https://docs.turnkey.com/features/authentication/social-logins)
+- [Auth overview, broader capability claim](https://docs.turnkey.com/features/authentication/overview)
+- [Provider troubleshooting and X access](https://docs.turnkey.com/api-reference/overview/errors)
+- [Published SDK provider enum](https://registry.npmjs.org/@turnkey/sdk-types/1.14.0)
 - [RN getting started](https://docs.turnkey.com/solutions/embedded-wallets/integration-guide/react-native/getting-started)
 - [RN social login and callback setup](https://docs.turnkey.com/solutions/embedded-wallets/integration-guide/react-native/authentication/social-logins)
 - [Backend session verification](https://docs.turnkey.com/features/authentication/backend-setup)
