@@ -102,3 +102,26 @@ must distinguish pending202 from terminal200 (including failed validation),
 refetch the revision ETag after asynchronous changes and keep incomplete draft
 selections null. These methods do not activate CRUD, upload, approved assets or
 provider capacity; backend deployment and the editor integration remain separate.
+
+## Approved game workspace renderer (#203)
+
+`game-workspace.mjs` renders the approved #140 rev2 game workspace and name-only
+create form. Callers provide owned game/revision/metadata-options data and handle
+`data-workspace-action` navigation and `data-workspace-form` submission.
+`draftMetadata` returns all eight replacement metadata keys while preserving art;
+it never changes the artifact. Submitted snapshots are readonly.
+The module is copied into the build but is not mounted by the stable portal yet.
+Hosted CRUD controller wiring is a separate task. Upload and submit stay disabled;
+there is no simulated mutation, artwork approval or public publication.
+Run `node --test game-workspace.test.mjs` or the standard build/check commands.
+Browser composition and hosted CRUD acceptance are not established by these tests.
+
+This foundation intentionally leaves Builds row View, successor creation and the
+artwork chooser interaction for the hosted controller task (#205). Those controls
+must be completed and composition-tested before claiming the full approved UI is
+ready. Artifact failures currently use generic fixed copy; proposed security-code
+mapping waits for its owning contract PR to merge.
+
+Theme selectors currently preserve raw server theme keys. The integration task
+(#205) must map them to the existing approved friendly labels without changing
+the submitted key.
