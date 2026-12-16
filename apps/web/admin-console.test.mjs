@@ -14,7 +14,7 @@ test("all admin previews disable privileged actions and preserve navigable route
     for (const button of html.matchAll(/<button\b[^>]*>/g))
       assert.match(button[0], /\bdisabled\b/);
     for (const link of html.matchAll(/href="#\/admin\/([^"#]+)"/g))
-      assert.ok(Object.hasOwn(adminPages, link[1]));
+      assert.ok(Object.hasOwn(adminPages, link[1].split("/")[0]));
   }
 });
 test("unknown route cannot grant admin access", () => {
@@ -52,4 +52,12 @@ test("bundled artwork exists and module cannot access credentials or network", a
   for (const page of Object.keys(adminPages))
     for (const image of renderAdminConsole(page).matchAll(/src="([^"]+)"/g))
       await access(new URL(image[1], import.meta.url));
+});
+
+test("selected Tide Tiles inspection cannot display Orbit Hop identity", () => {
+  const html = renderAdminConsole("inspect/tide");
+  assert.match(html, /Tide Tiles · Revision 1/);
+  assert.doesNotMatch(html, /Orbit Hop|studio.novapixel.orbithop|34.2 MiB/);
+  assert.match(renderAdminConsole("queue"), /href="#\/admin\/inspect\/tide"/);
+  assert.match(renderAdminConsole("inspect/unknown"), /Access denied/);
 });

@@ -185,12 +185,9 @@
   gap: var(--spacing-3);
   align-items: center;
 }
-.ac-status:before {
-  content: "";
+.ac-status img {
   width: var(--web-dimension-statusDot);
   height: var(--web-dimension-statusDot);
-  background: currentColor;
-  border-radius: 50%;
   flex: none;
 }
 .ac-notice {

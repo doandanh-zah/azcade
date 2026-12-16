@@ -27,7 +27,14 @@ const escape = (value) =>
 const link = (page, label) => `<a href="#/admin/${page}">${escape(label)}</a>`;
 const disabled = (label) =>
   `<button type="button" disabled aria-describedby="admin-dependency">${escape(label)}</button>`;
-const status = (text) => `<span class="ac-status">${escape(text)}</span>`;
+const status = (text) => {
+  const asset = /failed|Withdrawn/.test(text)
+    ? "27a3e9367d8e0277.svg"
+    : /passed|verified|live|Approved/i.test(text)
+      ? "7f93892a4ec36d2b.svg"
+      : "bd9f41204ca519e2.svg";
+  return `<span class="ac-status"><img src="assets/admin/${asset}" alt="">${escape(text)}</span>`;
+};
 const row = (label, value) =>
   `<div class="ac-property"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
 const properties = (values) =>
@@ -51,8 +58,8 @@ const samples = [
     "Passed · 28.9 MiB",
     "In review",
     "11h",
-    "inspect",
-    "Preview Orbit Hop inspection",
+    "inspect/tide",
+    "Inspect revision",
     "3ab54212212bde0c.png",
   ],
   [
@@ -104,7 +111,17 @@ function control() {
       .join(""),
   )}<div class="ac-notice">Pilot Gates: APK Uploads OFF · Public Downloads OFF ${link("gates", "Platform & gates")}</div>`;
 }
-function inspection() {
+function inspection(gameKey = "orbit") {
+  if (gameKey === "tide")
+    return `<p>MOCK immutable snapshot. No real submission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="assets/admin/3ab54212212bde0c.png" alt="MOCK Tide Tiles icon"></div><strong>Tide Tiles</strong><p>[TBD: submitted listing and approved artwork]</p>`)}${section(
+      "2. Server-extracted APK identity",
+      properties([
+        ["Package & version", "[TBD]"],
+        ["APK SHA-256", "[TBD]"],
+        ["Signing certificate", "[TBD]"],
+        ["Size", "[TBD]"],
+      ]),
+    )}${section("3. Owner consent & pilot checks", "<p>[TBD: authorized evidence]</p>")}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled></textarea></label>${disabled("Approve revision")}${disabled("Request changes")}${disabled("Reject revision")}</aside></div>`;
   return `<p>MOCK immutable snapshot. No real submission or permission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="assets/admin/5502b1f39635e81d.png" alt="MOCK Orbit Hop icon"><img src="assets/admin/7e34a1cba619ef64.png" alt="MOCK Orbit Hop portrait artwork"><img src="assets/admin/106ae084f7a21bf2.png" alt="MOCK Orbit Hop landscape artwork"></div><strong>Orbit Hop · Nova Pixel Studio · Action</strong><p>One-tap orbital platformer built in Unity for Seeker. No wagering, paid entry or Paint claims.</p>`)}${section(
     "2. Server-extracted APK identity",
     `${status("MOCK validation passed")}${properties([
@@ -191,7 +208,11 @@ function login(denied = false) {
   return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${link("denied", "Preview access denied")}<a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
 export function renderAdminConsole(page = "login") {
-  const current = Object.hasOwn(adminPages, page) ? page : "denied";
+  const [requested, gameKey] = page.split("/");
+  const validContext =
+    gameKey === undefined || (requested === "inspect" && gameKey === "tide");
+  const current =
+    Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
   const sidebar = [
     ["control", "Control center"],
     ["queue", "Review queue"],
@@ -207,7 +228,7 @@ export function renderAdminConsole(page = "login") {
     control,
     queue,
     catalog,
-    inspect: inspection,
+    inspect: () => inspection(gameKey),
     changes: () => confirmation(),
     publications,
     withdraw: () => confirmation(true),
@@ -218,5 +239,5 @@ export function renderAdminConsole(page = "login") {
     sdk,
   };
   const isLogin = ["login", "denied"].includes(current);
-  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login">AZCADE <i aria-hidden="true"></i><span>/ Admin Console</span></a><div><span>Read-only design preview</span><a href="#/">Public site</a></div></header><div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>${isLogin ? `<main id="main" tabindex="-1">${login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="#/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${adminPages[current]}</h1>${views[current]()}</main></div>`}</div>`;
+  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login">AZCADE <i aria-hidden="true"></i><span>/ Admin Console</span></a><div><span>Read-only design preview</span><a href="#/">Public site</a></div></header><div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>${isLogin ? `<main id="main" tabindex="-1">${login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="#/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${current === "inspect" && gameKey === "tide" ? "Tide Tiles · Revision 1" : adminPages[current]}</h1>${views[current]()}</main></div>`}</div>`;
 }
