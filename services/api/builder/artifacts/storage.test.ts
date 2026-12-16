@@ -380,3 +380,29 @@ Deno.test('envelope scalar and code cannot be spoofed by arrays or messages', as
     null,
   )
 })
+
+Deno.test('contradictory provider status pairs never establish object absence', async () => {
+  for (
+    const [status, statusCode, code] of [
+      [413, '404', 'NoSuchKey'],
+      [404, '413', 'EntityTooLarge'],
+      [400, '404', 'EntityTooLarge'],
+      [400, '413', 'NoSuchKey'],
+      [400, null, 'NoSuchKey'],
+      [400, ['404'], 'NoSuchKey'],
+      [400, '404', ['NoSuchKey']],
+    ] as const
+  ) {
+    equal(await storageError(json({ statusCode, code }, status)), null)
+  }
+  const storage = createPrivateStorage(
+    settings,
+    root,
+    mock((_url, init) =>
+      init.method === 'HEAD'
+        ? new Response(null, { status: 400 })
+        : json({ statusCode: '404', code: 'NoSuchKey' }, 413)
+    ),
+  )
+  await failure(() => storage.head(`staging/${id}`), 'rejected')
+})

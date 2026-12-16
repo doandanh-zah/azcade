@@ -31,11 +31,13 @@ export async function storageError(response: Response) {
       ? response.status
       : Number(r.statusCode)
     if (
-      effective === 413 && (r.code === 'EntityTooLarge' ||
+      [400, 413].includes(response.status) && effective === 413 &&
+      (r.code === 'EntityTooLarge' ||
         (r.code === undefined && r.error === 'Payload too large'))
     ) return { effectiveStatus: 413, code: 'EntityTooLarge' as const }
     if (
-      effective === 404 && (r.code === 'NoSuchKey' ||
+      [400, 404].includes(response.status) && effective === 404 &&
+      (r.code === 'NoSuchKey' ||
         (r.code === undefined && r.error === 'not_found'))
     ) return { effectiveStatus: 404, code: 'NoSuchKey' as const }
     return null
