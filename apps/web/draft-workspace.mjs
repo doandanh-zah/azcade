@@ -1,10 +1,12 @@
 import { draftMetadata, renderCreateGame, renderGameWorkspace } from './game-workspace.mjs';
+import { createOwnedGames } from './owned-games.mjs';
 const escape = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export function createDraftWorkspace({ api, changed, key = () => crypto.randomUUID(), now = Date.now }) {
   let epoch = 0, pending = null, cooldown = 0;
   let state = { games: [], busy: false, message: '', section: 'overview' };
   const emit = () => changed();
-  function clear() { epoch++; pending = null; cooldown = 0; state = { games: [], busy: false, message: '', section: 'overview' }; }
+  const owned = createOwnedGames({api,changed:emit,invalidated:() => { clear(); state.message = 'Your session ended. Sign in again.'; }});
+  function clear() { owned.clear(); epoch++; pending = null; cooldown = 0; state = { games: [], busy: false, message: '', section: 'overview' }; }
   async function run(work) {
     if (state.busy || now() < cooldown) return;
     const captured = epoch;
@@ -50,8 +52,10 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
   }
   return {
     clear,
+    ownedRows: () => owned.snapshot(),
+    retryGame: id => owned.retry(id),
     capture(values) { if (state.revision?.submittedAt === null && state.revision.review.state === 'draft' && !state.busy && !pending && !state.refreshRequired) state.revision = {...state.revision,metadata:draftMetadata(values,state.revision.metadata)}; },
-    list: () => run(async guard => { const {data} = await api.games(); guard(); state.games = data; state.game = null; state.creating = false; }),
+    list: () => run(async guard => { const {data} = await api.games(); guard(); state.games = data; state.game = null; state.creating = false; await owned.load(data); guard(); }),
     open: (id, revision) => run(guard => load(id,revision,guard)),
     create: name => { if (pending) return Promise.resolve(); state.createName = name; return run(guard => mutate({type:'create',body:{name}},guard)); },
     captureName(name) { if (!pending && !state.busy) state.createName = name; },
