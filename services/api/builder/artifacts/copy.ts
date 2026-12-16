@@ -124,7 +124,7 @@ export function createCopyPreparer(
           return { status: 'pending' as const }
         }
         const claimed = await bound(async (tx, row) => {
-          if (Number(row.copy_charge) < expected) {
+          if (Number(row.copy_charge) < cap) {
             throw new CopyFailure('PILOT_NOT_ACTIVE')
           }
           return (await tx`insert into azcade_builder.artifact_copy_intents(artifact_id,lease_id) values(${artifact},${lease}) on conflict do nothing returning artifact_id`)
