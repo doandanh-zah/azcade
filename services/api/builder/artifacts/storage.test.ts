@@ -220,9 +220,16 @@ Deno.test('reject unsafe config, object keys, bucket drift and capabilities', as
     ]
   ) await failure(() => adapter(mock(() => json({ url }))).uploadGrant(id))
   for (
-    const drift of [{ public: true }, { file_size_limit: null }, {
-      file_size_limit: 50000000,
-    }, { allowed_mime_types: null }]
+    const drift of [
+      { public: true },
+      { file_size_limit: null },
+      { file_size_limit: true },
+      { file_size_limit: [52428800] },
+      {
+        file_size_limit: 50000000,
+      },
+      { allowed_mime_types: null },
+    ]
   ) {
     await failure(() =>
       adapter(mock(() =>
@@ -405,4 +412,34 @@ Deno.test('contradictory provider status pairs never establish object absence', 
     ),
   )
   await failure(() => storage.head(`staging/${id}`), 'rejected')
+})
+
+Deno.test('expected reservation cap must be safe, approved and match adapter before provider IO', async () => {
+  let reads = 0
+  const storage = adapter(mock(() => {
+    reads++
+    return json({
+      id: settings.bucket,
+      public: false,
+      file_size_limit: settings.capBytes,
+      allowed_mime_types: ['application/vnd.android.package-archive'],
+    })
+  }))
+  for (
+    const cap of [
+      0,
+      -1,
+      NaN,
+      Infinity,
+      1.5,
+      Number.MAX_SAFE_INTEGER + 1,
+      52428801,
+      1,
+    ]
+  ) {
+    await failure(() => storage.validateBucket(cap))
+  }
+  equal(reads, 0)
+  await storage.validateBucket(settings.capBytes)
+  equal(reads, 1)
 })

@@ -116,6 +116,18 @@ deployment or activation.
 immutable private command claims issuance once, increments revision version and
 reserves full staging/copy headroom atomically. Authorization locks the session,
 policy, identity and game in that order, rechecking database time after waits.
+Every fresh grant validates the actual private bucket against the immutable
+reserved `cap_bytes` after commit. `validateBucket(expectedCapBytes)` rejects
+unsafe, out-of-policy or adapter-mismatched B before provider IO; its default
+preserves probe/copy callers. The provider must report the exact bucket ID,
+private flag, B-byte limit and singleton APK MIME. Declared bytes never
+substitute for B. Authorization is rechecked after validation and before
+signing, and again before persisting or returning authority. Provider reads and
+signing run outside SQL transactions. Validation failure retains the one-shot
+command and both charges, returns PILOT_NOT_ACTIVE and cannot retry signing.
+Successful replay performs no bucket validation, including after configuration
+drift or original expiry.
+
 Provider signing runs after commit. A concurrent replay without a sealed grant,
 a provider rejection/timeout, lost response, crash or failed persistence is an
 uncertain command: return PILOT_NOT_ACTIVE and retain all charges. It cannot

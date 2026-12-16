@@ -298,10 +298,17 @@ export function createPrivateStorage(
     )
   }
   return {
-    async validateBucket() {
+    async validateBucket(expectedCapBytes = capBytes) {
+      requireValue(
+        Number.isSafeInteger(expectedCapBytes) && expectedCapBytes > 0 &&
+          expectedCapBytes <= 52428800 && expectedCapBytes === capBytes,
+      )
       const data = record(await request(`/bucket/${bucket}`, 'GET'))
       requireValue(
         data.id === bucket && data.public === false &&
+          (typeof data.file_size_limit === 'number' ||
+            (typeof data.file_size_limit === 'string' &&
+              /^[1-9][0-9]*$/.test(data.file_size_limit))) &&
           Number(data.file_size_limit) === capBytes &&
           Array.isArray(data.allowed_mime_types) &&
           data.allowed_mime_types.length === 1 &&
