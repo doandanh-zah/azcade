@@ -1,3 +1,7 @@
+import {
+  installRevisionRoutes,
+  type RevisionHttpOptions,
+} from './builder/revisions/routes.ts'
 import { Hono } from 'hono'
 import {
   type BuilderHttpOptions,
@@ -43,10 +47,15 @@ function isPublicKey(value: string): boolean {
 export function createApp(
   environment: ApiEnvironment,
   builder?: BuilderHttpOptions,
+  revisions?: RevisionHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
-  app.get('/v1/health', (context) => context.json({ ok: true, ...environment }))
+  installRevisionRoutes(app, revisions)
+  app.get(
+    '/v1/health',
+    (context) => context.json({ ok: true, ...environment }),
+  )
   app.notFound((context) =>
     context.json(
       { error: { code: 'NOT_FOUND', message: 'Unknown route' } },

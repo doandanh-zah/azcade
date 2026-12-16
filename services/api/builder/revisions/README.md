@@ -88,3 +88,42 @@ AZCADE_TEST_DATABASE_URL='postgres://localhost:5432/disposable' \
   --allow-env --allow-net=127.0.0.1,localhost --allow-read=supabase/migrations \
   services/api/builder/revisions/postgres.test.ts
 ```
+
+## Draft HTTP adapter (#149)
+
+`installRevisionRoutes` mounts authenticated metadata options, owned games,
+revision list/detail, draft creation/replacement and persisted review history.
+`createApp` accepts the explicit `RevisionHttpOptions` as its third argument.
+The existing builder bootstrap composes this repository only with enabled,
+validated builder authentication and the existing strict database configuration.
+A service-role readiness probe checks draft, approved-asset, receipt, audit and
+review tables. Missing dependencies leave draft routes at 503 while existing
+SIWS authentication remains available. Both pools close with the runtime.
+
+Every operation first cryptographically verifies the bearer using
+`auth.session`, then supplies its SHA-256 hash to the repository's
+transaction-level session and ownership recheck. Draft requests do not consume
+the challenge/verify/logout rate budget. Mutations retain repository receipts
+and replay authorization order. CORS permits only the configured HTTPS portal,
+GET/POST/PATCH and the documented four request headers; responses are no-store
+with Vary Origin and expose ETag and Retry-After. Streamed JSON is bounded at
+65,536 raw UTF-8 bytes.
+
+Upload, submit, review writes and publication remain disabled. Initial drafts
+have null artifacts; non-null artifact projection still fails closed pending P4.
+This change does not establish hosted deployment or APK acceptance.
+
+Run the native HTTP acceptance test against a fresh expendable loopback database
+using the same SSD PostgreSQL setup above. It drops the private builder schema,
+applies real migrations and uses the current frontend client with two ephemeral
+Ed25519 wallets. It verifies ownership, durable receipts, stale tags,
+concurrency, review reads, successor drafts, runtime persistence, missing-schema
+fallback, CORS, body limits and logout. Its seeded submitted review is storage
+evidence only, not proof of APK validation or an enabled review-write workflow.
+
+```bash
+AZCADE_TEST_DATABASE_URL='postgres://localhost:5432/disposable' \
+  deno test --config supabase/functions/api/deno.json \
+  --allow-env --allow-net=127.0.0.1,localhost --allow-read=supabase/migrations \
+  services/api/builder/revisions/routes.test.ts
+```
