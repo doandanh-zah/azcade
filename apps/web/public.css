@@ -552,3 +552,10 @@ body.cs-page,.cs-public {
 .cs-hero .cs-lead {max-width:var(--web-dimension-n590)}
 .cs-hero-preview h3,.cs-reference-code h2 {color:var(--web-color-codeText)}
 .cs-filter a {flex:0 0 auto; padding-block:var(--web-dimension-n8)}
+
+@media(max-width:760px) {
+  .cs-guide nav>*,.cs-reference-tree>* {flex-shrink:0}
+  .cs-guide nav {align-items:center; gap:var(--web-dimension-n20)}
+  .cs-reference-tree {align-items:center; gap:var(--web-dimension-n20)}
+  .cs-guide nav a,.cs-reference-tree a {padding-block:var(--web-dimension-n8)}
+}
