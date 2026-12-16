@@ -53,7 +53,8 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
     capture(values) { if (state.revision?.submittedAt === null && state.revision.review.state === 'draft' && !state.busy && !pending && !state.refreshRequired) state.revision = {...state.revision,metadata:draftMetadata(values,state.revision.metadata)}; },
     list: () => run(async guard => { const {data} = await api.games(); guard(); state.games = data; state.game = null; state.creating = false; }),
     open: (id, revision) => run(guard => load(id,revision,guard)),
-    create: name => pending ? Promise.resolve() : run(guard => mutate({type:'create',body:{name}},guard)),
+    create: name => { if (pending) return Promise.resolve(); state.createName = name; return run(guard => mutate({type:'create',body:{name}},guard)); },
+    captureName(name) { if (!pending && !state.busy) state.createName = name; },
     save: values => { if (pending) return Promise.resolve(); return run(guard => { if (state.refreshRequired) throw Error('Reload required'); if (state.revision?.submittedAt !== null || state.revision.review.state !== 'draft') throw Error('Readonly revision'); state.revision = {...state.revision, metadata:draftMetadata(values,state.revision.metadata)}; return mutate({type:'patch',game:state.game.id,revision:state.revision.id,etag:state.etag,body:{metadata:state.revision.metadata}},guard); }); },
     action(action) {
       if (['overview','listing','builds','review'].includes(action)) { state.section = action; emit(); }
@@ -75,8 +76,9 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
       if (action === 'retry') return pending ? run(guard => mutate(pending,guard)) : state.game ? this.open(state.game.id,state.revision.id) : this.list();
     },
     render() {
-      const notice = state.message ? `<p role="status">${escape(state.message)}</p><button class="gw-button" data-workspace-action="retry"${state.busy ? ' disabled' : ''}>Retry</button>${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ''}` : '';
-      if (state.creating) return notice + `<fieldset class="gw-lock"${pending ? ' disabled' : ''}>${renderCreateGame({busy:state.busy})}</fieldset>`;
+      const message = pending ? 'An earlier write is unconfirmed. Retry that same attempt before making another change.' : state.message;
+      const notice = message ? `<p role="status">${escape(message)}</p><button class="gw-button" data-workspace-action="retry"${state.busy ? ' disabled' : ''}>Retry</button>${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ''}` : '';
+      if (state.creating) return notice + `<fieldset class="gw-lock"${pending ? ' disabled' : ''}>${renderCreateGame({name:state.createName ?? '',busy:state.busy})}</fieldset>`;
       if (state.game) {
         const successor = !state.game.draftRevisionId && ['approved','rejected','changesRequested'].includes(state.revision.review.state) ? '<button class="gw-button" data-workspace-action="successor">Create new revision</button>' : '';
         const gallery = state.artOpen ? `<section class="gw-card"><h2>Approved artwork</h2><p>Choose an icon, key art and up to eight screenshots.</p>${state.options.assets.map(asset=>`<button class="gw-button" data-workspace-action="asset:${escape(asset.id)}">${escape(asset.kind)}: ${escape(asset.id)}</button>`).join('')}</section>` : '';

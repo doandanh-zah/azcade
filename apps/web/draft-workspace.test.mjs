@@ -31,3 +31,9 @@ test('confirmed create with failed refresh retains the new resource for read rec
 test('readonly navigation capture cannot erase disabled selections',async()=>{
  const {model,api}=fixture();api.revision=async()=>({data:{...revision,submittedAt:'synthetic',review:{state:'approved',feedback:[]},metadata:{...metadata,category:'action'}},etag:'"x"'});await model.open('game');model.capture({name:'Tampered'});assert.equal(model.snapshot().revision.metadata.category,'action');
 });
+test('pending write recovery remains reachable after listing navigation',async()=>{
+ const {model,api}=fixture();api.mutate=async()=>{throw Error('offline');};await model.open('game');await model.save({...metadata,name:'Uncertain'});await model.list();assert.match(model.render(),/earlier write is unconfirmed/);assert.match(model.render(),/data-workspace-action="retry"/);
+});
+test('create name remains visible during busy and failed creation',async()=>{
+ const {model,api}=fixture();await model.action('new');let fail;api.createGame=()=>new Promise((_,reject)=>{fail=reject;});const write=model.create('Retained name');assert.match(model.render(),/value="Retained name"/);fail({status:400});await write;assert.match(model.render(),/value="Retained name"/);
+});

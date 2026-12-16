@@ -285,7 +285,7 @@ app.addEventListener("submit", async event => {
 });
 app.addEventListener("input", event => {
   const form = event.target.closest('[data-workspace-form="create"]');
-  if (form) { const name = form.elements.name.value.normalize("NFC").trim(); form.querySelector('[type="submit"]').disabled = !name || [...name].length > 80; }
+  if (form) { if (realAuth) drafts.captureName(form.elements.name.value); const name = form.elements.name.value.normalize("NFC").trim(); form.querySelector('[type="submit"]').disabled = !name || [...name].length > 80; }
 });
 app.addEventListener("click", async (event) => {
   if (realAuth) {
