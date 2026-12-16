@@ -13,7 +13,7 @@ import { type SignInStep, type WalletScenario, ineligibleWallet, signInFailure, 
 // Frames 1a to 1j. Delays simulate switching to the wallet, never a real signature.
 const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
 const actions = {
-  idle: ['Connect wallet', 'You need a Seeker with its Seeker Genesis Token. One Seeker is one player.'],
+  idle: ['Login', 'You need a Seeker with its Seeker Genesis Token. One Seeker is one player.'],
   connecting: ['Approve in wallet', 'Your wallet app is open. Come back here when you approve.'],
   cancelled: ['Try again', 'No problem. Connect again when you are ready.'],
   unavailable: [
@@ -21,7 +21,7 @@ const actions = {
     'Install a Solana wallet app that supports Mobile Wallet Adapter, then come back and try again.',
     'Install a wallet app first',
   ],
-  connected: ['Sign in', 'Your wallet shows a sign-in message. Signing it is free: no transaction, no fee.'],
+  connected: ['Confirm login', 'Your wallet shows a sign-in message. Signing it is free: no transaction, no fee.'],
   signing: ['Approve in wallet', 'Your wallet app is open with the sign-in message.'],
   checking: ['Checking your Seeker', 'This takes a few seconds.'],
   create: [
@@ -67,8 +67,8 @@ function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
   ]
   return (
     <View style={styles.card}>
-      <Text variant="ui.eyebrow">Sign in in 3 steps</Text>
-      {['Connect wallet', 'Sign in', 'Verify your Seeker'].map((label, index) => {
+      <Text variant="ui.eyebrow">Login in 3 steps</Text>
+      {['Login', 'Confirm login', 'Verify Seeker'].map((label, index) => {
         const done = index < active || step === 'create'
         const failed = index === active && (step === 'unavailable' || step === 'noSeeker')
         const loading = index === active && ['connecting', 'signing', 'checking'].includes(step)
