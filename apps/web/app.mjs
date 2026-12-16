@@ -1,3 +1,4 @@
+import {publicRoute, renderPublic} from "./public-pages.mjs";
 import { createDraftWorkspace } from "./draft-workspace.mjs";
 import { isBuilderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
 import {
@@ -256,6 +257,14 @@ function submission(id) {
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
 function render() {
+  const publicPage = publicRoute(location.hash);
+  document.body.classList.toggle("cs-page",Boolean(publicPage));
+  if (publicPage) {
+    app.innerHTML = renderPublic(publicPage.page,publicPage.section);
+    document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
+    if (publicPage.page === "guide" && publicPage.section) requestAnimationFrame(() => document.getElementById(`guide-${publicPage.section}`)?.scrollIntoView());
+    return;
+  }
   const route = realAuth && location.hash.startsWith("#/game/") ? {page:"dashboard"} : parseRoute(location.hash, [...state.games, ...publicationExamples]);
   const pages = {
     landing,

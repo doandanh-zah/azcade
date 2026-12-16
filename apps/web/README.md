@@ -155,3 +155,21 @@ Frontend recognition does not establish backend readiness. Backend must configur
 the approved Origin/SIWS domain/URI context before custom-domain login can work;
 DNS, HTTPS and non-admin browser acceptance remain separate checks. No redirect,
 Turnkey provider, upload or publication is enabled by this host mapping.
+
+## Clean Studio public website (#224)
+
+Public routes `/`, `#/catalog`, `#/guide`, `#/tools` and `#/reference` now use the
+approved Clean Studio page 2750:2. `#/quickstart` remains a guide alias. Reference
+and catalog filters select local illustrative content, not API requests. All sample
+games are labeled MOCK; no game download or publication is implied. Unreleased SDK
+examples are non-executable pseudocode without a working Copy action.
+
+Static assets in assets/clean-studio were downloaded from the exact Figma contexts
+2753:2, 2753:161 and 2753:293. Contexts 2750:80 and 2773:2 supply the guide and
+three-column reference. Geometry, colors and font families are scoped web tokens,
+leaving the mobile Figma mirror unchanged. Admin navigation requires the separate
+#227 module before release; builder Login and existing private CRUD are unchanged.
+
+The build emits font-family variables and bundles public module/CSS/assets.
+Run the standard build/check plus `node --test` from this folder. Native browser
+visual verification at 1440/1024/390 is recorded separately from Node tests.

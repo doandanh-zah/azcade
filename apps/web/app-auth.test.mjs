@@ -1,3 +1,4 @@
+import {publicRoute, renderPublic} from "./public-pages.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -15,7 +16,7 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
   const controller = { crud: {games:async()=>({data:[]})}, signedIn: () => active, retryAt: () => cooldown ? Date.now() + 60000 : 0,
     async signIn() { verifies++; if (failure) throw Error('cancelled'); active = true; return { builder: { wallet: '1'.repeat(32) } }; },
     async logout() { active = false; logouts++; if (failure || logoutFailure) throw Error('network'); return logoutResult; } };
-  const context = { ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
+  const context = { publicRoute, renderPublic, ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
     window: { fetch() { throw Error('unexpected API request'); }, addEventListener() {}, scrollTo() {} },
     isBuilderOrigin, createBuilderWalletController: () => controller,
     discoverBuilderWallets: () => ({ get: () => wallet ? [{ name: 'Phantom' }] : [] }),
