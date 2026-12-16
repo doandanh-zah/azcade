@@ -68,7 +68,7 @@ export function installRevisionRoutes(
   ]
   for (const path of paths) {
     app.use(path, async (c, next) => {
-      c.header('Cache-Control', 'no-store')
+      c.header('Cache-Control', 'no-store, no-transform')
       c.header('Vary', 'Origin')
       let ready = false
       try {
