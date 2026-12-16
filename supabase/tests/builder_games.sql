@@ -45,7 +45,17 @@ update azcade_builder.revisions set submitted_at=now(),review_state='inReview' w
 select pg_temp.expect_failure($q$update azcade_builder.revisions set metadata='{"name":"changed"}' where id='20000000-0000-0000-0000-000000000001'$q$, '23514');
 select pg_temp.expect_failure($q$update azcade_builder.revisions set artifact_reference=gen_random_uuid() where id='20000000-0000-0000-0000-000000000001'$q$, '23514');
 select pg_temp.expect_failure($q$update azcade_builder.revisions set submitted_at=null where id='20000000-0000-0000-0000-000000000001'$q$, '23514');
-update azcade_builder.revisions set review_state='approved',version=9007199254740991,publication='{"state":"publishing"}' where id='20000000-0000-0000-0000-000000000001';
+-- Approval is an actual immutable decision, committed with its projection.
+insert into azcade_builder.review_decisions(id,revision_id,outcome,actor_builder_id)
+ values('30000000-0000-0000-0000-000000000001',
+ '20000000-0000-0000-0000-000000000001','approve',
+ '00000000-0000-0000-0000-000000000001');
+update azcade_builder.revisions set review_state='approved',
+ latest_decision_id='30000000-0000-0000-0000-000000000001',
+ version=9007199254740991,publication='{"state":"publishing"}'
+ where id='20000000-0000-0000-0000-000000000001';
+set constraints all immediate;
+set constraints all deferred;
 select pg_temp.expect_failure($q$insert into azcade_builder.revisions(game_id,metadata,predecessor_revision_id) values('10000000-0000-0000-0000-000000000001','{"name":"Next"}','20000000-0000-0000-0000-000000000002')$q$, '23503');
 insert into azcade_builder.revisions(game_id,metadata,predecessor_revision_id) values('10000000-0000-0000-0000-000000000001','{"name":"Next"}','20000000-0000-0000-0000-000000000001');
 update azcade_builder.games set published_revision_id='20000000-0000-0000-0000-000000000001' where id='10000000-0000-0000-0000-000000000001';
