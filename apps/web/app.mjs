@@ -20,7 +20,7 @@ const controller = realAuth ? createBuilderWalletController({ origin: location.o
 const drafts = realAuth ? createDraftWorkspace({api:controller.crud,changed:() => render()}) : null;
 let identity = null, authPending = false, authMessage = "";
 const blocked = () => authPending || (realAuth && Date.now() < controller.retryAt());
-const signLabel = () => authPending ? "Waiting for wallet..." : realAuth ? "Sign in with Phantom" : "Preview MOCK dashboard";
+const signLabel = () => authPending ? "Waiting for wallet..." : "Login";
 const signButton = () => button("signin", signLabel(), "primary", blocked() ? 'disabled aria-busy="true"' : "");
 async function authenticate(action) {
   if (authPending || (action === "signin" && blocked())) return;
@@ -54,7 +54,7 @@ async function authenticate(action) {
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
   if (connected) return drafts.render();
-  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Sign in to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Connect Phantom and sign the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
+  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Login to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Login with Phantom by approving the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
 }
 const escape = (value) =>
   String(value).replace(
@@ -205,7 +205,7 @@ function dashboard() {
   const signedOut = !state.signedIn || state.preview === "signed-out";
   let body;
   if (signedOut)
-    body = `<div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>Sign in to your dashboard</h2><p>Connect your wallet to manage your games and submissions.</p>${signButton()}<p class="caption muted">MOCK sign-in. No wallet connection or signature.</p></div>`;
+    body = `<div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>Login to your dashboard</h2><p>Login to manage your games and submissions.</p>${signButton()}<p class="caption muted">MOCK sign-in. No wallet connection or signature.</p></div>`;
   else if (state.preview === "error")
     body = `<div class="card state-card">${icon("alert", "warning")}<h2>Could not load your games</h2><p>Try again in a moment.</p>${button("retry", "Try again", "primary")}</div>`;
   else if (state.preview === "loading")
@@ -378,7 +378,7 @@ if (realAuth) {
     const expired = identity && !controller.signedIn();
     const changed = wasBlocked !== blocked();
     wasBlocked = blocked();
-    if (expired) { drafts.clear(); identity = null; authMessage = "Your session ended. Sign in again."; }
+    if (expired) { drafts.clear(); identity = null; authMessage = "Your session ended. Login again."; }
     if (expired || changed) render();
   }, 1000);
 }

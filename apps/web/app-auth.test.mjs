@@ -25,7 +25,7 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
     expire() { active = false; ticks(); }, counts: () => ({ verifies, logouts }) };
 }
 test('stable portal authenticates, hides mock data and revokes logout', async () => {
-  const page = portal(); assert.match(page.html(), /Sign in with Phantom/);
+  const page = portal(); assert.match(page.html(), />Login</);
   await page.click('signin'); assert.match(page.html(), /My games/);
   assert.doesNotMatch(page.html(), /New submission|Comet Courier|Block Bloom|Publication previews/);
   await page.click('new'); assert.equal(page.counts().verifies, 1);
@@ -41,7 +41,7 @@ test('missing provider, cancellation and cooldown never become mock success', as
 });
 test('session invalidation clears identity; preview stays explicitly mock', async () => {
   const page = portal(); await page.click('signin'); page.expire(); assert.match(page.html(), /session ended/);
-  const demo = portal({ real: false }); assert.match(demo.html(), /Preview MOCK dashboard/);
+  const demo = portal({ real: false }); assert.match(demo.html(), />Login</);
   await demo.click('signin'); assert.equal(demo.counts().verifies, 0); assert.match(demo.html(), /Publication previews/);
 });
 test('logout claims revocation only with explicit server confirmation', async () => {
