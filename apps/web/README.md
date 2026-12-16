@@ -156,6 +156,27 @@ the approved Origin/SIWS domain/URI context before custom-domain login can work;
 DNS, HTTPS and non-admin browser acceptance remain separate checks. No redirect,
 Turnkey provider, upload or publication is enabled by this host mapping.
 
+## Clean Studio v2 game workspace (#226)
+
+`game-workspace.mjs`, `game-workspace-views.mjs`, `draft-workspace.mjs` and
+scoped `workspace.css` implement the Clean Studio v2 game workspace from Figma
+page `2750:2` across Overview, Store listing, Approved artwork picker, Pricing,
+Builds (APK) with target upload/security reference views, SDK & Events,
+Revisions & review (including pre-flight and locked in-review views),
+Publication status, and Settings & IDs.
+
+Draft saves still send the exact eight-field metadata replacement payload with
+opaque `If-Match` ETags and caller-owned idempotency keys. Pricing stays
+presentational (Free active in pilot, Paid disabled at 90/10 with currency
+`[TBD]`) and never persists a ninth field. Visible `Unsaved`, `Saving...` and
+`Saved` states, conflict (409/412) preservation with `Discard edits and reload`,
+and uncertain-write locking with `Retry same save` are enforced without
+automatic mutation retries or raw ETag/idempotency jargon in primary copy.
+Artifact status strictly follows `docs/API.md` (HTTP 202 pending, HTTP 200
+terminal passed/failed) with no invented 422/quarantined wire state. APK
+upload, review submission, publication, paid checkout and SDK/Paint remain
+honestly disabled while backend endpoints are inactive.
+
 ## Clean Studio public website (#224)
 
 Public routes `/`, `#/catalog`, `#/guide`, `#/tools` and `#/reference` now use the

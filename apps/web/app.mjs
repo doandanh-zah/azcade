@@ -445,6 +445,16 @@ app.addEventListener("input", (event) => {
       !name || [...name].length > 80;
     form.querySelector(".gw-helper").textContent =
       `${[...name].length} / 80 • Required`;
+    return;
+  }
+  const metaForm = event.target.closest('[data-workspace-form="metadata"]');
+  if (metaForm && realAuth) {
+    drafts.capture(Object.fromEntries(new FormData(metaForm)));
+    const indicator = metaForm.querySelector(".gw-subtitle .gw-dot");
+    if (indicator) {
+      indicator.className = "gw-dot gw-dot-warning";
+      indicator.textContent = "Unsaved";
+    }
   }
 });
 app.addEventListener("click", async (event) => {
@@ -536,7 +546,7 @@ app.addEventListener("change", (event) => {
 window.addEventListener("hashchange", async () => {
   if (adminRoute(location.hash) === null && realAuth && controller.signedIn()) {
     const match =
-      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|builds|review)$/.exec(
+      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|pricing|builds|sdk|review|publication|settings)$/.exec(
         location.hash,
       );
     if (match) {

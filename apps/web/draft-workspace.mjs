@@ -4,6 +4,7 @@ import {
   renderGameWorkspace,
 } from "./game-workspace.mjs";
 import { createOwnedGames } from "./owned-games.mjs";
+
 const escape = (value) =>
   String(value ?? "").replace(
     /[&<>"']/g,
@@ -12,6 +13,34 @@ const escape = (value) =>
         c
       ],
   );
+
+const SECTIONS = new Set([
+  "overview",
+  "listing",
+  "artwork",
+  "pricing",
+  "builds",
+  "builds-upload",
+  "builds-security",
+  "sdk",
+  "review",
+  "preflight",
+  "publication",
+  "settings",
+]);
+
+const ROUTE_SECTION = {
+  artwork: "listing",
+  "builds-upload": "builds",
+  "builds-security": "builds",
+  preflight: "review",
+};
+
+function metadataEqual(a, b) {
+  if (!a || !b) return true;
+  return JSON.stringify(a) === JSON.stringify(b);
+}
+
 export function createDraftWorkspace({
   api,
   changed,
@@ -21,7 +50,14 @@ export function createDraftWorkspace({
   let epoch = 0,
     pending = null,
     cooldown = 0;
-  let state = { games: [], busy: false, message: "", section: "overview" };
+  let state = {
+    games: [],
+    busy: false,
+    saving: false,
+    conflict: false,
+    message: "",
+    section: "overview",
+  };
   const emit = () => changed();
   const owned = createOwnedGames({
     api,
@@ -35,13 +71,22 @@ export function createDraftWorkspace({
       state.message = "Your session ended. Sign in again.";
     },
   });
+
   function clear() {
     owned.clear();
     epoch++;
     pending = null;
     cooldown = 0;
-    state = { games: [], busy: false, message: "", section: "overview" };
+    state = {
+      games: [],
+      busy: false,
+      saving: false,
+      conflict: false,
+      message: "",
+      section: "overview",
+    };
   }
+
   async function run(work) {
     if (state.busy || now() < cooldown) return;
     const captured = epoch;
@@ -72,24 +117,27 @@ export function createDraftWorkspace({
           cooldown =
             Number.isFinite(delay) && delay >= 0 ? now() + delay : Infinity;
         }
-        state.message =
-          error.status === 409
-            ? "This revision changed. Your input is preserved. Reload to discard it and load the latest revision."
-            : state.refreshRequired
-              ? "Saved, but the latest revision could not be loaded. Retry the read before editing again."
-              : pending
-                ? "The result could not be confirmed. Your input is preserved. Retry the same attempt before making another change."
-                : state.revision
-                  ? "Could not save or refresh this revision. Your input is preserved. Check the fields and try again."
-                  : "Could not load your games. Try again.";
+        const isConflict = error.status === 409 || error.status === 412;
+        state.conflict = isConflict;
+        state.message = isConflict
+          ? "This revision changed elsewhere. Your edits are preserved. Discard edits and reload to load the latest revision."
+          : state.refreshRequired
+            ? "Saved, but the latest revision could not be loaded. Retry the read before editing again."
+            : pending
+              ? "The result could not be confirmed. Your input is preserved. Retry the same save before making another change."
+              : state.revision
+                ? "Could not save or refresh this revision. Your input is preserved. Check the fields and try again."
+                : "Could not load your games. Try again.";
       }
     } finally {
       if (captured === epoch) {
         state.busy = false;
+        state.saving = false;
         emit();
       }
     }
   }
+
   async function load(gameId, revisionId, guard) {
     const [{ data: detail }, { data: options }] = await Promise.all([
       api.game(gameId),
@@ -101,21 +149,30 @@ export function createDraftWorkspace({
       detail.game.draftRevisionId ||
       detail.game.publishedRevisionId;
     if (!id) throw new Error("No revision");
-    const [result, history, published] = await Promise.all([
+    const [result, history, published, revisionsResult] = await Promise.all([
       api.revision(gameId, id),
       api.review(gameId, id),
       detail.game.publishedRevisionId && detail.game.publishedRevisionId !== id
         ? api.revision(gameId, detail.game.publishedRevisionId)
         : null,
+      typeof api.revisions === "function"
+        ? api.revisions(gameId).catch(() => null)
+        : null,
     ]);
     guard();
     if (!/^"[^"\r\n]+"$/.test(result.etag ?? ""))
       throw new Error("Missing revision validator");
+    const revision = { ...result.data, review: history.data.review };
     state = {
       ...state,
       message: "",
+      conflict: false,
       game: detail.game,
-      revision: { ...result.data, review: history.data.review },
+      revision,
+      savedMetadata: structuredClone(revision.metadata),
+      revisions: Array.isArray(revisionsResult?.data)
+        ? revisionsResult.data
+        : [],
       history: history.data.decisions,
       etag: result.etag,
       options,
@@ -127,9 +184,11 @@ export function createDraftWorkspace({
       creating: false,
     };
   }
+
   async function mutate(operation, guard) {
     pending ??= { ...operation, key: key() };
     const op = pending;
+    if (op.type === "patch") state.saving = true;
     let result;
     try {
       result =
@@ -153,6 +212,7 @@ export function createDraftWorkspace({
     }
     guard();
     pending = null;
+    state.conflict = false;
     if (op.type === "create") state.createName = "";
     state.creating = false;
     state.refreshRequired = true;
@@ -165,6 +225,7 @@ export function createDraftWorkspace({
     state.message = "Saved. Refreshing the authoritative revision.";
     await load(gameId, revisionId, guard);
   }
+
   return {
     clear,
     presentation: () => ({ pending: Boolean(pending) }),
@@ -234,34 +295,61 @@ export function createDraftWorkspace({
       });
     },
     action(action) {
-      if (action === "cancel" && !pending && !state.busy) {
+      if ((action === "cancel" || action === "back") && !pending && !state.busy) {
         state.creating = false;
         state.game = null;
+        state.artOpen = false;
         state.createName = "";
         emit();
+        return;
       }
-      if (["overview", "listing", "builds", "review"].includes(action)) {
+      if (action === "artwork") {
+        if (
+          !state.busy &&
+          !pending &&
+          state.revision?.submittedAt === null &&
+          state.revision.review.state === "draft"
+        ) {
+          state.artOpen = !state.artOpen;
+          state.section = state.artOpen ? "artwork" : "listing";
+          emit();
+        }
+        return;
+      }
+      if (SECTIONS.has(action)) {
         state.section = action;
+        state.artOpen = false;
         emit();
+        return;
       }
       if (action === "new" && !pending && !state.busy) {
         state.creating = true;
         state.game = null;
         emit();
+        return;
       }
       if (
-        action === "artwork" &&
+        action === "discard" &&
+        !pending &&
         !state.busy &&
+        state.savedMetadata &&
         state.revision?.submittedAt === null &&
         state.revision.review.state === "draft"
       ) {
-        state.artOpen = !state.artOpen;
+        state.revision = {
+          ...state.revision,
+          metadata: structuredClone(state.savedMetadata),
+        };
+        state.conflict = false;
+        state.message = "";
         emit();
+        return;
       }
       if (
         action.startsWith("asset:") &&
-        state.artOpen &&
+        (state.artOpen || state.section === "artwork") &&
         !state.busy &&
+        !pending &&
         state.revision?.submittedAt === null &&
         state.revision.review.state === "draft"
       ) {
@@ -282,6 +370,7 @@ export function createDraftWorkspace({
           state.revision = { ...state.revision, metadata };
           emit();
         }
+        return;
       }
       if (
         action === "successor" &&
@@ -318,33 +407,38 @@ export function createDraftWorkspace({
         ? "An earlier write is unconfirmed. Retry that same attempt before making another change."
         : state.message;
       const notice = message
-        ? `<p role="status">${escape(message)}</p>${!state.writeFailure || pending ? `<button class="gw-button" data-workspace-action="retry"${state.busy ? " disabled" : ""}>Retry</button>` : ""}${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ""}`
+        ? `<p role="status">${escape(message)}</p>${!state.writeFailure || pending ? `<button class="gw-button" data-workspace-action="retry"${state.busy ? " disabled" : ""}>${pending ? "Retry same save" : "Retry"}</button>` : ""}${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Discard edits and reload</button>' : ""}`
         : "";
       if (state.creating)
         return `<main id="main" tabindex="-1" class="content">${notice}<fieldset class="gw-lock"${pending ? " disabled" : ""}>${renderCreateGame({ name: state.createName ?? "", busy: state.busy })}</fieldset></main>`;
       if (state.game) {
-        const successor =
-          !state.game.draftRevisionId &&
-          ["approved", "rejected", "changesRequested"].includes(
-            state.revision.review.state,
-          )
-            ? '<button class="gw-button" data-workspace-action="successor">Create new revision</button>'
-            : "";
-        const gallery = state.artOpen
-          ? `<section class="gw-card"><h2>Approved artwork</h2><p>Choose an icon, key art and up to eight screenshots.</p>${state.options.assets.map((asset) => `<button class="gw-button" data-workspace-action="asset:${escape(asset.id)}">${escape(asset.kind)}: ${escape(asset.id)}</button>`).join("")}</section>`
-          : "";
+        const dirty = !metadataEqual(
+          state.revision?.metadata,
+          state.savedMetadata,
+        );
+        const saveState = state.saving
+          ? "saving"
+          : dirty
+            ? "unsaved"
+            : "saved";
         return renderGameWorkspace({
           game: state.game,
           revision: state.revision,
           publishedRevision: state.published,
+          revisions: state.revisions,
+          history: state.history,
           options: state.options,
           section: state.section,
           busy: state.busy || state.refreshRequired || Boolean(pending),
           locked: Boolean(pending || state.refreshRequired),
-        }).replace(
-          '<main id="main" tabindex="-1" class="gw-main">',
-          `<main id="main" tabindex="-1" class="gw-main">${notice}${successor}${gallery}`,
-        );
+          dirty,
+          saveState,
+          conflict: Boolean(state.conflict),
+          pending: Boolean(pending),
+          refreshRequired: Boolean(state.refreshRequired),
+          message: state.message,
+          artOpen: Boolean(state.artOpen),
+        });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;
     },
@@ -352,7 +446,7 @@ export function createDraftWorkspace({
       state.creating
         ? "#/new"
         : state.game && state.revision
-          ? `#/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${state.section}`
+          ? `#/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${ROUTE_SECTION[state.section] ?? state.section}`
           : "#/dashboard",
     snapshot: () => structuredClone(state),
   };

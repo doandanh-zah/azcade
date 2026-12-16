@@ -50,3 +50,35 @@ test('uncertain save recovery is outside the disabled edit fieldset',async()=>{
 test('row-level 429 also prevents later workspace reads before cooldown',async()=>{
  const {model,api}=fixture();let reads=0;api.games=async()=>({data:[{id:'game'}]});api.game=async()=>{reads++;throw {status:429,retryAfter:'60'};};await model.list();await model.open('game');assert.equal(reads,1);
 });
+
+test('412 conflict preserves input and offers Discard edits and reload',async()=>{
+ const {model,api}=fixture();api.mutate=async()=>{throw {status:412};};await model.open('game');model.action('listing');await model.save({...metadata,name:'Local Edit'});assert.equal(model.snapshot().revision.metadata.name,'Local Edit');assert.equal(model.snapshot().conflict,true);const html=model.render();assert.match(html,/Discard edits and reload/);assert.match(html,/data-workspace-action="reload"/);await model.action('reload');assert.equal(model.snapshot().revision.metadata.name,'Synthetic');assert.equal(model.snapshot().conflict,false);
+});
+
+test('dirty tracking transitions Saved -> Unsaved -> Discard -> Saved',async()=>{
+ const {model}=fixture();await model.open('game');model.action('listing');assert.match(model.render(),/>Saved</);model.capture({...metadata,name:'Edited locally'});assert.match(model.render(),/>Unsaved</);model.action('discard');assert.equal(model.snapshot().revision.metadata.name,'Synthetic');assert.match(model.render(),/>Saved</);
+});
+
+test('new workspace sections navigate cleanly and update destination route',async()=>{
+ const {model}=fixture();await model.open('game');
+ for(const sec of ['pricing','builds','sdk','review','publication','settings']){
+  model.action(sec);
+  assert.equal(model.destination(),`#/game/game/revision/${sec}`);
+ }
+ model.action('builds-upload');assert.equal(model.destination(),'#/game/game/revision/builds');
+ model.action('builds-security');assert.equal(model.destination(),'#/game/game/revision/builds');
+ model.action('preflight');assert.equal(model.destination(),'#/game/game/revision/review');
+ model.action('back');assert.equal(model.destination(),'#/dashboard');
+});
+
+test('owner artwork picker toggles assets from registry only and stays immutable on submitted revisions',async()=>{
+ const {model,api}=fixture();
+ api.metadataOptions=async()=>({data:{categories:[],themeKeys:[],assets:[{id:'ico-1',kind:'icon',url:'https://example.invalid/ico.png'},{id:'shot-1',kind:'screenshot',url:'https://example.invalid/shot.png'}]}});
+ await model.open('game');model.action('listing');model.action('artwork');
+ assert.match(model.render(),/Choose approved artwork/);
+ model.action('asset:ico-1');model.action('asset:shot-1');
+ assert.equal(model.snapshot().revision.metadata.icon.url,'https://example.invalid/ico.png');
+ assert.equal(model.snapshot().revision.metadata.screenshots.length,1);
+ model.action('asset:shot-1');
+ assert.equal(model.snapshot().revision.metadata.screenshots.length,0);
+});
