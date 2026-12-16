@@ -152,3 +152,11 @@ the other conflicts. Verified locally on PostgreSQL 15.15. No actual provider
 call or credentials used. Official references:
 [file limits](https://supabase.com/docs/guides/storage/uploads/file-limits) and
 [signed upload](https://supabase.com/docs/reference/javascript/storage-from-uploadtosignedurl).
+
+The policy lock precedes the worker lookup and `clock_timestamp()` sampling.
+Also verified with two connections after the optional committed setup: hold the
+policy row `FOR UPDATE`, start a waiting claim for the second job, then revoke
+(or expire) the probe worker in the holder transaction before commit. Both
+waiting claims reject with SQLSTATE 28000, allocating no claim. This establishes
+post-lock credential freshness, not linearizable rotation after that lookup;
+future provider execution still requires fresh authorization before IO.
