@@ -1,0 +1,70 @@
+// Public, read-only design previews. This module has no session or transport.
+const entries = [
+  ['login','Admin Login'], ['denied','Access denied'], ['control','Admin control center'],
+  ['queue','Review & publication queue'], ['catalog','Live catalog'],
+  ['inspect','Orbit Hop · Revision 3'], ['changes','Request changes'],
+  ['publications','Publication operations'], ['withdraw','Withdraw from catalog'],
+  ['audit','Admin audit log'], ['builders','Builders & owner consent'],
+  ['assets','Approved asset registry & curation'], ['gates','Platform & gates'],
+  ['sdk','SDK & seasons'],
+];
+export const adminPages = Object.freeze(Object.fromEntries(entries));
+const escape = value => String(value).replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));
+const link = (page,label) => `<a href="#/admin/${page}">${escape(label)}</a>`;
+const disabled = label => `<button type="button" disabled aria-describedby="admin-dependency">${escape(label)}</button>`;
+const status = text => `<span class="ac-status">${escape(text)}</span>`;
+const row = (label,value) => `<div class="ac-property"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
+const properties = values => `<dl>${values.map(([label,value])=>row(label,value)).join('')}</dl>`;
+const section = (title,body) => `<section class="ac-section"><h2>${escape(title)}</h2>${body}</section>`;
+const samples = [
+  ['Orbit Hop','Rev.3 · v1.3.0','Passed · 34.2 MiB','In review','4h','inspect','Inspect revision','5502b1f39635e81d.png'],
+  ['Tide Tiles','Rev.1 · v1.0.0','Passed · 28.9 MiB','In review','11h','inspect','Inspect revision','3ab54212212bde0c.png'],
+  ['Comet Courier','Rev.2 · v1.2.0','Passed · 38.4 MiB','Approved, awaiting publication','1h','publications','Manage publication','74e94e4ee4f2cf79.png'],
+  ['Block Bloom','Rev.2 · v1.0.2','Passed · 41.0 MiB','Publication failed','25m','publications','Resolve failure','3e7d9e400ea76d01.png'],
+];
+const game = sample => `<div class="ac-game"><img src="assets/admin/${sample[7]}" alt="" width="44" height="44"><div><strong>${sample[0]}</strong><small>${sample[1]}</small></div></div>`;
+function queue() {
+  return `<p>Proposed Admin Queue API. Sample records are MOCK.</p><label class="ac-search">Search game or package<input disabled placeholder="Available after Backend integration"></label><div class="ac-tabs">Needs review · Ready to publish · Failed · Live · Withdrawn</div><div class="ac-table-wrap"><table><thead><tr><th>Game & revision</th><th>APK check</th><th>State</th><th>Waiting</th><th>Action</th></tr></thead><tbody>${samples.map(sample=>`<tr><td>${game(sample)}</td><td>${sample[2]}</td><td>${status(sample[3])}</td><td>${sample[4]}</td><td>${link(sample[5],sample[6])}</td></tr>`).join('')}</tbody></table></div>`;
+}
+function control() {
+  return `<div class="ac-heading"><p>Platform-wide operations for the Stage 1 APK catalog pilot.</p>${link('queue','Open review queue')}</div><div class="ac-metrics">${[['2','Awaiting review'],['1','Approved, ready to publish'],['1','Publication failed'],['2','Live in AZCADE catalog']].map(([count,label])=>`<div><strong>${count}</strong><span>${label}</span></div>`).join('')}</div>${section('Requires operator action',samples.filter((_,i)=>i!==1).reverse().map(sample=>`<div class="ac-operation">${game(sample)}<p>${sample[3]} · Previous live version untouched</p>${link(sample[5],sample[6])}</div>`).join(''))}<div class="ac-notice">Pilot Gates: APK Uploads OFF · Public Downloads OFF ${link('gates','Platform & gates')}</div>`;
+}
+function inspection() {
+  return `<p>MOCK immutable snapshot. No real submission or permission has been loaded.</p><div class="ac-inspection"><div>${section('1. Store listing & approved artwork',`<div class="ac-art"><img src="assets/admin/5502b1f39635e81d.png" alt="MOCK Orbit Hop icon"><img src="assets/admin/7e34a1cba619ef64.png" alt="MOCK Orbit Hop portrait artwork"><img src="assets/admin/106ae084f7a21bf2.png" alt="MOCK Orbit Hop landscape artwork"></div><strong>Orbit Hop · Nova Pixel Studio · Action</strong><p>One-tap orbital platformer built in Unity for Seeker. No wagering, paid entry or Paint claims.</p>`)}${section('2. Server-extracted APK identity',`${status('MOCK validation passed')}${properties([['Package & version','studio.novapixel.orbithop · v1.3.0 (code 13)'],['APK SHA-256','[TBD: verified full hash]'],['Signing certificate','[TBD: verified full hash]'],['Size','34.2 MiB / 50 MiB pilot cap']])}`)}${section('3. Owner consent & pilot checks','<p>MOCK ownership and written consent evidence. Real evidence remains a Backend dependency.</p>')}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled placeholder="Required for Request changes or Reject"></textarea></label>${disabled('Approve revision')}${disabled('Request changes')}${disabled('Reject revision')}${link('changes','Preview request changes form')}</aside></div>`;
+}
+function publications() {
+  return `<p>MOCK publication examples. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section('Approved, awaiting publication',`<p>Rev.3 (v1.3.0). The previous live version stays available until a replacement is verified.</p>${disabled('Check publication status')}${disabled('Publish to AZCADE')}`)}${section('Previous attempt failed','<p>The previous live version was never removed.</p>'+disabled('Retry publication'))}${section('Currently live, danger zone','<p>Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p>'+link('withdraw','Preview withdrawal confirmation'))}`;
+}
+function confirmation(withdraw=false) {
+  return `<div class="ac-confirm"><h2>${withdraw?'Withdraw this publication?':'Send revision feedback'}</h2><p>${withdraw?'Stops new downloads only after the authorized server operation succeeds. Existing audit history is retained.':'The submitted revision remains immutable. The builder prepares a new revision after receiving feedback.'}</p><label>${withdraw?'Required audit reason':'Required feedback'}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw?'Confirm withdrawal':'Send request changes')}${link(withdraw?'publications':'inspect','Cancel and return')}</div>`;
+}
+function catalog() {
+  return `<p>MOCK catalog entries. Only an authoritative published pointer establishes a live game.</p>${samples.slice(2).map(sample=>`<div class="ac-operation">${game(sample)}<p>${sample[0]==='Block Bloom'?'Withdrawn, unavailable for new downloads':'MOCK live version'}</p>${link('publications','Manage publication')}</div>`).join('')}${link('audit','Open audit log')}`;
+}
+function audit() {
+  const records=[['Reviewer','Block Bloom · Rev.2','Request changes','Debug HUD in screenshot 2; remove Stage 2 Paint claim'],['Publisher','Block Bloom · Rev.2','Publication failed','Destination check timed out; live untouched'],['Reviewer','Comet Courier · Rev.2','Approve revision','Metadata, artwork and APK passed checks'],['Publisher','Block Bloom · Rev.1','Withdraw catalog','Crash on startup']];
+  return `<p>Append-only operational history. All entries below are MOCK.</p><div class="ac-table-wrap"><table><thead><tr><th>Time</th><th>Capability</th><th>Revision</th><th>Action</th><th>Reason</th></tr></thead><tbody>${records.map(record=>`<tr><td>[TBD]</td>${record.map(value=>`<td>${escape(value)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+}
+function builders() {
+  return `<p>MOCK builder records. Written distribution consent is required before public catalog activation.</p>${['Nova Pixel Studio','Coral Labs','Greenleaf Indie'].map((name,i)=>`<div class="ac-operation"><strong>${name}</strong><span>Storage [TBD] / 300 MiB</span>${status(i===1?'MOCK pending consent':'MOCK consent verified')}${disabled('Record consent')}${link('assets','View asset registry')}</div>`).join('')}`;
+}
+function assets() {
+  const assets=[['comet-icon-v2.png','icon (1:1)','74e94e4ee4f2cf79.png'],['comet-keyart-v2.png','keyArt (2:3)','c43b0ca823c51c68.png'],['bloom-keyart-v1.png','keyArt (2:3)','a6a5faea9eca1811.png'],['tide-icon-v1.png','icon (1:1)','3ab54212212bde0c.png']];
+  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled('Register approved asset')}</div>${assets.map(([name,role,file])=>`<div class="ac-operation"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><strong>${name}</strong></div><span>Role: ${role}</span>${status('MOCK asset state')}${disabled('Change asset approval')}</div>`).join('')}`;
+}
+function gates() {
+  return `<p>Runtime switches are server controlled. This preview cannot change platform configuration.</p>${properties([['APK uploads','OFF'],['Public APK downloads','OFF'],['Admin authorization','Not integrated'],['Global storage use','[TBD] / 512 MiB'],['Maximum active grants','3 per owner'],['Paint and onchain execution','Not enabled']])}${disabled('Save platform configuration')}`;
+}
+function sdk() {
+  return `<p>Stage 2. SDK verification and season participation are separate from catalog publication.</p>${section('SDK & verified events',properties([['SDK integration','[TBD]'],['Verified game mapping','[TBD]'],['Evidence policy','Backend dependency']]))}${section('Season lifecycle','<p>The reward-eligible game roster must be prepared before season activation. This preview does not register games or activate a season.</p>'+disabled('Configure season'))}`;
+}
+function login(denied=false) {
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied?'Access denied':'Sign in as Reviewer or Publisher'}</h1><p>${denied?'A builder session does not grant admin access. No admin capability has been verified.':'Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles.'}</p>${disabled('Sign in with Admin session')}${link('denied','Preview access denied')}<a href="#/dashboard">Return to Builder Studio</a>${link('control','Explore read-only MOCK console')}</div>`;
+}
+export function renderAdminConsole(page='login') {
+  const current=Object.hasOwn(adminPages,page)?page:'denied';
+  const sidebar=[['control','Control center'],['queue','Review queue'],['publications','Publication ops'],['catalog','Live catalog'],['builders','Builders & consent'],['assets','Asset registry'],['sdk','SDK & seasons'],['audit','Audit log'],['gates','Platform & gates']];
+  const views={control,queue,catalog,inspect:inspection,changes:()=>confirmation(),publications,withdraw:()=>confirmation(true),audit,builders,assets,gates,sdk};
+  const isLogin=['login','denied'].includes(current);
+  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login">AZCADE <i aria-hidden="true"></i><span>/ Admin Console</span></a><div><span>Read-only design preview</span><a href="#/">Public site</a></div></header><div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>${isLogin?`<main id="main" tabindex="-1">${login(current==='denied')}</main>`:`<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id,label])=>link(id,label)).join('')}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id,label])=>`<a href="#/admin/${id}"${id===current?' aria-current="page"':''}>${label}</a>`).join('')}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${adminPages[current]}</h1>${views[current]()}</main></div>`}</div>`;
+}

@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {access,readFile} from 'node:fs/promises';
+import {adminPages,renderAdminConsole} from './admin-console.mjs';
+test('all admin previews disable privileged actions and preserve navigable routes',()=>{
+ for(const page of Object.keys(adminPages)){
+  const html=renderAdminConsole(page);
+  assert.match(html,/Proposed Admin API · Backend dependency/);
+  assert.match(html,/No admin session, capability or live records/);
+  assert.doesNotMatch(html,/\bonclick=|\baction=|data-action=|<script|\/v1\//);
+  for(const button of html.matchAll(/<button\b[^>]*>/g)) assert.match(button[0],/\bdisabled\b/);
+  for(const link of html.matchAll(/href="#\/admin\/([^"#]+)"/g)) assert.ok(Object.hasOwn(adminPages,link[1]));
+ }
+});
+test('unknown route cannot grant admin access',()=>{
+ assert.match(renderAdminConsole('reviewer'),/Access denied/);
+ assert.match(renderAdminConsole('<script>'),/Access denied/);
+ assert.doesNotMatch(renderAdminConsole('login'),/value="(admin|publisher|reviewer)"/);
+});
+test('approval, publication and withdrawal remain separate',()=>{
+ assert.match(renderAdminConsole('inspect'),/Catalog publication is a separate step/);
+ assert.match(renderAdminConsole('publications'),/previous live version stays available/);
+ assert.match(renderAdminConsole('withdraw'),/Required audit reason/);
+ assert.match(renderAdminConsole('withdraw'),/disabled[^>]*>Confirm withdrawal/);
+});
+test('bundled artwork exists and module cannot access credentials or network',async()=>{
+ const source=await readFile(new URL('./admin-console.mjs',import.meta.url),'utf8');
+ assert.doesNotMatch(source,/\bfetch\s*\(|localStorage|sessionStorage|Authorization|builder-client|builder-wallet|figma\.com/);
+ for(const page of Object.keys(adminPages))for(const image of renderAdminConsole(page).matchAll(/src="([^"]+)"/g))await access(new URL(image[1],import.meta.url));
+});
