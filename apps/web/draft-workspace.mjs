@@ -26,6 +26,10 @@ export function createDraftWorkspace({
   const owned = createOwnedGames({
     api,
     changed: emit,
+    now,
+    rateLimited: (at) => {
+      cooldown = Math.max(cooldown, at);
+    },
     invalidated: () => {
       clear();
       state.message = "Your session ended. Sign in again.";

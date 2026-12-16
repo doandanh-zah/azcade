@@ -3,6 +3,7 @@ export function createOwnedGames({
   api,
   changed,
   invalidated,
+  rateLimited = () => {},
   concurrency = 3,
   now = Date.now,
 }) {
@@ -55,6 +56,7 @@ export function createOwnedGames({
         retryAt =
           Number.isFinite(delay) && delay >= 0 ? now() + delay : Infinity;
       }
+      if (error.status === 429) rateLimited(retryAt);
       row.state = "error";
     }
     if (captured === generation) emit();

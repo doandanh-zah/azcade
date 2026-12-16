@@ -46,3 +46,7 @@ test('workspace recovery notice is contained in focusable main',async()=>{
 test('uncertain save recovery is outside the disabled edit fieldset',async()=>{
  const {model,api}=fixture();await model.open('game');model.action('listing');api.mutate=async()=>{throw Error('offline');};await model.save({...metadata,name:'Uncertain'});const html=model.render();const retry=html.indexOf('data-workspace-action="retry"');const lock=html.indexOf('<fieldset class="gw-lock" disabled>');assert.ok(retry>=0 && lock>retry);assert.ok(html.indexOf('</button>',retry)<lock);
 });
+
+test('row-level 429 also prevents later workspace reads before cooldown',async()=>{
+ const {model,api}=fixture();let reads=0;api.games=async()=>({data:[{id:'game'}]});api.game=async()=>{reads++;throw {status:429,retryAfter:'60'};};await model.list();await model.open('game');assert.equal(reads,1);
+});
