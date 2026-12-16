@@ -1,0 +1,234 @@
+import postgres from 'postgres'
+import { createFinalizeRepository } from './finalize.ts'
+import { createGrantRepository } from './grants.ts'
+import { createPrivateStorage, StorageFailure } from './storage.ts'
+import {
+  createRevisionRepository,
+  type RevisionActor,
+} from '../revisions/postgres.ts'
+import { canonicalBodyHash } from '../revisions/model.ts'
+const connection = Deno.env.get('AZCADE_TEST_DATABASE_URL')
+function assert(v: unknown): asserts v {
+  if (!v) throw new Error('Assertion failed')
+}
+async function fails(fn: () => Promise<unknown>, code: string) {
+  try {
+    await fn()
+  } catch (e) {
+    assert(e instanceof Error && 'code' in e && e.code === code)
+    return
+  }
+  throw new Error('Expected failure ' + code)
+}
+Deno.test({
+  name: 'native PG finalize: atomic allocation, replay, rollback and ownership',
+  ignore: !connection,
+  fn: async () => {
+    assert(connection && new URL(connection).hostname === '127.0.0.1')
+    const sql = postgres(connection, { prepare: false, onnotice: () => {} })
+    const revisions = createRevisionRepository(connection, { localTest: true })
+    const finalizer = createFinalizeRepository(connection, { localTest: true })
+    let mode = 'ok'
+    const codec = createPrivateStorage({
+      origin: 'https://storage.example.test',
+      bucket: 'private-apks',
+      capBytes: 52428800,
+    }, 'sb_secret_' + 'x'.repeat(32))
+    const storage = {
+      ...codec,
+      uploadGrant(id: string) {
+        if (mode === 'unknown') throw new StorageFailure('unknown')
+        const exp = Math.floor(Date.now() / 1000) + 7200
+        const part = (v: object) =>
+          btoa(JSON.stringify(v)).replaceAll('=', '').replaceAll('+', '-')
+            .replaceAll('/', '_')
+        const token = `${part({ alg: 'HS256' })}.${
+          part({ url: `private-apks/staging/${id}`, upsert: false, exp })
+        }.${'s'.repeat(43)}`
+        return Promise.resolve({
+          uploadUrl:
+            `https://storage.example.test/storage/v1/object/upload/sign/private-apks/staging/${id}?token=${token}`,
+          expiresAt: new Date(exp * 1000).toISOString(),
+        })
+      },
+    }
+    const repo = createGrantRepository(connection, storage, {
+      localTest: true,
+    })
+    try {
+      await sql`drop schema if exists azcade_builder cascade`
+      await sql.unsafe(
+        'do $$ begin create role anon; exception when duplicate_object then null; end $$; do $$ begin create role authenticated; exception when duplicate_object then null; end $$; do $$ begin create role service_role bypassrls; exception when duplicate_object then null; end $$;',
+      )
+      const migrations = []
+      for await (const f of Deno.readDir('supabase/migrations')) {
+        if (f.name.endsWith('.sql')) {
+          migrations.push(f.name)
+        }
+      }
+      for (const f of migrations.sort()) {
+        await sql.unsafe(await Deno.readTextFile(`supabase/migrations/${f}`))
+      }
+      const actor = async (wallet: string): Promise<RevisionActor> => {
+        const [b] =
+          await sql`insert into azcade_builder.identities(wallet) values(${wallet}) returning id`
+        const iat = Math.floor(Date.now() / 1000) - 1
+        const session = {
+          sub: b.id,
+          wallet,
+          iat,
+          exp: iat + 3600,
+          jti: crypto.randomUUID(),
+          iss: 'https://builder.example',
+          aud: 'azcade-builder',
+        }
+        const tokenHash = await canonicalBodyHash(crypto.randomUUID())
+        await sql`insert into azcade_builder.sessions values(${session.jti},${b.id},${tokenHash},${session.iss},${session.aud},to_timestamp(${iat}),to_timestamp(${
+          iat + 3600
+        }),null)`
+        return { session, tokenHash }
+      }
+      const a = await actor('1'.repeat(32)), b = await actor('2'.repeat(32))
+      const make = async (owner = a) => {
+        const g = await revisions.createGame(owner, crypto.randomUUID(), {
+          name: 'Synthetic',
+        })
+        return {
+          game: g.result.game.id,
+          revision: g.result.revision.id,
+          etag: g.etag,
+        }
+      }
+      const input = { byteLength: 10, sha256: 'a'.repeat(64) }
+      const g = await make()
+      const reserve = (key: string, etag: unknown = g.etag) =>
+        repo.reserve(a, g.game, g.revision, key, input, etag)
+      await fails(() => reserve('disabled'), 'PILOT_NOT_ACTIVE')
+      await sql`update azcade_builder.artifact_policy set enabled=true,enforced_cap=52428800,verified_at=clock_timestamp(),evidence_reference=gen_random_uuid(),effective_cap_approved=true`
+      // Synthetic accepted predecessor pointer, not an operational publication.
+      const prior = await sql.begin(async (tx) => {
+        const [r] =
+          await tx`insert into azcade_builder.revisions(game_id,metadata,review_state,submitted_at) values(${g.game},'{"name":"Previous"}','inReview',clock_timestamp()) returning id`
+        const [d] =
+          await tx`insert into azcade_builder.review_decisions(revision_id,outcome,actor_builder_id) values(${r.id},'approve',${a.session.sub}) returning id`
+        await tx`update azcade_builder.revisions set review_state='approved',latest_decision_id=${d.id} where id=${r.id}`
+        await tx`update azcade_builder.games set published_revision_id=${r.id} where id=${g.game}`
+        return r.id as string
+      })
+      const grant = await reserve('grant')
+      const upload = grant.result.uploadId
+      const run = (
+        key = 'final',
+        tag: unknown = grant.etag,
+        owner = a,
+        id = upload,
+        body: unknown = {},
+      ) => finalizer.finalize(owner, g.game, g.revision, id, key, body, tag)
+      await fails(
+        () => run('bad', grant.etag, a, upload, { bad: true }),
+        'BAD_REQUEST',
+      )
+      await fails(() => run('bad', grant.etag, b), 'FORBIDDEN')
+      await fails(() => run('bad', 'stale'), 'CONFLICT')
+      await fails(
+        () => run('bad', grant.etag, a, crypto.randomUUID()),
+        'NOT_FOUND',
+      )
+      const [before] =
+        await sql`select sum(staging_charge+copy_charge)::text as charge from azcade_builder.artifact_uploads`
+      // Receipt insertion failure must roll back allocation, job, version and pointer.
+      await sql`revoke insert on azcade_builder.game_operations from service_role`
+      await fails(() => run(), 'PILOT_NOT_ACTIVE')
+      await sql`grant insert on azcade_builder.game_operations to service_role`
+      const [rolled] =
+        await sql`select (select count(*) from azcade_builder.artifacts) as n,artifact_reference,version from azcade_builder.revisions where id=${g.revision}`
+      assert(
+        Number(rolled.n) === 0 && rolled.artifact_reference === null &&
+          Number(rolled.version) === 2,
+      )
+      const [one, two] = await Promise.all([run(), run()])
+      assert(
+        one.status === 202 &&
+          await canonicalBodyHash(one) === await canonicalBodyHash(two),
+      )
+      assert(
+        await canonicalBodyHash(await run('final', 'stale')) ===
+          await canonicalBodyHash(one),
+      )
+      await fails(() => run('different', one.etag), 'CONFLICT')
+      const [state] =
+        await sql`select r.artifact_reference,r.version,g.published_revision_id,a.verified_bytes,a.verified_sha256,a.status,(select count(*) from azcade_builder.artifact_jobs) as jobs,(select count(*) from azcade_builder.game_audit where action='finalizeArtifact') as audits,(select sum(staging_charge+copy_charge)::text from azcade_builder.artifact_uploads) as charge from azcade_builder.revisions r join azcade_builder.games g on g.id=r.game_id join azcade_builder.artifacts a on a.id=r.artifact_reference where r.id=${g.revision}`
+      assert(
+        state.artifact_reference === one.result.artifactId &&
+          Number(state.version) === 3 &&
+          state.published_revision_id === prior &&
+          state.verified_bytes === null && state.verified_sha256 === null &&
+          state.status === 'pending' && Number(state.jobs) === 1 &&
+          Number(state.audits) === 1 && state.charge === before.charge,
+      )
+      await sql`update azcade_builder.sessions set revoked_at=clock_timestamp() where id=${a.session.jti}`
+      await fails(() => run('final', 'stale'), 'UNAUTHORIZED')
+      await sql`update azcade_builder.sessions set revoked_at=null where id=${a.session.jti}`
+      // A second pending attempt supersedes only the draft pointer, never the old job.
+      const nextGrant = await repo.reserve(
+        a,
+        g.game,
+        g.revision,
+        'replacement',
+        input,
+        one.etag,
+      )
+      const replacement = await run(
+        'replacement',
+        nextGrant.etag,
+        a,
+        nextGrant.result.uploadId,
+      )
+      const [after] =
+        await sql`select artifact_reference,version,(select count(*) from azcade_builder.artifact_jobs) as jobs from azcade_builder.revisions where id=${g.revision}`
+      assert(
+        after.artifact_reference === replacement.result.artifactId &&
+          Number(after.version) === 5 && Number(after.jobs) === 2,
+      )
+      assert(
+        await canonicalBodyHash(await run('final', 'stale')) ===
+          await canonicalBodyHash(one),
+      )
+      // Provider uncertainty cannot allocate a pending artifact at all.
+      mode = 'unknown'
+      const next = await make(b)
+      await fails(
+        () =>
+          repo.reserve(
+            b,
+            next.game,
+            next.revision,
+            'unknown',
+            input,
+            next.etag,
+          ),
+        'PILOT_NOT_ACTIVE',
+      )
+      const [unknown] =
+        await sql`select id from azcade_builder.artifact_uploads where owner_id=${b.session.sub}`
+      await fails(
+        () =>
+          finalizer.finalize(
+            b,
+            next.game,
+            next.revision,
+            unknown.id,
+            'unknown',
+            {},
+            `"revision:${next.revision}:2"`,
+          ),
+        'PILOT_NOT_ACTIVE',
+      )
+    } finally {
+      await finalizer.close()
+      await repo.close()
+      await revisions.close()
+      await sql.end({ timeout: 5 })
+    }
+  },
+})

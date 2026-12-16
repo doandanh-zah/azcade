@@ -142,6 +142,28 @@ capacity or upload acceptance. HTTP wiring, finalize, copy/recovery, worker
 completion and activation remain separate. Do not enable upload policy from this
 implementation.
 
+## Pending finalize command store (#180)
+
+`finalize.ts` allocates an artifact and one durable job in the authorized
+transaction, with the original 202 receipt, revision pointer/version and audit.
+It performs no provider I/O, projection or terminal completion. Unknown issuance
+cannot finalize. Same-key replay rechecks live authorization before returning
+the original result/ETag, even when a newer upload is current. A new key cannot
+allocate a second artifact for the same upload. All byte/copy charges remain.
+Completion must bind the exact artifact and current revision reference;
+finishing a superseded job must never restore its old pointer. Submitted
+snapshot guards and live publication pointers remain untouched.
+
+Run the native test with the same disposable PostgreSQL procedure as grants:
+`deno test --allow-env --allow-read=supabase/migrations
+--allow-net=127.0.0.1:<port> --config supabase/functions/api/deno.json
+services/api/builder/artifacts/finalize.test.ts`.
+It resets the private schema. Evidence includes committed concurrent replay,
+rollback after allocation, revoked session, owner isolation, unknown grants,
+retained quota and an unchanged synthetic accepted predecessor pointer. This is
+not hosted publication or copy evidence. No upload activation, byte
+verification, HTTP wiring or malware scan is provided.
+
 ## Operator capacity ledger (#177)
 
 `storage_probes` provisions fixed jobs only for azcade-dev and the private
