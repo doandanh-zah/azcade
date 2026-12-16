@@ -241,3 +241,17 @@ Run probe.test.ts against a fresh disposable loopback PostgreSQL15 database with
 all migrations applied and AZCADE_TEST_DATABASE_URL configured, using the native
 procedure above. Tests use a mock provider, not real capacity acceptance. HTTP
 wiring, actual provider evidence and activation remain separate tasks.
+
+## Provider error envelopes (#191)
+
+Actual transport status is preserved. Bounded error parsing recognizes only
+EntityTooLarge/413 or NoSuchKey/404 pairs, including documented legacy error
+labels with numeric statusCode. Message text alone is never evidence. HEAD400
+uses an authorized info GET before confirming absence. New probe receipts add
+nullable effectiveStatusOver/errorCodeOver; legacy six-field records remain
+immutable. Unknown outcomes retain all charges and cannot retry the same job.
+Sources:
+[codes](https://github.com/supabase/storage/blob/master/src/internal/errors/codes.ts)
+and
+[error handler](https://github.com/supabase/storage/blob/master/src/http/error-handler.ts).
+These changes provide no actual capacity measurement or activation.
