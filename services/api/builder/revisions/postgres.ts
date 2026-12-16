@@ -1,0 +1,361 @@
+import postgres from 'postgres'
+import { createCatalog } from '../../catalog/model.ts'
+import { type Session } from '../auth/core.ts'
+import { postgresConnectionConfig } from '../auth/postgres.ts'
+import {
+  canonicalBodyHash,
+  type Feedback,
+  type GameRecord,
+  idempotencyKey,
+  initialMetadata,
+  type MetadataOptions,
+  ModelError,
+  patchMetadata,
+  requireETag,
+  resourceETag,
+  type ReviewDecision,
+  type ReviewHistory,
+  type Revision,
+  THEME_KEYS,
+} from './model.ts'
+
+type Tx = postgres.TransactionSql
+type Row = Record<string, unknown>
+/** Produced by the HTTP verifier, never constructed from request JSON. */
+export type RevisionActor = { session: Session; tokenHash: string }
+export class RepositoryError extends Error {
+  constructor(
+    readonly code: 'UNAUTHORIZED' | 'FORBIDDEN' | 'NOT_FOUND' | 'INTERNAL',
+  ) {
+    super(code)
+  }
+}
+export type Result<T> = { status: number; result: T; etag: string | null }
+const iso = (value: unknown) => (value as Date).toISOString()
+function game(r: Row): GameRecord {
+  return {
+    id: r.id as string,
+    ownerId: r.owner_id as string,
+    slug: r.slug as string,
+    draftRevisionId: r.draft_revision_id as string | null,
+    publishedRevisionId: r.published_revision_id as string | null,
+    updatedAt: iso(r.updated_at),
+  }
+}
+function revision(r: Row, history: ReviewHistory): Revision {
+  // Artifact storage is a separate feature. Never invent an identity projection.
+  if (r.artifact_reference !== null) throw new RepositoryError('INTERNAL')
+  return {
+    id: r.id as string,
+    gameId: r.game_id as string,
+    predecessorRevisionId: r.predecessor_revision_id as string | null,
+    version: Number(r.version),
+    metadata: r.metadata as Revision['metadata'],
+    artifact: null,
+    review: history.review,
+    publication: r.publication as Revision['publication'],
+    submittedAt: r.submitted_at === null ? null : iso(r.submitted_at),
+    createdAt: iso(r.created_at),
+  }
+}
+export function createRevisionRepository(
+  connection: string,
+  options: { localTest?: boolean } = {},
+) {
+  const config = postgresConnectionConfig(connection, options.localTest)
+  const sql = postgres(config.connection, {
+    ssl: config.ssl,
+    max: 2,
+    prepare: false,
+    connect_timeout: 5,
+    onnotice: () => {},
+    debug: false,
+  })
+  async function transaction<T>(
+    actor: RevisionActor,
+    work: (tx: Tx) => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await sql.begin(async (tx) => {
+        await tx`set local role service_role`
+        const s = actor.session
+        const rows =
+          await tx`select s.id,s.expires_at from azcade_builder.sessions s
+          join azcade_builder.identities i on i.id=s.builder_id
+          where s.id=${s.jti} and s.builder_id=${s.sub} and s.token_hash=${actor.tokenHash}
+          and s.issuer=${s.iss} and s.audience=${s.aud} and s.audience='azcade-builder'
+          and i.wallet=${s.wallet} and s.revoked_at is null
+          and s.issued_at=to_timestamp(${s.iat}) and s.expires_at=to_timestamp(${s.exp})
+          and s.issued_at<=clock_timestamp() and s.expires_at>clock_timestamp()
+          for update of s`
+        if (!rows.length) throw new RepositoryError('UNAUTHORIZED')
+        const [clock] = await tx`select clock_timestamp() as now`
+        if (rows[0].expires_at <= clock.now) {
+          throw new RepositoryError('UNAUTHORIZED')
+        }
+        return await work(tx)
+      }) as T
+    } catch (error) {
+      if (error instanceof RepositoryError || error instanceof ModelError) {
+        throw error
+      }
+      throw new RepositoryError('INTERNAL')
+    }
+  }
+  async function owned(tx: Tx, actor: RevisionActor, id: string) {
+    const [r] =
+      await tx`select * from azcade_builder.games where id=${id} for update`
+    if (!r) throw new RepositoryError('NOT_FOUND')
+    if (r.owner_id !== actor.session.sub) throw new RepositoryError('FORBIDDEN')
+    return r
+  }
+  async function row(tx: Tx, gameId: string, id: string) {
+    const [r] =
+      await tx`select * from azcade_builder.revisions where game_id=${gameId} and id=${id}`
+    if (!r) throw new RepositoryError('NOT_FOUND')
+    return r
+  }
+  async function reviewHistory(tx: Tx, r: Row): Promise<ReviewHistory> {
+    const decisions =
+      await tx`select id,revision_id,outcome,created_at from azcade_builder.review_decisions where revision_id=${r
+        .id as string} order by created_at,id`
+    const feedback =
+      await tx`select id,revision_id,decision_id,message,created_at from azcade_builder.feedback where revision_id=${r
+        .id as string} order by created_at,id`
+    const history: ReviewDecision[] = decisions.map((d) => ({
+      id: d.id,
+      revisionId: d.revision_id,
+      outcome: d.outcome,
+      createdAt: iso(d.created_at),
+      feedback: feedback.filter((f) => f.decision_id === d.id).map(
+        (f) => ({
+          id: f.id,
+          revisionId: f.revision_id,
+          message: f.message,
+          createdAt: iso(f.created_at),
+        } as Feedback),
+      ),
+    }))
+    const latest = history.find((d) => d.id === r.latest_decision_id)
+    if (r.latest_decision_id && !latest) throw new RepositoryError('INTERNAL')
+    return {
+      review: {
+        state: r.review_state as Revision['review']['state'],
+        feedback: latest?.feedback ?? [],
+        decisionId: latest?.id ?? null,
+      },
+      decisions: history,
+    }
+  }
+  async function projected(tx: Tx, r: Row) {
+    return revision(r, await reviewHistory(tx, r))
+  }
+  async function metadataOptions(
+    tx: Tx,
+    owner: string,
+  ): Promise<MetadataOptions> {
+    const assets =
+      await tx`select id,kind,url from azcade_builder.approved_assets
+      where (owner_id is null or owner_id=${owner}) and revoked_at is null
+      and approved_at<=clock_timestamp() order by id for share`
+    return {
+      categories: createCatalog([], [...THEME_KEYS]).categories().map((
+        { id, name },
+      ) => ({ id, name })),
+      themeKeys: [...THEME_KEYS],
+      assets: assets.map((a) => ({ id: a.id, kind: a.kind, url: a.url })),
+    }
+  }
+  async function mutation<T>(
+    actor: RevisionActor,
+    route: string,
+    key: string,
+    body: unknown,
+    gameId: string | null,
+    work: (tx: Tx, g: Row | null) => Promise<Result<T>>,
+  ): Promise<Result<T>> {
+    idempotencyKey(key)
+    const hash = await canonicalBodyHash(body)
+    return transaction(actor, async (tx) => {
+      const g = gameId === null ? null : await owned(tx, actor, gameId)
+      const scope = JSON.stringify([actor.session.sub, route, key])
+      await tx`select pg_advisory_xact_lock(hashtextextended(${scope},0))`
+      const [receipt] = await tx`select * from azcade_builder.game_operations
+        where builder_id=${actor.session.sub} and route=${route} and idempotency_key=${key}`
+      if (receipt) {
+        if (receipt.canonical_body_hash !== hash) {
+          throw new ModelError('CONFLICT')
+        }
+        return {
+          status: receipt.original_status,
+          result: receipt.original_result as T,
+          etag: receipt.resource_etag,
+        }
+      }
+      const result = await work(tx, g)
+      await tx`insert into azcade_builder.game_operations
+        (builder_id,route,idempotency_key,canonical_body_hash,original_status,original_result,resource_etag)
+        values (${actor.session.sub},${route},${key},${hash},${result.status},${
+        tx.json(result.result as postgres.JSONValue)
+      },${result.etag})`
+      return result
+    })
+  }
+  async function audit(
+    tx: Tx,
+    actor: RevisionActor,
+    action: string,
+    gameId: string,
+    revisionId: string,
+  ) {
+    await tx`insert into azcade_builder.game_audit(actor_builder_id,action,game_id,revision_id,data)
+      values(${actor.session.sub},${action},${gameId},${revisionId},'{}'::jsonb)`
+  }
+  return {
+    close: () => sql.end({ timeout: 5 }),
+    metadataOptions: (a: RevisionActor) =>
+      transaction(a, (tx) => metadataOptions(tx, a.session.sub)),
+    listGames: (a: RevisionActor) =>
+      transaction(
+        a,
+        async (tx) =>
+          (await tx`select * from azcade_builder.games where owner_id=${a.session.sub} order by updated_at,id`)
+            .map(game),
+      ),
+    detail: (a: RevisionActor, id: string) =>
+      transaction(a, async (tx) => {
+        const g = await owned(tx, a, id)
+        const current = g.draft_revision_id
+          ? await row(tx, id, g.draft_revision_id)
+          : null
+        const live = g.published_revision_id
+          ? await row(tx, id, g.published_revision_id)
+          : null
+        return {
+          game: game(g),
+          revision: current ? await projected(tx, current) : null,
+          livePublication: live?.publication ?? null,
+        }
+      }),
+    history: (a: RevisionActor, id: string) =>
+      transaction(a, async (tx) => {
+        await owned(tx, a, id)
+        return await Promise.all(
+          (await tx`select * from azcade_builder.revisions where game_id=${id} order by created_at,id`)
+            .map((r) => projected(tx, r)),
+        )
+      }),
+    reviewHistory: (a: RevisionActor, id: string, revisionId: string) =>
+      transaction(a, async (tx) => {
+        await owned(tx, a, id)
+        return await reviewHistory(tx, await row(tx, id, revisionId))
+      }),
+    getRevision: (a: RevisionActor, id: string, revisionId: string) =>
+      transaction(a, async (tx) => {
+        await owned(tx, a, id)
+        const r = await projected(tx, await row(tx, id, revisionId))
+        return {
+          status: 200,
+          result: r,
+          etag: resourceETag('revision', r.id, r.version),
+        }
+      }),
+    createGame: (a: RevisionActor, key: string, body: unknown) =>
+      mutation(a, 'POST /v1/dev/games', key, body, null, async (tx) => {
+        const metadata = initialMetadata(body)
+        const [g] =
+          await tx`insert into azcade_builder.games(owner_id,slug) values(${a.session.sub},${crypto.randomUUID()}) returning *`
+        const [r] =
+          await tx`insert into azcade_builder.revisions(game_id,metadata) values(${g.id},${
+            tx.json(metadata)
+          }) returning *`
+        const [updated] =
+          await tx`update azcade_builder.games set draft_revision_id=${r
+            .id as string} where id=${g.id} returning *`
+        await audit(tx, a, 'createGame', g.id, r.id)
+        return {
+          status: 201,
+          result: { game: game(updated), revision: await projected(tx, r) },
+          etag: resourceETag('revision', r.id, 1),
+        }
+      }),
+    patch: (
+      a: RevisionActor,
+      id: string,
+      revisionId: string,
+      key: string,
+      body: unknown,
+      etag: unknown,
+    ) =>
+      mutation(
+        a,
+        `PATCH /v1/dev/games/${id}/revisions/${revisionId}`,
+        key,
+        body,
+        id,
+        async (tx, g) => {
+          const old = await row(tx, id, revisionId)
+          requireETag(etag, 'revision', revisionId, Number(old.version))
+          if (
+            old.submitted_at !== null || g?.draft_revision_id !== revisionId
+          ) throw new ModelError('CONFLICT')
+          const metadata = patchMetadata(
+            body,
+            await metadataOptions(tx, a.session.sub),
+          )
+          const [r] = await tx`update azcade_builder.revisions set metadata=${
+            tx.json(metadata)
+          },version=version+1 where id=${revisionId} returning *`
+          await tx`update azcade_builder.games set updated_at=clock_timestamp() where id=${id}`
+          await audit(tx, a, 'patchMetadata', id, revisionId)
+          return {
+            status: 200,
+            result: await projected(tx, r),
+            etag: resourceETag('revision', revisionId, Number(r.version)),
+          }
+        },
+      ),
+    createRevision: (
+      a: RevisionActor,
+      id: string,
+      key: string,
+      body: unknown,
+    ) =>
+      mutation(
+        a,
+        `POST /v1/dev/games/${id}/revisions`,
+        key,
+        body,
+        id,
+        async (tx, _g) => {
+          if (
+            !body || typeof body !== 'object' || Array.isArray(body) ||
+            Object.keys(body).join(',') !== 'baseRevisionId' ||
+            !('baseRevisionId' in body) ||
+            typeof body.baseRevisionId !== 'string'
+          ) throw new ModelError('BAD_REQUEST')
+          const base = await row(tx, id, body.baseRevisionId)
+          const [draft] =
+            await tx`select id from azcade_builder.revisions where game_id=${id} and submitted_at is null`
+          if (
+            draft || base.submitted_at === null ||
+            !['changesRequested', 'rejected', 'approved'].includes(
+              base.review_state,
+            )
+          ) throw new ModelError('CONFLICT')
+          const [r] =
+            await tx`insert into azcade_builder.revisions(game_id,metadata,predecessor_revision_id) values(${id},${
+              tx.json(base.metadata)
+            },${base.id}) returning *`
+          await tx`update azcade_builder.games set draft_revision_id=${r
+            .id as string},updated_at=clock_timestamp() where id=${id}`
+          await audit(tx, a, 'createRevision', id, r.id)
+          return {
+            status: 201,
+            result: await projected(tx, r),
+            etag: resourceETag('revision', r.id, 1),
+          }
+        },
+      ),
+  }
+}
