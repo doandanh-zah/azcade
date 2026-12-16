@@ -163,3 +163,55 @@ rollback after allocation, revoked session, owner isolation, unknown grants,
 retained quota and an unchanged synthetic accepted predecessor pointer. This is
 not hosted publication or copy evidence. No upload activation, byte
 verification, HTTP wiring or malware scan is provided.
+
+## Operator capacity ledger (#177)
+
+`storage_probes` provisions fixed jobs only for azcade-dev and the private
+`azcade-private-apk-dev` bucket. Operator inserts bind B and two distinct
+staging object UUIDs. Browser roles have no access. The invoker claim checks a
+registered probe-scope credential digest, database expiry/revocation, disabled
+upload policy, no unfinished/unknown probe and the global budget under the
+existing policy lock. The service role remains trusted, not an owner
+authorization boundary. Future executor must recheck credentials before provider
+operations; these invoker primitives do not lock worker credentials against
+concurrent operator rotation.
+
+A claim charges `2*(B+1)` conservatively, including a provider unexpectedly
+accepting both requests. No release or deletion exists, even after verified
+results. Artifact admission includes every retained probe charge and refuses
+unfinished/unknown probes. Never enable policy automatically from ledger
+evidence. Completed failed probes also consume bytes. Operator
+cleanup/reconciliation needs a separate reviewed command before charges can be
+released.
+
+Evidence permits only fixed outcome and numeric/null observed cap, B request
+status/bytes and B+1 request status/bytes. A verified result requires exact B
+cap, 2xx B with B observed bytes, 413 B+1 and confirmed zero oversize bytes.
+Other provider rejection formats remain unverified until explicitly supported.
+The identity/configuration and request sizes derive from the immutable job,
+timestamps from the database. No raw URL, capability, headers, provider body or
+tool output is permitted. Same evidence replays only after current credential
+authentication; different evidence conflicts. No provider executor, HTTP route,
+native PUT, cleanup, real capacity measurement or activation is implemented by
+this migration.
+
+Run the committed `supabase/tests/storage_probes.sql` fixture on a fresh native
+PostgreSQL 15 cluster as in `supabase/tests/README.md`; it rolls back. It covers
+probe scope, claim uniqueness, other pending jobs, strict evidence, replay,
+revocation/expiry, immutable charge/identity, browser permissions, global
+equality and exactly one byte over including retained artifact bytes. The
+optional `-v probe_race=1` commits synthetic setup only, for a dedicated
+disposable DB. Use two psql connections to claim the two provisioned job IDs,
+holding the first transaction one second before commit. Exactly one succeeds;
+the other conflicts. Verified locally on PostgreSQL 15.15. No actual provider
+call or credentials used. Official references:
+[file limits](https://supabase.com/docs/guides/storage/uploads/file-limits) and
+[signed upload](https://supabase.com/docs/reference/javascript/storage-from-uploadtosignedurl).
+
+The policy lock precedes the worker lookup and `clock_timestamp()` sampling.
+Also verified with two connections after the optional committed setup: hold the
+policy row `FOR UPDATE`, start a waiting claim for the second job, then revoke
+(or expire) the probe worker in the holder transaction before commit. Both
+waiting claims reject with SQLSTATE 28000, allocating no claim. This establishes
+post-lock credential freshness, not linearizable rotation after that lookup;
+future provider execution still requires fresh authorization before IO.
