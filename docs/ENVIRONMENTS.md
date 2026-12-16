@@ -273,22 +273,3 @@ https://<supabase-project-ref>.supabase.co/functions/v1/api
 ```
 
 All routes in `docs/API.md` are relative to this base.
-
-### Operator-only hosted capacity acceptance
-
-The #184 capacity wrapper is available only when `AZCADE_ENV=dev`,
-`SOLANA_CLUSTER=devnet` and `SUPABASE_URL` exactly matches azcade-dev above.
-Production and other projects cannot activate it with a flag. It reuses the
-verified `BUILDER_DATABASE_URL` supplied by the hosted reader. Its private
-provider root is `SUPABASE_SECRET_KEYS.default`, or legacy
-`SUPABASE_SERVICE_ROLE_KEY` only when the modern setting is absent. Public keys
-and malformed modern settings never select a legacy fallback.
-
-The operator helper holds a fresh credential in process environment
-`AZCADE_PRIVATE_PROBE_CREDENTIAL` only until completion/cancellation, prints
-only its hash and synthetic job/worker provisioning metadata, and waits for
-`ready` after privileged hash-only database provisioning. It acquires no database
-or provider service credential. Revoke the provisioned worker after acceptance.
-Numeric receipts contain no bearer or provider capability. No actual capacity
-measurement, approval, upload activation or public distribution is established
-by this configuration. See the API tools README for the operator procedure.
