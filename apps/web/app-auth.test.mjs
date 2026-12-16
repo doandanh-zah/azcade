@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as state from './state.mjs';
+import {createDraftWorkspace} from './draft-workspace.mjs';
 const source = (await readFile(new URL('./app.mjs', import.meta.url), 'utf8')).replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g, '');
 function portal({ real = true, wallet = true, failure = false, cooldown = false, logoutResult = { data: { revoked: true } }, logoutFailure = false } = {}) {
   let active = false, ticks, clicks, verifies = 0, logouts = 0;
@@ -10,10 +11,10 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
   const announcement = { textContent: '' };
   const location = { origin: real ? 'https://azcade-builder.vercel.app' : 'https://preview.invalid', hash: '#/dashboard' };
   const document = { querySelector: selector => selector === '#app' ? screen : selector === '#announcement' ? announcement : selector === '.skip' ? { addEventListener() {} } : null, body: { classList: { toggle() {} } } };
-  const controller = { signedIn: () => active, retryAt: () => cooldown ? Date.now() + 60000 : 0,
+  const controller = { crud: {games:async()=>({data:[]})}, signedIn: () => active, retryAt: () => cooldown ? Date.now() + 60000 : 0,
     async signIn() { verifies++; if (failure) throw Error('cancelled'); active = true; return { builder: { wallet: '1'.repeat(32) } }; },
     async logout() { active = false; logouts++; if (failure || logoutFailure) throw Error('network'); return logoutResult; } };
-  const context = { ...state, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
+  const context = { ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
     window: { fetch() { throw Error('unexpected API request'); }, addEventListener() {}, scrollTo() {} },
     builderOrigin: 'https://azcade-builder.vercel.app', createBuilderWalletController: () => controller,
     discoverBuilderWallets: () => ({ get: () => wallet ? [{ name: 'Phantom' }] : [] }),
@@ -25,7 +26,7 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
 }
 test('stable portal authenticates, hides mock data and revokes logout', async () => {
   const page = portal(); assert.match(page.html(), /Sign in with Phantom/);
-  await page.click('signin'); assert.match(page.html(), /Builder connected/);
+  await page.click('signin'); assert.match(page.html(), /My games/);
   assert.doesNotMatch(page.html(), /New submission|Comet Courier|Block Bloom|Publication previews/);
   await page.click('new'); assert.equal(page.counts().verifies, 1);
   await page.click('logout'); assert.equal(page.counts().logouts, 1); assert.match(page.message(), /revoked/);

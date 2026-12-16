@@ -37,3 +37,9 @@ test('create name bounds use normalized codepoints and field remains name-only',
   assert.match(renderCreateGame({name:'a'.repeat(81)}),/type="submit" disabled/);
   assert.deepEqual([...renderCreateGame().matchAll(/name="([^"]+)"/g)].map(x=>x[1]),['name']);
 });
+
+test('revision concurrency version is not displayed as a release ordinal',()=>{
+ const html=render({version:47},{publishedRevision:{...revision,id:'published-id',version:91}});
+ assert.match(html,/Revision revision/);assert.match(html,/Revision published-id/);
+ assert.doesNotMatch(html,/Revision 47|Revision 91/);
+});

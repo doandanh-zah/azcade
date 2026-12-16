@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url));
 for (const file of [
-  "game-workspace.mjs",
+  "draft-workspace.mjs", "game-workspace.mjs",
   "app.mjs",
   "state.mjs",
   "builder-client.mjs",
@@ -39,7 +39,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
+  ["--test", resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);

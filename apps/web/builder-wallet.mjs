@@ -60,6 +60,7 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
     return revocation;
   }
   return Object.freeze({
+    crud: Object.freeze(Object.fromEntries(["games","game","revision","review","metadataOptions","createGame","createRevision","mutate"].map(name => [name, (...args) => client[name](...args)]))),
     signedIn: () => client.signedIn(),
     retryAt: () => retryAt,
     logout: invalidate,

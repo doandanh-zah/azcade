@@ -1,3 +1,4 @@
+import { createDraftWorkspace } from "./draft-workspace.mjs";
 import { builderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
 import {
   createState,
@@ -16,6 +17,7 @@ let state = createState();
 const realAuth = location.origin === builderOrigin;
 const registry = realAuth ? discoverBuilderWallets(window) : null;
 const controller = realAuth ? createBuilderWalletController({ origin: location.origin, fetch: window.fetch.bind(window) }) : null;
+const drafts = realAuth ? createDraftWorkspace({api:controller.crud,changed:() => render()}) : null;
 let identity = null, authPending = false, authMessage = "";
 const blocked = () => authPending || (realAuth && Date.now() < controller.retryAt());
 const signLabel = () => authPending ? "Waiting for wallet..." : realAuth ? "Sign in with Phantom" : "Preview MOCK dashboard";
@@ -23,7 +25,7 @@ const signButton = () => button("signin", signLabel(), "primary", blocked() ? 'd
 async function authenticate(action) {
   if (authPending || (action === "signin" && blocked())) return;
   authPending = true; authMessage = "";
-  if (action === "logout") identity = null;
+  if (action === "logout") { identity = null; drafts.clear(); }
   location.hash = "#/dashboard";
   render();
   try {
@@ -36,7 +38,8 @@ async function authenticate(action) {
       const result = await controller.signIn(wallet);
       if (!controller.signedIn()) throw new Error("session-changed");
       identity = result.builder;
-      authMessage = "Signed in. Submissions are not available yet.";
+      authMessage = "Signed in.";
+      await drafts.list();
     }
   } catch (error) {
     identity = null;
@@ -50,6 +53,7 @@ async function authenticate(action) {
 }
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
+  if (connected) return drafts.render();
   return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Sign in to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Connect Phantom and sign the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
 }
 const escape = (value) =>
@@ -252,7 +256,7 @@ function submission(id) {
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
 function render() {
-  const route = parseRoute(location.hash, [...state.games, ...publicationExamples]);
+  const route = realAuth && location.hash.startsWith("#/game/") ? {page:"dashboard"} : parseRoute(location.hash, [...state.games, ...publicationExamples]);
   const pages = {
     landing,
     quickstart,
@@ -270,7 +274,30 @@ function render() {
 function announce(message) {
   document.querySelector("#announcement").textContent = message;
 }
+app.addEventListener("submit", async event => {
+  const form = event.target.closest("[data-workspace-form]");
+  if (!realAuth || !form) return;
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form));
+  if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
+  else await drafts.save(values);
+  history.replaceState(null,"",drafts.destination());
+});
+app.addEventListener("input", event => {
+  const form = event.target.closest('[data-workspace-form="create"]');
+  if (form) { if (realAuth) drafts.captureName(form.elements.name.value); const name = form.elements.name.value.normalize("NFC").trim(); form.querySelector('[type="submit"]').disabled = !name || [...name].length > 80; form.querySelector('.gw-helper').textContent = `${[...name].length} / 80 • Required`; }
+});
 app.addEventListener("click", async (event) => {
+  if (realAuth) {
+    const owned = event.target.closest("[data-owned-game]");
+    if (owned?.dataset.ownedGame) { await drafts.open(owned.dataset.ownedGame); history.replaceState(null,"",drafts.destination()); return; }
+    const workspace = event.target.closest("[data-workspace-action]");
+    if (workspace?.dataset.workspaceAction) {
+      const form = app.querySelector('[data-workspace-form="metadata"]');
+      if (form) drafts.capture(Object.fromEntries(new FormData(form)));
+      await drafts.action(workspace.dataset.workspaceAction); history.replaceState(null,"",drafts.destination()); return;
+    }
+  }
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
@@ -329,7 +356,12 @@ app.addEventListener("change", (event) => {
     document.querySelector("#preview")?.focus();
   }
 });
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", async () => {
+  if (realAuth && controller.signedIn()) {
+    const match = /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|builds|review)$/.exec(location.hash);
+    if (match) { await drafts.open(decodeURIComponent(match[1]),decodeURIComponent(match[2])); drafts.action(match[3]); }
+    else if (location.hash === "#/dashboard") await drafts.list();
+  }
   window.scrollTo(0, 0);
   render();
   document.querySelector("#main")?.focus({ preventScroll: true });
@@ -346,7 +378,7 @@ if (realAuth) {
     const expired = identity && !controller.signedIn();
     const changed = wasBlocked !== blocked();
     wasBlocked = blocked();
-    if (expired) { identity = null; authMessage = "Your session ended. Sign in again."; }
+    if (expired) { drafts.clear(); identity = null; authMessage = "Your session ended. Sign in again."; }
     if (expired || changed) render();
   }, 1000);
 }

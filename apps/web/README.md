@@ -125,3 +125,18 @@ mapping waits for its owning contract PR to merge.
 Theme selectors currently preserve raw server theme keys. The integration task
 (#205) must map them to the existing approved friendly labels without changing
 the submitted key.
+
+## Hosted draft CRUD (#205)
+
+The stable-origin dashboard now composes the existing in-memory builder session
+with owned game/options/revision/review reads, name-only creation and full
+eight-field draft PATCH. ETags remain opaque; successful writes refetch the
+revision. Uncertain mutations retain their original key/body/ETag for explicit
+Retry. Conflict keeps the input until explicit Reload. Owner data is cleared
+on logout/session invalidation, and no write retries automatically.
+
+The editor includes curated asset role selection, server-guarded successor
+creation and owned revision links. Artifact and review history are read-only;
+revision identifiers are never inferred from concurrency versions. Upload, submit,
+publication and Turnkey remain inactive. Controlled
+controller tests are not real browser-wallet or hosted form acceptance.
