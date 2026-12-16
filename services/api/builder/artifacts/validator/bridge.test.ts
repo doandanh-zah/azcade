@@ -96,11 +96,48 @@ Deno.test({
       )
       const next = await (await request('jobs/lease')).json()
       assert(next.generation === 2)
+      const other = 'avw_' + 'B'.repeat(42) + 'A'
+      const otherHash = Array.from(
+        new Uint8Array(
+          await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(other),
+          ),
+        ),
+        (v) => v.toString(16).padStart(2, '0'),
+      ).join('')
+      await sql`update azcade_builder.artifact_workers set scopes=array['validate'],credential_hash=${otherHash} where id='50000000-0000-0000-0000-000000000167'`
+      const race = await Promise.all([
+        request('jobs/lease', {}, other),
+        request('jobs/lease', {}, other),
+      ])
+      assert(race.map((r) => r.status).sort().join(',') === '200,204')
+      assert(
+        (await request('leases/' + next.leaseId + '/prepare', {
+          generation: 1,
+        })).status === 409,
+      )
+      // Privileged fixture ageing, never an application transition.
+      await sql`alter table azcade_builder.artifact_leases disable trigger guard_artifact_leases`
+      await sql`update azcade_builder.artifact_leases set created_at=clock_timestamp()-interval '10 minutes',expires_at=clock_timestamp()-interval '5 minutes' where id=${next.leaseId}`
+      await sql`alter table azcade_builder.artifact_leases enable trigger guard_artifact_leases`
+      assert(
+        (await request('leases/' + next.leaseId + '/result', {
+          ...r,
+          generation: 2,
+        })).status === 409,
+      )
+
       assert((await request(path, r)).status === 409)
       const nextPath = 'leases/' + next.leaseId + '/result'
       const nextReport = { ...r, generation: 2 }
       await sql`update azcade_builder.artifact_workers set revoked_at=clock_timestamp() where id=${worker}`
       assert((await request(nextPath, nextReport)).status === 401)
+      assert(
+        (await request('leases/' + next.leaseId + '/prepare', {
+          generation: 2,
+        })).status === 401,
+      )
       await sql`update azcade_builder.artifact_workers set revoked_at=null,scopes=array['probe'] where id=${worker}`
       assert((await request('jobs/lease')).status === 401)
       await sql`update azcade_builder.artifact_workers set scopes=array['validate'],credential_hash=repeat('c',64) where id=${worker}`
