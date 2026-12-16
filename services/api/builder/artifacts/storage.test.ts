@@ -154,15 +154,6 @@ Deno.test('encrypted original grant replay has fresh nonces and makes no provide
     ).unseal(sealed, binding)
   )
   await failure(() =>
-    adapter(
-      mock(() => {
-        throw Error('must not fetch')
-      }),
-      root,
-      () => time + 7200000,
-    ).unseal(sealed, binding)
-  )
-  await failure(() =>
     createPrivateStorage({ ...settings, bucket: 'other' }, root).unseal(
       sealed,
       binding,
@@ -321,4 +312,21 @@ Deno.test('download URLs reject foreign destinations, wrong objects and excessiv
       adapter(mock(() => json({ signedURL }))).downloadUrl(`final/${id}`, 60)
     )
   }
+})
+
+Deno.test('authenticated sealed replay preserves expired original grant without renewal', async () => {
+  const storage = adapter(mock(() => {
+    throw new Error('No replay IO')
+  }))
+  const grant = { uploadUrl: origin + '/storage/v1' + uploadURL(), expiresAt }
+  const sealed = await storage.seal(grant, binding)
+  const later = adapter(
+    mock(() => {
+      throw new Error('No replay IO')
+    }),
+    root,
+    () => time + 10800000,
+  )
+  equal(await later.unseal(sealed, binding), grant)
+  await failure(() => later.seal(grant, binding))
 })
