@@ -62,7 +62,7 @@ const faces = fonts.map(
 );
 await rm(resolve(root, "dist"), { recursive: true, force: true });
 await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
-for (const file of ["public-pages.mjs", "public.css", "studio.mjs", "studio.css", "owned-games.mjs", "draft-workspace.mjs", "game-workspace.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
+for (const file of ["public-pages.mjs", "public.css", "studio.mjs", "studio.css", "admin-console.mjs", "admin.css", "owned-games.mjs", "draft-workspace.mjs", "game-workspace.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
   resolve(root, "../mobile/assets/fonts"),
@@ -99,3 +99,4 @@ console.log(
 );
 
 await cp(resolve(root,"assets/clean-studio"),resolve(root,"dist/assets/clean-studio"),{recursive:true});
+await cp(resolve(root,"assets/admin"),resolve(root,"dist/assets/admin"),{recursive:true});

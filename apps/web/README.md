@@ -190,3 +190,17 @@ review and live publication are separate. Unknown storage/consent/analytics stay
 TBD. Team invitations, social Login, APK intake, payments and admin remain inactive.
 `studio.test.mjs` and `owned-games.test.mjs` supplement existing auth/controller
 regressions. Browser and real-wallet acceptance must be reported separately.
+
+## Proposed Admin Console (#227)
+
+`admin-console.mjs` and `admin.css` provide read-only MOCK design previews for the
+proposed Admin Console routes under `#/admin` and `#/admin/*` (`login`, `denied`,
+`control`, `queue`, `catalog`, `inspect`, `inspect/tide`, `changes`, `publications`,
+`withdraw`, `audit`, `builders`, `assets`, `gates`, and `sdk`). All styles are
+scoped under `.ac-*` using `--web-*` and shared design tokens so Public and Builder
+Studio shells remain unaffected.
+
+No admin session, capability, or backend admin API exists yet (backend #5
+dependency). Admin routes never read builder tokens, never call `/v1/dev`, and
+disable all privileged controls. `admin-console.test.mjs` and `app-auth.test.mjs`
+verify route isolation, disabled mutations, and full tail-route preservation.

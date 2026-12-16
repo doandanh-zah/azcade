@@ -4,6 +4,7 @@ import {
   studioLogin,
   studioCreate,
 } from "./studio.mjs";
+import { renderAdminConsole } from "./admin-console.mjs";
 import { publicRoute, renderPublic } from "./public-pages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -46,6 +47,7 @@ function portal({
   };
   const announcement = { textContent: "" };
   const location = { origin, hash: "#/dashboard" };
+  const bodyClasses = new Set();
   const document = {
     querySelector: (selector) =>
       selector === "#app"
@@ -55,7 +57,15 @@ function portal({
           : selector === ".skip"
             ? { addEventListener() {} }
             : null,
-    body: { classList: { toggle() {} } },
+    body: {
+      classList: {
+        toggle(name, force) {
+          if (force) bodyClasses.add(name);
+          else bodyClasses.delete(name);
+        },
+        has: (name) => bodyClasses.has(name),
+      },
+    },
   };
   const controller = {
     crud: crud || { games: async () => ({ data: [] }) },
@@ -87,6 +97,7 @@ function portal({
     studioHeader,
     studioLogin,
     studioCreate,
+    renderAdminConsole,
     publicRoute,
     renderPublic,
     ...state,
@@ -120,6 +131,7 @@ function portal({
   return {
     html: () => screen.innerHTML,
     hash: () => location.hash,
+    classes: () => [...bodyClasses].sort(),
     message: () => announcement.textContent,
     typeName: (value) =>
       input({
@@ -321,4 +333,53 @@ test("pending create keeps recovery notice and retry button on #/new after switc
   assert.equal(keys[1], keys[0]);
   assert.match(page.hash(), /^#\/game\/game-1\/rev-1\/overview$/);
   assert.doesNotMatch(page.html(), /A previous write is unconfirmed/);
+});
+
+test("admin routes preserve full tail route, isolate shells and make zero builder API calls", async () => {
+  let crudCalls = 0;
+  const page = portal({
+    crud: new Proxy(
+      {},
+      {
+        get: () => async () => {
+          crudCalls++;
+          throw new Error("unexpected builder API call");
+        },
+      },
+    ),
+  });
+
+  // Public shell sets cs-page
+  await page.hashNavigate("#/");
+  assert.deepEqual(page.classes(), ["cs-page"]);
+
+  // Admin root and tail routes clear cs-page and make zero builder calls
+  await page.hashNavigate("#/admin");
+  assert.deepEqual(page.classes(), []);
+  assert.match(page.html(), /Sign in as Reviewer or Publisher/);
+  assert.equal(crudCalls, 0);
+
+  // Full tail route #/admin/inspect/tide preserves the tide game key
+  await page.hashNavigate("#/admin/inspect/tide");
+  assert.deepEqual(page.classes(), []);
+  assert.match(page.html(), /Tide Tiles · Revision 1/);
+  assert.doesNotMatch(page.html(), /Orbit Hop|studio\.novapixel\.orbithop/);
+  assert.equal(crudCalls, 0);
+
+  // Admin control and denied routes remain read-only with zero credentials or API calls
+  await page.hashNavigate("#/admin/control");
+  assert.match(page.html(), /Admin control center/);
+  await page.hashNavigate("#/admin/denied");
+  assert.match(page.html(), /Access denied/);
+  assert.doesNotMatch(page.html(), /Preview access denied/);
+  assert.equal(crudCalls, 0);
+  assert.deepEqual(page.counts(), { verifies: 0, logouts: 0 });
+
+  // Returning to Builder Studio and Public leaves no stale shell classes
+  await page.hashNavigate("#/studio");
+  assert.deepEqual(page.classes(), []);
+  assert.match(page.html(), /Login/);
+  await page.hashNavigate("#/");
+  assert.deepEqual(page.classes(), ["cs-page"]);
+  assert.equal(crudCalls, 0);
 });
