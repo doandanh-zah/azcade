@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url));
 for (const file of [
-  "draft-workspace.mjs", "game-workspace.mjs",
+  "public-pages.mjs", "draft-workspace.mjs", "game-workspace.mjs",
   "app.mjs",
   "state.mjs",
   "builder-client.mjs",
@@ -18,13 +18,13 @@ for (const file of [
   });
   if (result.status) process.exit(result.status);
 }
-const css = await readFile(resolve(root, "styles.css"), "utf8");
+const css = await readFile(resolve(root, "styles.css"), "utf8") + await readFile(resolve(root,"public.css"),"utf8");
 const tokenCSS = await readFile(resolve(root, "dist/tokens.css"), "utf8");
 for (const match of css.matchAll(/var\((--[\w-]+)\)/g))
   if (!tokenCSS.includes(`${match[1]}:`))
     throw new Error(`Unknown token ${match[1]}`);
 if (/#[0-9a-f]{3,8}\b/i.test(css)) throw new Error("Use color tokens");
-for (const file of ["index.html", "app.mjs", "styles.css", "state.mjs"]) {
+for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "public.css", "state.mjs"]) {
   if (/[\u2013\u2014]/.test(await readFile(resolve(root, file), "utf8")))
     throw new Error(`Long dash in ${file}`);
 }
@@ -39,7 +39,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
+  ["--test", resolve(root,"public-pages.test.mjs"), resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);

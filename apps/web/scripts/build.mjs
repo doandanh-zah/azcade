@@ -28,6 +28,7 @@ const vars = [],
   styles = [];
 for (const [name, token] of Object.entries(flat)) {
   const value = literal(token.$value);
+  if (token.$type === "fontFamily") vars.push(`--${name}:${JSON.stringify(value)}`);
   if (token.$type === "color") vars.push(`--${name}:${value}`);
   if (token.$type === "dimension") vars.push(`--${name}:${value}px`);
   if (token.$type === "typography") {
@@ -61,7 +62,7 @@ const faces = fonts.map(
 );
 await rm(resolve(root, "dist"), { recursive: true, force: true });
 await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
-for (const file of ["draft-workspace.mjs", "game-workspace.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
+for (const file of ["public-pages.mjs", "public.css", "draft-workspace.mjs", "game-workspace.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
   resolve(root, "../mobile/assets/fonts"),
@@ -96,3 +97,5 @@ await writeFile(
 console.log(
   "Built static site with local fonts, licenses and mock art in apps/web/dist",
 );
+
+await cp(resolve(root,"assets/clean-studio"),resolve(root,"dist/assets/clean-studio"),{recursive:true});
