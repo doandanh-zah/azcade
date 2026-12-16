@@ -279,12 +279,12 @@ and malformed modern settings never select a legacy fallback.
 The operator helper holds a fresh credential in process environment
 `AZCADE_PRIVATE_PROBE_CREDENTIAL` only until completion/cancellation, prints
 only its hash and synthetic job/worker provisioning metadata, and waits for
-`ready` after privileged hash-only database provisioning. It acquires no database
-or provider service credential. Revoke the provisioned worker after acceptance.
-Numeric receipts contain no bearer or provider capability. No actual capacity
-measurement, approval, upload activation or public distribution is established
-by this configuration. See the [API tools README](../services/api/tools/README.md)
-for the operator procedure.
+`ready` after privileged hash-only database provisioning. It acquires no
+database or provider service credential. Revoke the provisioned worker after
+acceptance. Numeric receipts contain no bearer or provider capability. No actual
+capacity measurement, approval, upload activation or public distribution is
+established by this configuration. See the
+[API tools README](../services/api/tools/README.md) for the operator procedure.
 
 ## API base URL
 
