@@ -24,7 +24,7 @@ function image(value, alt) {
   try { const url = new URL(value?.url); if (value.kind === 'url' && url.protocol === 'https:') return `<img src="${escape(url.href)}" alt="${alt}" referrerpolicy="no-referrer">`; } catch { /* An invalid or absent image remains unavailable. */ }
   return '<div class="gw-art-placeholder">Artwork preview</div>';
 }
-export function renderGameWorkspace({ game, revision, publishedRevision = null, options = {categories:[],themeKeys:[],assets:[]}, section = 'overview', busy = false, message = '' }) {
+export function renderGameWorkspace({ game, revision, publishedRevision = null, options = {categories:[],themeKeys:[],assets:[]}, section = 'overview', busy = false, locked = false, message = '' }) {
   if (!sections[section]) section = 'overview';
   const metadata = revision.metadata;
   const readonly = revision.submittedAt !== null || revision.review.state !== 'draft';
@@ -46,5 +46,6 @@ export function renderGameWorkspace({ game, revision, publishedRevision = null, 
     const feedback = revision.review.feedback ?? [];
     body = `<div class="gw-columns">${card(title,`${readiness}<p class="gw-helper">${readonly ? 'This submitted revision is read only.' : 'Complete your listing and add a validated APK before submitting this revision.'}</p>${section === 'review' ? button('Submit for review','submit',true) : button('Edit store listing','listing',readonly)}`)}<aside class="gw-rail">${section === 'review' ? card('Review feedback',feedback.length ? feedback.map(item=>`<p>${escape(item.message)}</p>`).join('') : '<p>No feedback yet.</p>') : card('Current revision',`<p>Revision ${escape(revision.id)} • ${escape(state)}</p>${button('View builds','builds')}`)}${live}</aside></div>`;
   }
+  if (section === 'listing' && locked) body = `<fieldset class="gw-lock" disabled>${body}</fieldset>`;
   return `<div class="game-workspace"><aside class="gw-sidebar"><div class="gw-card"><p>${escape(metadata.name || game.slug)}</p><p class="gw-helper">Game workspace</p></div><nav aria-label="Game workspace">${Object.entries(sections).map(([key,title])=>`<button class="gw-nav" data-workspace-action="${key}"${key === section ? ' aria-current="page"' : ''}>${title}</button>`).join('')}</nav></aside><main id="main" tabindex="-1" class="gw-main"><h1>${sections[section]}</h1><p class="gw-helper">${readonly ? 'Submitted revision' : 'Draft revision'}</p><div class="gw-status"><span>${escape(state)}</span><span>${publishedRevision ? 'Published version unchanged' : 'Not published'}</span></div>${message ? `<p role="status">${escape(message)}</p>` : ''}${body}</main></div>`;
 }

@@ -43,3 +43,6 @@ test('successful save refresh clears recovery actions before further unsaved edi
 test('workspace recovery notice is contained in focusable main',async()=>{
  const {model,api}=fixture();await model.open('game');api.mutate=async()=>{throw {status:409};};await model.save({...metadata,name:'Changed'});const html=model.render();assert.match(html,/<main id="main" tabindex="-1"/);assert.ok(html.indexOf('<main')<html.indexOf('role="status"'));
 });
+test('uncertain save recovery is outside the disabled edit fieldset',async()=>{
+ const {model,api}=fixture();await model.open('game');model.action('listing');api.mutate=async()=>{throw Error('offline');};await model.save({...metadata,name:'Uncertain'});const html=model.render();const retry=html.indexOf('data-workspace-action="retry"');const lock=html.indexOf('<fieldset class="gw-lock" disabled>');assert.ok(retry>=0 && lock>retry);assert.ok(html.indexOf('</button>',retry)<lock);
+});
