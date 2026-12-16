@@ -215,3 +215,29 @@ policy row `FOR UPDATE`, start a waiting claim for the second job, then revoke
 waiting claims reject with SQLSTATE 28000, allocating no claim. This establishes
 post-lock credential freshness, not linearizable rotation after that lookup;
 future provider execution still requires fresh authorization before IO.
+
+## Inactive capacity executor (#183)
+
+`createCapacityProbe` claims an operator-provisioned job before provider IO.
+Only the pinned dev project and private bucket are supported. The one-shot claim
+permits fixed private bucket creation, never configuration updates. Existing
+buckets must match exactly. It never cleans objects, releases charges, approves
+policy or exposes HTTP. Raw worker capability is hashed before SQL and rechecked
+before provider operations and evidence write. Revocation after a check can
+still race an in-flight provider request; retained charges cover that
+uncertainty. Existing claims cannot issue new capabilities.
+
+Two sequential native raw PUT streams contain exactly B and B+1 zero bytes, with
+64 KiB chunks and 30-second upload deadline. Unknown outcomes remain charged. A
+verified result requires configured B, actual B-byte object, HTTP413 with
+EntityTooLarge for B+1, and confirmed absence of the rejected object. Other
+provider status conventions remain blocked, never silently converted to413.
+Actual object size comes from the top-level InfoRenderer size field, never
+user-controlled metadata. Sources checked:
+[InfoRenderer](https://github.com/supabase/storage/blob/master/src/storage/renderer/info.ts),
+[error codes](https://supabase.com/docs/guides/storage/debugging/error-codes).
+
+Run probe.test.ts against a fresh disposable loopback PostgreSQL15 database with
+all migrations applied and AZCADE_TEST_DATABASE_URL configured, using the native
+procedure above. Tests use a mock provider, not real capacity acceptance. HTTP
+wiring, actual provider evidence and activation remain separate tasks.
