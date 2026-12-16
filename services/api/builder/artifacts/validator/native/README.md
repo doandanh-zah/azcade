@@ -16,16 +16,21 @@ its own private read-only snapshot, and hashes that snapshot while copying.
 Native tools inspect exactly this copy. Successful results contain actual
 byteLength, sha256, packageName, versionName, positive safe versionCode and
 exactly one signingCertificateSha256. Unknown manifest/signature formats fail
-closed; major version codes and certificate rotation are unsupported.
+closed; certificate rotation is unsupported.
 
 `ManifestIdentity.java` uses AndroidBinXmlParser from the existing pinned
 apksigner JAR. Java 17 source-file launch compiles only this trusted helper in
 private scratch inside the same sandbox, never APK code. It validates root,
-attribute namespace/type/resource ID and rejects duplicate identity fields.
-Exact binary attribute strings use strict UTF-8 encoding and Base64 framing;
-quotes, backslashes and Unicode cannot inject alternate key/value fields.
-Human-readable aapt2 badging is not an identity source. The helper is a fourth
-source file authorized in the issue revision plan; no dependency was added.
+attribute namespace/type/resource ID in both directions, inspecting protected
+resource IDs before ignoring unknown names. Case aliases, mismatched namespaces,
+names or IDs and duplicate protected IDs fail closed. VersionCode combines the
+unsigned low 32-bit field and optional major field, with a positive safe-integer
+bound checked before shifting; zero major applies only when its protected ID is
+absent. Exact binary attribute strings use strict UTF-8 encoding and Base64
+framing; quotes, backslashes and Unicode cannot inject alternate key/value
+fields. Human-readable aapt2 badging is not an identity source. The helper is a
+fourth source file authorized in the issue revision plan; no dependency was
+added.
 
 `InspectionFailure.code` separates retryable infrastructure `unavailable` from
 `path`, `size`, `hash`, `manifest`, `signature`, `package`, `signer`, `version`.
@@ -77,6 +82,9 @@ keys and binaries stay in private SSD test directories and are removed in
 finally. They never use service credentials or real user APKs. Tests cover
 same-signer version increase, actual different-package/signer fixtures,
 unsigned/corrupt bytes, claim mismatches, path alias/escape, missing sandbox,
+actual re-signed binary string-pool/resource-map alias mutations (including
+versionCodeMajor renamed with its resource ID retained), protected name/ID and
+namespace mismatches, combined safe major versions and unsafe major rejection,
 exact apostrophe/space, double-quote, backslash, Unicode and key-injection
 version names, real Java heap exhaustion/launch failure, time/output bounds,
 empty child env, canary denial and live loopback denial (with a successful

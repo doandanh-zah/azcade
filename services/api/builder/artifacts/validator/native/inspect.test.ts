@@ -61,21 +61,73 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
       '-validity',
       '1',
     ])
+    // Test-only ZIP/string-pool mutation, then re-sign. No SDK/global file changes.
+    const mutator = dir + '/MutateManifest.java'
+    await Deno.writeTextFile(
+      mutator,
+      `
+import java.nio.*;
+import java.nio.file.*;
+import java.nio.charset.*;
+import java.util.zip.*;
+class MutateManifest {
+  public static void main(String[] args) throws Exception {
+    try (ZipFile input = new ZipFile(args[0]); ZipOutputStream output = new ZipOutputStream(Files.newOutputStream(Path.of(args[1])))) {
+      var entries = input.entries();
+      int changed = 0;
+      while (entries.hasMoreElements()) {
+        ZipEntry entry = entries.nextElement();
+        byte[] bytes;
+        try (var stream = input.getInputStream(entry)) { bytes = stream.readAllBytes(); }
+        if (entry.getName().equals("AndroidManifest.xml")) {
+          ByteBuffer b = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN);
+          for (int chunk = b.getShort(2); chunk < bytes.length; chunk += b.getInt(chunk + 4)) {
+            int type = Short.toUnsignedInt(b.getShort(chunk));
+            if (type == 1 && args[2].equals("name")) {
+              for (var charset : new java.nio.charset.Charset[] { StandardCharsets.UTF_8, StandardCharsets.UTF_16LE }) {
+              byte[] from = args[3].getBytes(charset), to = args[4].getBytes(charset);
+              if (from.length != to.length) throw new Exception("Length mismatch");
+              for (int i = chunk; i <= chunk + b.getInt(chunk + 4) - from.length; i++) {
+                boolean match = i + from.length < bytes.length && bytes[i + from.length] == 0;
+                for (int j = 0; j < from.length; j++) if (bytes[i + j] != from[j]) match = false;
+                if (match) { System.arraycopy(to, 0, bytes, i, to.length); changed++; }
+              }
+              }
+            }
+            if (type == 0x180 && args[2].equals("id")) {
+              for (int i = chunk + Short.toUnsignedInt(b.getShort(chunk + 2)); i < chunk + b.getInt(chunk + 4); i += 4) {
+                if (b.getInt(i) == Integer.decode(args[3])) { b.putInt(i, Integer.decode(args[4])); changed++; }
+              }
+            }
+          }
+        }
+        output.putNextEntry(new ZipEntry(entry.getName())); output.write(bytes); output.closeEntry();
+      }
+      if (changed != 1) throw new Exception("Mutation must change exactly one identity token: " + changed + " " + args[3]);
+    }
+  }
+}`,
+    )
     const fixture = async (
       version: number,
       name = 'org.azcade.fixture',
       key = 'key.p12',
       versionName = `${version}.0`,
+      major?: number,
+      mutation?: [string, string, string],
     ) => {
       await Deno.writeTextFile(
         dir + '/AndroidManifest.xml',
-        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${name}" android:versionCode="${version}" android:versionName="${
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${name}" ${
+          major === undefined ? '' : `android:versionCodeMajor="${major}"`
+        } android:versionCode="${version}" android:versionName="${
           versionName.replaceAll('\\', '\\\\').replaceAll('&', '&amp;')
             .replaceAll('"', '&quot;')
             .replaceAll('<', '&lt;')
         }"><uses-sdk android:minSdkVersion="26"/><application android:hasCode="false"/></manifest>`,
       )
-      const apk = dir + '/v' + version + name + '.apk'
+      const apk = dir + '/v' + version + name + '-' + crypto.randomUUID() +
+        '.apk'
       await run(build + '/aapt2', [
         'link',
         '--manifest',
@@ -85,6 +137,17 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
         '-o',
         apk,
       ])
+      if (mutation) {
+        const mutated = dir + '/mutated.apk'
+        await run(java + '/bin/java', [
+          '-Xmx128m',
+          mutator,
+          apk,
+          mutated,
+          ...mutation,
+        ])
+        await Deno.copyFile(mutated, apk)
+      }
       await Deno.copyFile(apk, dir + '/unsigned.apk')
       await run(java + '/bin/java', [
         '-Xmx128m',
@@ -101,6 +164,15 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
         'false',
         apk,
       ])
+      if (mutation) {
+        await run(java + '/bin/java', [
+          '-Xmx128m',
+          '-jar',
+          build + '/lib/apksigner.jar',
+          'verify',
+          apk,
+        ])
+      }
       return apk
     }
     const request = async (apkPath: string) => {
@@ -135,6 +207,71 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
       const identity = await inspectApk(special)
       assert(identity.versionName === versionName)
     }
+    const majorIdentity = await inspectApk(
+      await request(
+        await fixture(1, 'org.azcade.fixture', 'key.p12', '1.0', 1),
+      ),
+    )
+    assert(majorIdentity.versionCode === 4294967297)
+    const maxIdentity = await inspectApk(
+      await request(
+        await fixture(
+          2147483647,
+          'org.azcade.fixture',
+          'key.p12',
+          'max',
+          2097151,
+        ),
+      ),
+    )
+    assert(maxIdentity.versionCode === 2097151 * 4294967296 + 2147483647)
+    for (
+      const mutation of [
+        ['name', 'versionCodeMajor', 'versioNCodeMajor'],
+        ['name', 'versionCode', 'versioNCode'],
+        ['name', 'versionName', 'versioNName'],
+        [
+          'name',
+          'http://schemas.android.com/apk/res/android',
+          'http://schemas.android.com/apk/res/androiD',
+        ],
+        ['id', '0x01010576', '0x0101021b'],
+        ['id', '0x0101021b', '0x01010001'],
+        ['id', '0x0101021c', '0x01010001'],
+      ] satisfies [string, string, string][]
+    ) {
+      await rejects(
+        async () =>
+          inspectApk(
+            await request(
+              await fixture(
+                1,
+                'org.azcade.fixture',
+                'key.p12',
+                '1.0',
+                1,
+                mutation,
+              ),
+            ),
+          ),
+        'manifest',
+      )
+    }
+    await rejects(
+      async () =>
+        inspectApk(
+          await request(
+            await fixture(
+              1,
+              'org.azcade.fixture',
+              'key.p12',
+              'unsafe',
+              2097152,
+            ),
+          ),
+        ),
+      'manifest',
+    )
     const second = await inspectApk({
       ...await request(await fixture(2)),
       prior: first,
