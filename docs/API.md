@@ -605,3 +605,9 @@ body 413 and unavailable infrastructure 503, using the existing error envelope.
 Unknown internal paths/methods return 404. Network uncertainty requires operator
 reconciliation of the same job, never automatic retry or a new capability.
 No credentials, signed provider URLs or provider messages appear in responses.
+
+Operator capacity evidence preserves actual `statusOver`. New records also include
+`effectiveStatusOver` and `errorCodeOver` (nullable number and fixed code).
+HTTP 400 counts as size rejection only with a documented effective 413,
+EntityTooLarge envelope and provider-confirmed absence. Generic 400 is never
+capacity proof. Immutable legacy six-field evidence is retained unchanged.

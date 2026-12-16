@@ -13,13 +13,21 @@ export function capacityEvidence(value: unknown) {
     'statusOver',
     'bytesOver',
   ]
+  const extended = Object.hasOwn(r, 'effectiveStatusOver') ||
+    Object.hasOwn(r, 'errorCodeOver')
+  if (extended) keys.push('effectiveStatusOver', 'errorCodeOver')
   if (
     Object.keys(r).length !== keys.length ||
     !keys.every((k) => Object.hasOwn(r, k)) ||
     (typeof r.outcome !== 'string' ||
       !['verified', 'failed', 'unknown'].includes(r.outcome))
   ) throw Error('Invalid evidence')
-  for (const k of keys.slice(1)) {
+  if (
+    extended && r.errorCodeOver !== null &&
+    (typeof r.errorCodeOver !== 'string' ||
+      !['EntityTooLarge', 'NoSuchKey'].includes(r.errorCodeOver))
+  ) throw Error('Invalid error code')
+  for (const k of keys.slice(1).filter((k) => k !== 'errorCodeOver')) {
     if (
       r[k] !== null &&
       (!Number.isSafeInteger(r[k]) || Number(r[k]) < 0 ||
@@ -30,7 +38,12 @@ export function capacityEvidence(value: unknown) {
     r.outcome === 'verified' &&
     (!Number.isSafeInteger(r.observedCap) || Number(r.observedCap) < 1 ||
       r.bytesB !== r.observedCap || Number(r.statusB) < 200 ||
-      Number(r.statusB) > 299 || r.statusOver !== 413 || r.bytesOver !== 0)
+      Number(r.statusB) > 299 ||
+      (extended
+        ? (![400, 413].includes(Number(r.statusOver)) ||
+          r.effectiveStatusOver !== 413 || r.errorCodeOver !== 'EntityTooLarge')
+        : r.statusOver !== 413) ||
+      r.bytesOver !== 0)
   ) throw Error('Invalid verified evidence')
   return r
 }

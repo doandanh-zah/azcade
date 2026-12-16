@@ -60,7 +60,12 @@ Deno.test({
             throw new Error('private provider output must not escape')
           }
           if (count === 9 && mode !== 'oversize') {
-            return new Response('{"code":"EntityTooLarge"}', { status: 413 })
+            return new Response(
+              mode === 'generic'
+                ? '{}'
+                : '{"statusCode":"413","code":"EntityTooLarge"}',
+              { status: mode === 'crossSize' ? 404 : 400 },
+            )
           }
           objects.set(path.split('/').at(-1)!, count)
           if (mode === 'dbfailure') {
@@ -100,7 +105,14 @@ Deno.test({
         }
         const id = path.split('/').at(-1)!
         if (init?.method === 'HEAD') {
-          return new Response(null, { status: objects.has(id) ? 200 : 404 })
+          return new Response(null, {
+            status: objects.has(id) ? 200 : mode === 'crossMissing' ? 400 : 404,
+          })
+        }
+        if (mode === 'crossMissing' && !objects.has(id)) {
+          return Response.json({ code: 'NoSuchKey', statusCode: '404' }, {
+            status: 413,
+          })
         }
         return Response.json({
           size: objects.get(id),
@@ -159,7 +171,16 @@ Deno.test({
       const [charges] =
         await sql`select sum(charge)::int n from azcade_builder.storage_probes`
       assert(charges.n === 54)
-      for (const fault of ['timeout', 'dbfailure', 'cap']) {
+      for (
+        const fault of [
+          'crossMissing',
+          'crossSize',
+          'generic',
+          'timeout',
+          'dbfailure',
+          'cap',
+        ]
+      ) {
         await sql.unsafe('drop schema azcade_builder cascade')
         const files = []
         for await (const file of Deno.readDir('supabase/migrations')) {
@@ -174,7 +195,10 @@ Deno.test({
         mode = fault
         const next = await job()
         if (fault === 'dbfailure') await fail(next)
-        else assert((await probe.run(credential, next)).outcome === 'unknown')
+        else {assert(
+            (await probe.run(credential, next)).outcome ===
+              (['generic', 'crossSize'].includes(fault) ? 'failed' : 'unknown'),
+          )}
         const prior = providerCalls
         await fail(next)
         assert(providerCalls === prior)

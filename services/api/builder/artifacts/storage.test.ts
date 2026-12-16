@@ -1,4 +1,8 @@
-import { createPrivateStorage, StorageFailure } from './storage.ts'
+import {
+  createPrivateStorage,
+  storageError,
+  StorageFailure,
+} from './storage.ts'
 
 const id = '00000000-0000-4000-8000-000000000001'
 const ownerId = '00000000-0000-4000-8000-000000000002'
@@ -329,4 +333,76 @@ Deno.test('authenticated sealed replay preserves expired original grant without 
   )
   equal(await later.unseal(sealed, binding), grant)
   await failure(() => later.seal(grant, binding))
+})
+
+Deno.test('strict provider envelopes preserve transport and verify absence by info', async () => {
+  for (const status of [400, 413]) {
+    equal(
+      await storageError(
+        json({ statusCode: '413', code: 'EntityTooLarge' }, status),
+      ),
+      { effectiveStatus: 413, code: 'EntityTooLarge' },
+    )
+  }
+  for (const status of [400, 401, 403]) {
+    equal(await storageError(json({ message: 'too large' }, status)), null)
+  }
+  equal(
+    await storageError(json({ statusCode: '404', code: 'NoSuchKey' }, 400)),
+    { effectiveStatus: 404, code: 'NoSuchKey' },
+  )
+  let info = 0
+  const storage = createPrivateStorage(
+    settings,
+    root,
+    mock((url, init) => {
+      if (init.method === 'HEAD') return new Response(null, { status: 400 })
+      assert(url.includes('/object/info/'))
+      info++
+      return json({ statusCode: '404', error: 'not_found' }, 400)
+    }),
+  )
+  equal(await storage.head(`staging/${id}`), false)
+  equal(info, 1)
+})
+
+Deno.test('envelope scalar and code cannot be spoofed by arrays or messages', async () => {
+  for (
+    const value of [
+      { statusCode: ['413'], code: 'EntityTooLarge' },
+      { statusCode: '413', code: ['EntityTooLarge'] },
+      { statusCode: '404', message: 'Object not found' },
+      { statusCode: '413', error: 'wrong' },
+    ]
+  ) equal(await storageError(json(value, 400)), null)
+  equal(
+    await storageError(new Response('x'.repeat(4097), { status: 400 })),
+    null,
+  )
+})
+
+Deno.test('contradictory provider status pairs never establish object absence', async () => {
+  for (
+    const [status, statusCode, code] of [
+      [413, '404', 'NoSuchKey'],
+      [404, '413', 'EntityTooLarge'],
+      [400, '404', 'EntityTooLarge'],
+      [400, '413', 'NoSuchKey'],
+      [400, null, 'NoSuchKey'],
+      [400, ['404'], 'NoSuchKey'],
+      [400, '404', ['NoSuchKey']],
+    ] as const
+  ) {
+    equal(await storageError(json({ statusCode, code }, status)), null)
+  }
+  const storage = createPrivateStorage(
+    settings,
+    root,
+    mock((_url, init) =>
+      init.method === 'HEAD'
+        ? new Response(null, { status: 400 })
+        : json({ statusCode: '404', code: 'NoSuchKey' }, 413)
+    ),
+  )
+  await failure(() => storage.head(`staging/${id}`), 'rejected')
 })
