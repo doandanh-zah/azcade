@@ -37,3 +37,9 @@ test('pending write recovery remains reachable after listing navigation',async()
 test('create name remains visible during busy and failed creation',async()=>{
  const {model,api}=fixture();await model.action('new');let fail;api.createGame=()=>new Promise((_,reject)=>{fail=reject;});const write=model.create('Retained name');assert.match(model.render(),/value="Retained name"/);fail({status:400});await write;assert.match(model.render(),/value="Retained name"/);
 });
+test('successful save refresh clears recovery actions before further unsaved edits',async()=>{
+ const {model}=fixture();await model.open('game');await model.save({...metadata,name:'Saved'});model.capture({...metadata,name:'Unsaved'});assert.equal(model.snapshot().revision.metadata.name,'Unsaved');assert.doesNotMatch(model.render(),/data-workspace-action="retry"|data-workspace-action="reload"|Refreshing/);
+});
+test('workspace recovery notice is contained in focusable main',async()=>{
+ const {model,api}=fixture();await model.open('game');api.mutate=async()=>{throw {status:409};};await model.save({...metadata,name:'Changed'});const html=model.render();assert.match(html,/<main id="main" tabindex="-1"/);assert.ok(html.indexOf('<main')<html.indexOf('role="status"'));
+});

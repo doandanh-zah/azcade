@@ -30,7 +30,7 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
     if (!id) throw new Error('No revision');
     const [result, history, published] = await Promise.all([api.revision(gameId,id), api.review(gameId,id), detail.game.publishedRevisionId && detail.game.publishedRevisionId !== id ? api.revision(gameId,detail.game.publishedRevisionId) : null]); guard();
     if (!/^"[^"\r\n]+"$/.test(result.etag ?? '')) throw new Error('Missing revision validator');
-    state = {...state, game:detail.game, revision:{...result.data,review:history.data.review}, history:history.data.decisions, etag:result.etag, options, artOpen:false, refreshRequired:false, published:published?.data ?? (detail.game.publishedRevisionId === id ? result.data : null), creating:false};
+    state = {...state, message:'', game:detail.game, revision:{...result.data,review:history.data.review}, history:history.data.decisions, etag:result.etag, options, artOpen:false, refreshRequired:false, published:published?.data ?? (detail.game.publishedRevisionId === id ? result.data : null), creating:false};
   }
   async function mutate(operation, guard) {
     pending ??= {...operation,key:key()};
@@ -78,11 +78,11 @@ export function createDraftWorkspace({ api, changed, key = () => crypto.randomUU
     render() {
       const message = pending ? 'An earlier write is unconfirmed. Retry that same attempt before making another change.' : state.message;
       const notice = message ? `<p role="status">${escape(message)}</p>${!state.writeFailure || pending ? `<button class="gw-button" data-workspace-action="retry"${state.busy ? ' disabled' : ''}>Retry</button>` : ''}${state.game && !pending ? '<button class="gw-button" data-workspace-action="reload">Reload revision</button>' : ''}` : '';
-      if (state.creating) return notice + `<fieldset class="gw-lock"${pending ? ' disabled' : ''}>${renderCreateGame({name:state.createName ?? '',busy:state.busy})}</fieldset>`;
+      if (state.creating) return `<main id="main" tabindex="-1" class="content">${notice}<fieldset class="gw-lock"${pending ? ' disabled' : ''}>${renderCreateGame({name:state.createName ?? '',busy:state.busy})}</fieldset></main>`;
       if (state.game) {
         const successor = !state.game.draftRevisionId && ['approved','rejected','changesRequested'].includes(state.revision.review.state) ? '<button class="gw-button" data-workspace-action="successor">Create new revision</button>' : '';
         const gallery = state.artOpen ? `<section class="gw-card"><h2>Approved artwork</h2><p>Choose an icon, key art and up to eight screenshots.</p>${state.options.assets.map(asset=>`<button class="gw-button" data-workspace-action="asset:${escape(asset.id)}">${escape(asset.kind)}: ${escape(asset.id)}</button>`).join('')}</section>` : '';
-        return notice + successor + gallery + `<fieldset class="gw-lock"${pending || state.refreshRequired ? ' disabled' : ''}>` + renderGameWorkspace({game:state.game,revision:state.revision,publishedRevision:state.published,options:state.options,section:state.section,busy:state.busy || state.refreshRequired}) + '</fieldset>';
+        return `<fieldset class="gw-lock"${pending || state.refreshRequired ? ' disabled' : ''}>` + renderGameWorkspace({game:state.game,revision:state.revision,publishedRevision:state.published,options:state.options,section:state.section,busy:state.busy || state.refreshRequired}).replace('<main id="main" tabindex="-1" class="gw-main">', `<main id="main" tabindex="-1" class="gw-main">${notice}${successor}${gallery}`) + '</fieldset>';
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? ' disabled' : ''}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map(game=>`<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join('')}</ul>` : '<p>No games yet.</p>'}</main>`;
     },
