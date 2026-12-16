@@ -51,7 +51,8 @@ separate from publication. Existing four-state demos remain available.
 
 ## Hosted browser-wallet authentication
 
-Only `https://azcade-builder.vercel.app` activates real builder authentication against
+The exact `https://azcade.zahdoan.space` and temporary legacy
+`https://azcade-builder.vercel.app` origins activate real builder authentication against
 `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`. An explicit click connects
 Phantom and signs the exact fresh SIWS challenge for the portal domain, root URI and
 `solana:devnet` context. No SGT, funded wallet, transaction or frontend secret is used.
