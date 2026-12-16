@@ -1,3 +1,4 @@
+import { createDraftWorkspace } from "./draft-workspace.mjs";
 import { builderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
 import {
   createState,
@@ -16,6 +17,7 @@ let state = createState();
 const realAuth = location.origin === builderOrigin;
 const registry = realAuth ? discoverBuilderWallets(window) : null;
 const controller = realAuth ? createBuilderWalletController({ origin: location.origin, fetch: window.fetch.bind(window) }) : null;
+const drafts = realAuth ? createDraftWorkspace({api:controller.crud,changed:() => render()}) : null;
 let identity = null, authPending = false, authMessage = "";
 const blocked = () => authPending || (realAuth && Date.now() < controller.retryAt());
 const signLabel = () => authPending ? "Waiting for wallet..." : realAuth ? "Sign in with Phantom" : "Preview MOCK dashboard";
@@ -23,7 +25,7 @@ const signButton = () => button("signin", signLabel(), "primary", blocked() ? 'd
 async function authenticate(action) {
   if (authPending || (action === "signin" && blocked())) return;
   authPending = true; authMessage = "";
-  if (action === "logout") identity = null;
+  if (action === "logout") { identity = null; drafts.clear(); }
   location.hash = "#/dashboard";
   render();
   try {
@@ -36,7 +38,8 @@ async function authenticate(action) {
       const result = await controller.signIn(wallet);
       if (!controller.signedIn()) throw new Error("session-changed");
       identity = result.builder;
-      authMessage = "Signed in. Submissions are not available yet.";
+      authMessage = "Signed in.";
+      await drafts.list();
     }
   } catch (error) {
     identity = null;
@@ -50,6 +53,7 @@ async function authenticate(action) {
 }
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
+  if (connected) return drafts.render();
   return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Sign in to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Connect Phantom and sign the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
 }
 const escape = (value) =>
@@ -270,7 +274,29 @@ function render() {
 function announce(message) {
   document.querySelector("#announcement").textContent = message;
 }
+app.addEventListener("submit", async event => {
+  const form = event.target.closest("[data-workspace-form]");
+  if (!realAuth || !form) return;
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form));
+  if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
+  else await drafts.save(values);
+});
+app.addEventListener("input", event => {
+  const form = event.target.closest('[data-workspace-form="create"]');
+  if (form) { const name = form.elements.name.value.normalize("NFC").trim(); form.querySelector('[type="submit"]').disabled = !name || [...name].length > 80; }
+});
 app.addEventListener("click", async (event) => {
+  if (realAuth) {
+    const owned = event.target.closest("[data-owned-game]");
+    if (owned?.dataset.ownedGame) { await drafts.open(owned.dataset.ownedGame); return; }
+    const workspace = event.target.closest("[data-workspace-action]");
+    if (workspace?.dataset.workspaceAction) {
+      const form = app.querySelector('[data-workspace-form="metadata"]');
+      if (form) drafts.capture(Object.fromEntries(new FormData(form)));
+      await drafts.action(workspace.dataset.workspaceAction); return;
+    }
+  }
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
@@ -346,7 +372,7 @@ if (realAuth) {
     const expired = identity && !controller.signedIn();
     const changed = wasBlocked !== blocked();
     wasBlocked = blocked();
-    if (expired) { identity = null; authMessage = "Your session ended. Sign in again."; }
+    if (expired) { drafts.clear(); identity = null; authMessage = "Your session ended. Sign in again."; }
     if (expired || changed) render();
   }, 1000);
 }
