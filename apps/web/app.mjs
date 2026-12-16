@@ -79,6 +79,7 @@ async function authenticate(action) {
       expiresAt = result.expiresAt;
       authMessage = "Signed in.";
       await drafts.list();
+      location.hash = "#/studio";
     }
   } catch (error) {
     identity = null;
