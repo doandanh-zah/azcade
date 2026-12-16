@@ -127,3 +127,91 @@ AZCADE_TEST_DATABASE_URL='postgres://localhost:5432/disposable' \
   --allow-env --allow-net=127.0.0.1,localhost --allow-read=supabase/migrations \
   services/api/builder/revisions/routes.test.ts
 ```
+
+## Hosted draft acceptance tool (#165)
+
+`hosted-smoke.ts` uses the actual current FE `createBuilderClient`, two native
+nonextractable Ed25519 wallets in RAM, the pinned azcade-dev API and exact
+`https://azcade-builder.vercel.app` Origin. It creates a clearly synthetic
+private test game, retains its audit history and never uploads, submits,
+reviews, publishes, deletes or enables transactions. Empty approved art is
+asserted for this initial hosted profile. A later approved registry rollout
+requires reviewing that assertion. No provider credentials, admin access or SGT
+are needed.
+
+Runtime acceptance is **not yet done**. Only the parent operator runs the
+command after independent review and deployment of the reviewed HTTP
+implementation (#164). A green static check or CI is not hosted acceptance.
+Positive successor creation from an immutable approved/rejected predecessor
+remains covered by the native #149 fixture until actual submit/review APIs
+exist; the hosted draft successor case correctly expects 409. Never seed fake
+hosted review records.
+
+Every successful operation requires its exact contract status (reads/PATCH and
+logout 200, creation/replay 201); logout also requires actual `revoked:true`.
+Every approved-origin builder response, including auth cooldown 429 and CRUD
+401/409 errors, must expose ETag and Retry-After, permit only the exact portal
+Origin without credentials or wildcard, vary by Origin and disable caching.
+Public health is exempt; deliberate rejected origins must have no allow-origin.
+Synthetic helper tests exercise wrong 2xx statuses, logout and CORS failures
+without network calls. They do not establish hosted acceptance.
+
+Run static checks without executing HTTP:
+
+```bash
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno check --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
+deno test --cached-only --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
+deno lint --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
+deno fmt --check --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
+```
+
+Authorized operator only, after deployment:
+
+```bash
+export AZCADE_SSD_ROOT='/Volumes/Extreme SSD/Project Code'
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno run --cached-only --config supabase/functions/api/deno.json \
+  --allow-net=tcqqicjicarycfwxbpks.supabase.co:443 \
+  --allow-env=AZCADE_SSD_ROOT \
+  --allow-write="$AZCADE_SSD_ROOT/.azcade-private" \
+  services/api/builder/revisions/hosted-smoke.ts
+```
+
+The receipt is `.azcade-private/165-hosted-smoke.json` under the SSD root, file
+mode 600 and directory mode 700. It holds synthetic builder/game/revision UUIDs,
+ETags and fixed step/status results only. Keys, wallet proofs, bearer tokens,
+request bodies and raw headers are never logged or persisted. Each run creates
+new ephemeral owners and a retained private test game; there is no delete or
+audit bypass cleanup. Record the receipt before another run overwrites it.
+Console errors contain fixed step/status values only, including uncertain
+transport failures. Mutation uncertainty stops the run without an automatic new
+key or retry. Auth alone may use one bounded Retry-After cooldown (at most 60
+seconds) following server-Date minute alignment, sharing the ten-request native
+peer budget. CRUD is not charged to that auth budget. Avoid concurrent hosted
+auth smokes on the same peer.
+
+The operator must additionally verify synthetic ownership, receipt replay,
+revision versions and audit rows in SQL using the private UUID receipt. Hosted
+HTTP checks alone do not prove those persistence properties. No runtime pass is
+claimed by committing this tool.
+
+## Hosted ETag preservation (#171)
+
+The controlled API v8 diagnostic observed `weakMatching` for the initial
+revision after create 201 and stopped at the strict ETag assertion. This is a
+failed acceptance run. The database strong tag and received weak validator
+identify a transport mismatch; they do not identify the specific transforming
+hop. Draft responses now request `Cache-Control: no-store, no-transform`.
+[Cloudflare ETag documentation](https://developers.cloudflare.com/cache/reference/etag-headers/)
+describes strong-to-weak conversion during compression and
+[cache-control documentation](https://developers.cloudflare.com/cache/concepts/cache-control/)
+documents the no-transform directive. Actual hosted preservation still requires
+parent deployment of the independently reviewed artifact and a full rerun.
+
+The receipt records `etagObservations` before every tag assertion, containing
+only revision ID, version, fixed kind (`missing`, `weakMatching`,
+`strongMatching`, `other`) and the exact-strong-match boolean. Unknown header
+contents are never retained. Weak, absent or unexpected tags still fail closed;
+no client or If-Match rule is relaxed. One controlled worker diagnostic was
+explicitly authorized for this issue. Further hosted runs remain parent-only.

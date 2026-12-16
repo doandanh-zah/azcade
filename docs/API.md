@@ -231,7 +231,7 @@ Invalid combinations are rejected. The dashboard returns the active draft/review
 
 ### Draft metadata and approved options (proposal #142)
 
-**Awaiting FE agreement and independent review.** This specifies future intake,
+**FE agreement and independent review recorded in merged PR #144.** This specifies future intake,
 not deployed routes or approved storage policy. #143 may independently store
 incomplete JSON drafts without manufacturing catalog defaults.
 
@@ -296,6 +296,8 @@ inactive until the separate policy below is approved and configured.
 ### Routes and concurrency
 
 All `/v1/dev/*` routes except auth challenge/verify require the builder bearer session and per-object ownership. `/v1/admin/*` requires the corresponding admin capability. Cross-owner access returns 403 without leaking object details. Responses include only permitted fields. Mutations take `Idempotency-Key`, bound to subject, route and canonical body. Same key/body returns the stored operation/result; conflicting reuse returns 409 `CONFLICT`. Retention must cover pending operations and audit history under the approved policy. No retry creates a second submission, review or publication.
+
+Private draft HTTP responses use `Cache-Control: no-store, no-transform` to prevent intermediary representation transformations from weakening resource ETags. The hosted transport must preserve the exact strong validator; weak tags remain invalid preconditions.
 
 Clients treat server ETags as opaque and replay them unchanged; local mock tags
 are not server-issued preconditions. Individual revision GET responses include exactly `ETag: "revision:<uuid>:<version>"`, with canonical lowercase UUID and positive decimal safe-integer version (no leading zeros). Individual publication GET responses include exactly `ETag: "publication:<uuid>:<version>"` using publication ID and its own version. `If-Match` accepts only that single exact quoted strong value, never wildcard, weak tags or lists. Responses never share an ETag across resource types. Draft edits, finalize, submit, review and publication commands require `If-Match` for the targeted revision; withdrawal requires the publication ETag. Missing or stale preconditions return 409 `CONFLICT`. Every successful mutation of a revision representation increments its version atomically, including PATCH, upload reservation/finalization, asynchronous artifact validation results, submit, review and attached publication state changes. Immutable submitted metadata/bytes remain unchanged while review/publication projections advance. Every publication transition, including asynchronous success/failure and withdrawal, increments its own version; attached revision projection/version changes in the same transaction. An idempotent retry is resolved before rejecting its now-stale ETag. All writes recheck authorization and transition inside the transaction.
@@ -512,3 +514,76 @@ Download resolution takes `{publishedRevisionId}` and rechecks the active pointe
 Before implementation approve builder auth/session and browser wallet integration, the DTO/routes/status mapping, storage/validation limits and toolchain/deployment plan. Before public publication/download also record game-owner consent and applicable distribution authorization under #91. These gates can be tracked independently; private drafts do not imply public APK delivery permission. No Paint, payment, program deployment, SDK rewards, MCP service or dApp Store publication is a Stage 1 dependency. A later rights or scope change returns through an approved product decision.
 
 Implementation issues will be created only after Zah reviews the proposed list. Each needs a small scoped brief and independent review: builder auth/ownership; schema/RLS/audit; private staging/finalization; isolated APK validation; draft/history and submission; admin review; publication/withdrawal; catalog/download resolver; FE integration and pilot E2E. The breakdown and dependencies are in the PR description. Stage 2 keeps the existing SGT, SDK evidence, Paint and chain gates. Season Pass, settlement and payouts remain outside Stage 1.
+
+
+### Private validator lease foundation (#166, future internal protocol)
+
+This protocol is internal only, not implemented HTTP or a deployed worker. The
+append-only `artifact_leases` and `artifact_reports` ledgers project effective job
+state without updating guarded `artifact_jobs`, artifacts or live pointers.
+Provisioning is operator-only: generate 32 random bytes as an `avw_`-prefixed
+capability, keep the raw value only in worker environment, and persist only its
+SHA-256 lowercase hex digest. Credentials bind a worker UUID, explicit `validate`
+and/or `probe` scopes and at most 24 hours of database-clock lifetime; revocation
+and rotation immediately invalidate old credentials. No client registration,
+builder/admin/player JWT reuse or privilege escalation is permitted. Only the
+trusted backend service may look up hashes or invoke lease/report primitives.
+Worker credentials never confer database or provider access.
+
+Future routes reject unknown body fields and use `Authorization: Bearer avw_...`:
+
+| Route | Exact request | Response |
+|---|---|---|
+| `POST /internal/artifacts/jobs/lease` | `{}` | 204 when no eligible work; 200 `{leaseId,jobId,artifactId,generation,expiresAt}` |
+| `POST /internal/artifacts/leases/:id/prepare` | `{generation}` | 202 `{status:"pending"}` while server-owned immutable copy recovery is unresolved; 200 `{status:"ready",artifactId,byteLength,sha256,downloadUrl,expiresAt}` only after exact final object readiness |
+| `POST /internal/artifacts/leases/:id/result` | `{generation,result}` | 200 `{result}` after storing a trusted report or identical replay |
+
+`result` is exactly `{outcome:"passed",byteLength,sha256,packageName,versionName,
+versionCode,signingCertificateSha256}` with complete validated Artifact identity,
+or `{outcome:"failed",code}` for definitive rejection, or
+`{outcome:"retryable",code}` for infrastructure/toolchain uncertainty. Codes are
+`size`, `digest`, `apk`, `signature`, `toolchain`; messages are fixed sanitized
+server copy, never raw tool output. Retryable outcomes keep validation pending.
+Only definitive byte/manifest/signature evidence may reject an APK; timeouts,
+crashes or missing tools cannot assert corruption. Passed identity must match the
+reserved length/hash and cap. Replacement package/signer continuity and increasing
+versionCode remain mandatory at trusted completion (#156), which atomically
+updates the exact artifact and current revision version without changing an old
+live pointer or making a superseded artifact current.
+
+The backend computes the result hash from canonical stored JSON, never trusts a
+caller-supplied hash. Same lease plus equal result is idempotent while current;
+different result, stale generation or expired lease returns 409 `CONFLICT`.
+Revoked, expired or scope-mismatched credentials return 401. Credentials are
+rechecked before replay. Each lease lasts 300 seconds, binds worker, credential,
+job, artifact and monotonic job generation, and permits at most one unfinished
+unexpired lease per worker and job. Claims/reports serialize in the database;
+expired or retryable work can be reclaimed with a new generation. No renewal or
+automatic mutation/release of foundation artifacts is provided.
+
+Prepare rechecks the same identity, generation, expiry and credential. Its URL is
+an HTTPS signed download capability for the server-selected private final object,
+valid for at most 60 seconds and never beyond the lease. It contains no provider
+service credential. No input may choose a bucket, key, URL, artifact, worker or
+client actor. Raw capabilities, download URLs, provider headers and tool output
+must never enter reports, audit, fixtures or logs. No actual prepare/copy/download
+adapter exists in this foundation.
+
+The future trusted worker runs outside Edge Functions in an isolated process with
+pinned Android build-tools 37.0.0 and JDK 17. One job per worker, maximum 50 MiB
+input, 1 GiB memory, two CPU cores, 120-second wall timeout and 512 MiB disposable
+scratch are the private validation budget; refuse work when unavailable. Parse
+manifest, check exact size/hash and `apksigner` signatures without installing or
+executing the app. Availability on a host is not registered validation evidence.
+These integrity checks establish neither gameplay proof nor malware safety.
+Scanner/version and quarantine/review policy above remain unresolved approval
+dependencies, including before upload activation; this foundation does not waive
+them or claim malware-clean status or public distribution permission.
+
+`probe` is reserved for a separately reviewed operator-preprovisioned bounded
+capacity probe, never usable to claim validation work. No probe controller,
+arbitrary URL fetch, probe jobs, fake evidence or automatic policy activation is
+implemented here. Later probe input must bind an operator job ID and requested
+B <= 52,428,800 bytes; evidence must record actual private bucket configuration
+and B-byte/B+1-byte acceptance before effective-cap approval. Public FE wire and
+all byte/grant quotas above remain unchanged.

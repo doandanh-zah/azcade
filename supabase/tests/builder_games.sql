@@ -77,7 +77,9 @@ select pg_temp.expect_failure($q$update azcade_builder.game_operations set creat
 select pg_temp.assert_true(count(*) = 4 and bool_and(relrowsecurity)) from pg_class
  where relnamespace='azcade_builder'::regnamespace
  and relname in ('games','revisions','game_audit','game_operations');
-select pg_temp.assert_true(not exists(select from pg_proc where pronamespace='azcade_builder'::regnamespace and prosecdef));
+select pg_temp.assert_true(not exists(select from pg_proc where pronamespace='azcade_builder'::regnamespace and prosecdef and oid <> all(array_remove(array[
+  to_regprocedure('azcade_builder.lease_artifact(uuid,text)')::oid,
+  to_regprocedure('azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)')::oid],null))));
 set local role anon;
 select pg_temp.expect_failure($q$select * from azcade_builder.games$q$, '42501');
 select pg_temp.expect_failure($q$delete from azcade_builder.games$q$, '42501');
