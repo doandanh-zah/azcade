@@ -213,6 +213,30 @@ export function createRevisionRepository(
   }
   return {
     close: () => sql.end({ timeout: 5 }),
+    ready: async () => {
+      try {
+        await sql.begin(async (tx) => {
+          await tx`set local role service_role`
+          await tx`select g.id,g.owner_id,g.slug,g.draft_revision_id,g.published_revision_id,g.updated_at,
+            r.id,r.game_id,r.metadata,r.version,r.predecessor_revision_id,
+            r.artifact_reference,r.publication,r.latest_decision_id,r.review_state,r.submitted_at,r.created_at,
+            o.builder_id,o.route,o.idempotency_key,o.canonical_body_hash,o.original_status,o.original_result,o.resource_etag,
+            a.id,a.kind,a.url,a.owner_id,a.revoked_at,a.approved_at,
+            d.id,d.revision_id,d.outcome,d.created_at,
+            f.id,f.revision_id,f.decision_id,f.message,f.created_at,
+            audit.actor_builder_id,audit.action,audit.game_id,audit.revision_id,audit.data
+            from azcade_builder.games g
+            cross join azcade_builder.revisions r
+            cross join azcade_builder.game_operations o
+            cross join azcade_builder.approved_assets a
+            cross join azcade_builder.review_decisions d
+            cross join azcade_builder.feedback f
+            cross join azcade_builder.game_audit audit limit 0`
+        })
+      } catch {
+        throw new RepositoryError('INTERNAL')
+      }
+    },
     metadataOptions: (a: RevisionActor) =>
       transaction(a, (tx) => metadataOptions(tx, a.session.sub)),
     listGames: (a: RevisionActor) =>
