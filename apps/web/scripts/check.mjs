@@ -3,6 +3,8 @@ import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url));
+const tokenCheck = spawnSync(process.execPath, [resolve(root, "../../docs/design/check-tokens.mjs")], {stdio:"inherit"});
+if (tokenCheck.status) process.exit(tokenCheck.status);
 for (const file of [
   "public-pages.mjs", "draft-workspace.mjs", "game-workspace.mjs",
   "app.mjs",
