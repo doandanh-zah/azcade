@@ -192,10 +192,14 @@ The named azcade-dev hosted acceptance profile is an explicit development-only
 exception to manual configuration. It applies only to the pinned provider project
 URL, never production or an unknown project/mode. Explicit settings, including
 auth disabled, take precedence. Public defaults select devnet and the project
-HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade-builder.vercel.app`,
-`BUILDER_SIWS_URI=https://azcade-builder.vercel.app/` and exact browser origin
-`https://azcade-builder.vercel.app`, as approved in #131 and documented in
-[ENVIRONMENTS.md](ENVIRONMENTS.md). Database credentials remain provider environment values.
+HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`,
+`BUILDER_SIWS_URI=https://azcade.zahdoan.space/` and exact browser origin
+`https://azcade.zahdoan.space`, as requested in #213/#215. The former
+`https://azcade-builder.vercel.app`
+origin is rejected, with no allow-origin header. Changing this issuer requires
+fresh wallet login: old-context tokens fail even with the unchanged signing key.
+Builder IDs and existing game, revision and receipt ownership are preserved.
+Database credentials remain provider environment values.
 A missing independent builder key may be derived with HKDF-SHA256 from a verified
 private provider secret environment value, with project/builder-purpose separation.
 Public/anon or malformed roots fail closed. Provider-root rotation invalidates
