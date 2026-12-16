@@ -195,3 +195,23 @@ The operator must additionally verify synthetic ownership, receipt replay,
 revision versions and audit rows in SQL using the private UUID receipt. Hosted
 HTTP checks alone do not prove those persistence properties. No runtime pass is
 claimed by committing this tool.
+
+## Hosted ETag preservation (#171)
+
+The controlled API v8 diagnostic observed `weakMatching` for the initial
+revision after create 201 and stopped at the strict ETag assertion. This is a
+failed acceptance run. The database strong tag and received weak validator
+identify a transport mismatch; they do not identify the specific transforming
+hop. Draft responses now request `Cache-Control: no-store, no-transform`.
+[Cloudflare ETag documentation](https://developers.cloudflare.com/cache/reference/etag-headers/)
+describes strong-to-weak conversion during compression and
+[cache-control documentation](https://developers.cloudflare.com/cache/concepts/cache-control/)
+documents the no-transform directive. Actual hosted preservation still requires
+parent deployment of the independently reviewed artifact and a full rerun.
+
+The receipt records `etagObservations` before every tag assertion, containing
+only revision ID, version, fixed kind (`missing`, `weakMatching`,
+`strongMatching`, `other`) and the exact-strong-match boolean. Unknown header
+contents are never retained. Weak, absent or unexpected tags still fail closed;
+no client or If-Match rule is relaxed. One controlled worker diagnostic was
+explicitly authorized for this issue. Further hosted runs remain parent-only.
