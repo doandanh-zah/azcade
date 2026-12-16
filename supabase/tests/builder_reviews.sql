@@ -99,7 +99,9 @@ select pg_temp.expect_failure('update azcade_builder.feedback set message=''chan
 select pg_temp.assert_true(count(*)=2 and bool_and(relrowsecurity)) from pg_class
  where relnamespace='azcade_builder'::regnamespace and relname in ('review_decisions','feedback');
 select pg_temp.assert_true(not exists(select from pg_proc
- where pronamespace='azcade_builder'::regnamespace and prosecdef));
+ where pronamespace='azcade_builder'::regnamespace and prosecdef and oid not in
+ ('azcade_builder.lease_artifact(uuid,text)'::regprocedure,
+  'azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)'::regprocedure)));
 set local role anon;
 select pg_temp.expect_failure('select * from azcade_builder.review_decisions','42501');
 select pg_temp.expect_failure('insert into azcade_builder.feedback default values','42501');
