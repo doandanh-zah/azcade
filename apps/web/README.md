@@ -173,3 +173,20 @@ leaving the mobile Figma mirror unchanged. Admin navigation requires the separat
 The build emits font-family variables and bundles public module/CSS/assets.
 Run the standard build/check plus `node --test` from this folder. Native browser
 visual verification at 1440/1024/390 is recorded separately from Node tests.
+
+## Clean Studio Builder Studio (#225)
+
+The approved page 2750:2 supplies Login, Studio overview, My games, Create,
+Account, Assets/team, Analytics, System states and Loading layouts. Hash routes
+are `#/login`, `#/studio`, `#/dashboard`, `#/new`, `#/account`, `#/assets`,
+`#/analytics`, `#/states` and `#/loading`. Canonical-origin Login and owner CRUD
+use the existing transport, in-memory session and explicit mutation recovery.
+The wallet chip opens Account; only its explicit Sign out action revokes a session.
+Other origins display a MOCK preview and do not call the builder API.
+
+Owned list presentation resolves revision metadata through bounded owner reads.
+Loading/errors remain per row, retries are explicit and obey Retry-After. Current
+review and live publication are separate. Unknown storage/consent/analytics stay
+TBD. Team invitations, social Login, APK intake, payments and admin remain inactive.
+`studio.test.mjs` and `owned-games.test.mjs` supplement existing auth/controller
+regressions. Browser and real-wallet acceptance must be reported separately.
