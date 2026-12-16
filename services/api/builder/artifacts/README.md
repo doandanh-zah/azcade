@@ -1,0 +1,110 @@
+# Private artifact storage transport
+
+Issue #155, following `docs/API.md` and reservation issue #151. This module is
+inactive: it has no routes, environment reader, database writes, activation
+switch, finalizer, validator, cleanup scheduler or public delivery integration.
+
+## Configuration and activation boundary
+
+Inject `StorageSettings` and a private provider root from trusted server runtime
+configuration only. Origin must be one exact HTTPS origin, bucket a configured
+identifier, and `capBytes` an explicit positive safe integer at most 52,428,800.
+There is no default policy, cap, bucket or credential. The root is an explicit
+server environment value: modern `SUPABASE_SECRET_KEYS.default` (`sb_secret_`),
+or legacy `SUPABASE_SERVICE_ROLE_KEY` with service_role claims. Runtime wiring
+must validate selection, never accept client configuration or silently fall back
+from an invalid modern root. No environment reader or new env variable is added
+here. A JWT shape/role check identifies configuration type, not cryptographic
+proof of provider authorization; the provider verifies the credential.
+
+`validateBucket` reads exact private flag, byte cap and singleton APK MIME
+policy. It neither changes the bucket nor proves the parent project limit. Keep
+uploads disabled until approved policy, actual project/bucket limits and B/B+1
+byte boundary uploads are verified, plus owner/global reservation boundary
+evidence. Mock responses below are not actual capacity evidence. Lower effective
+caps need explicit review. Bucket creation happens only by explicitly invoking
+the operator helper `createBucket({isolatedDev:true,approved:true})` against
+isolated dev after operator policy approval. These flags are caller assertions,
+not authorization. It creates private settings and validates them, never updates
+an existing bucket. No bucket operation runs during construction or grant
+replay.
+
+## Caller obligations and capabilities
+
+Authorize owner/revision and atomically reserve staging B plus copy B before
+calling `uploadGrant`. UUIDs are server generated, never client-selected object
+names. Only `staging/<upload UUID>` and `final/<same upload UUID>` in the
+configured bucket are accepted. Provider requests use native fetch, private
+apikey (plus Bearer for legacy JWT), redirect error, omitted credentials, a
+five-second deadline including body reads and a 32 KiB response bound. No AZCADE
+session is accepted or forwarded. Provider errors have only `invalid`,
+`rejected` or `unknown` outcomes, with no provider text, URL or cause. Do not
+log configuration, grants or capabilities.
+
+`uploadGrant` uses native POST signing with `x-upsert: false`, validates the
+provider's object binding/upsert and approximately two-hour expiry, and returns
+only `{uploadUrl,expiresAt}` to the already authorized caller. JWT payload
+parsing checks provider response consistency, not its signature. Trust depends
+on the configured HTTPS provider; never pass a request-supplied fetch
+implementation. The external API caller adds the existing uploadId field,
+without new wire fields.
+
+Upload raw APK bytes with native `PUT uploadUrl`,
+`Content-Type:
+application/vnd.android.package-archive`,
+`Cache-Control: max-age=0`, `x-upsert: false`, `credentials: 'omit'`,
+`redirect: 'error'`. Do not send Authorization, apikey or AZCADE bearer, JSON,
+base64 or multipart. Browser sets Content-Length. Staging success proves neither
+finalization nor APK validity.
+
+`seal` uses native AES-GCM with a fresh random 96-bit nonce and HKDF-SHA-256
+from the explicitly injected private environment root. Purpose/version, origin
+and bucket separate derivation; purpose, origin, bucket, owner, upload and
+original expiry form authenticated additional data. Store only the sealed
+envelope in the private upload record, never the encryption key. Never put raw
+URL/token in operation receipts, audit records, errors or logs. On idempotent
+replay, reauthorize and `unseal` the original record. It performs no fetch and
+never renews expiry. Persist that record before replying. Concurrent first
+issuance must be serialized by the future durable store. Rotation, tampering,
+changed context or expiry fails closed: retain reservations and reconcile, never
+issue a replacement grant.
+
+Copy always targets the same unique final key with upsert disabled. It does not
+retry. `StorageFailure('unknown')` can mean a write remains in flight, even
+after abort. Keep that outcome separate from rejected and retain copy headroom.
+`head` false means only HTTP 404 at that instant (including possible bucket
+absence). It is never proof an uncertain copy cannot still complete. Source
+info, signed short-lived download and delete are private helpers, not
+finalize/public delivery or cleanup authorization. Verify bytes/hash, retention,
+references and pending operations before advancing state or releasing capacity.
+A successful delete request alone does not settle an in-flight write.
+
+## Provider references
+
+Checked 2026-12-16 against current official documentation/source:
+
+- [Signed upload lifetime](https://supabase.com/docs/reference/javascript/storage-from-createsigneduploadurl)
+- [Signing route and x-upsert](https://github.com/supabase/storage/blob/master/src/http/routes/object/getSignedUploadURL.ts)
+- [Native signed PUT route](https://github.com/supabase/storage/blob/master/src/http/routes/object/uploadSignedObject.ts)
+- [Token binding and immutable copy implementation](https://github.com/supabase/storage/blob/master/src/storage/object.ts)
+- [Copy REST route](https://github.com/supabase/storage/blob/master/src/http/routes/object/copyObject.ts)
+- [HEAD/info routes](https://github.com/supabase/storage/blob/master/src/http/routes/object/getObjectInfo.ts)
+- [Private API keys](https://supabase.com/docs/guides/api/api-keys)
+
+## Local checks
+
+From the SSD repository root, with native Deno 2.9.8:
+
+```bash
+export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
+deno check --config supabase/functions/api/deno.json services/api/builder/artifacts/storage.ts services/api/builder/artifacts/storage.test.ts
+deno test --config supabase/functions/api/deno.json services/api/builder/artifacts/storage.test.ts
+deno lint --config supabase/functions/api/deno.json services/api/builder/artifacts
+deno fmt --check --config supabase/functions/api/deno.json services/api/builder/artifacts
+```
+
+Also run all four foundation tasks in `services/api/README.md`. Tests use mock
+provider transport and native crypto only, with no network, env, filesystem or
+credential permissions. Independent PR review and operational capacity
+verification remain separate prerequisites. This work grants no merge,
+deployment or activation.
