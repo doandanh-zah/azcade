@@ -3,20 +3,21 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import vm from 'node:vm';
 import * as state from './state.mjs';
+import {isBuilderOrigin} from './builder-wallet.mjs';
 import {createDraftWorkspace} from './draft-workspace.mjs';
 const source = (await readFile(new URL('./app.mjs', import.meta.url), 'utf8')).replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g, '');
-function portal({ real = true, wallet = true, failure = false, cooldown = false, logoutResult = { data: { revoked: true } }, logoutFailure = false } = {}) {
+function portal({ real = true, wallet = true, failure = false, cooldown = false, logoutResult = { data: { revoked: true } }, logoutFailure = false, origin = real ? 'https://azcade-builder.vercel.app' : 'https://preview.invalid' } = {}) {
   let active = false, ticks, clicks, verifies = 0, logouts = 0;
   const screen = { innerHTML: '', addEventListener(type, fn) { if (type === 'click') clicks = fn; } };
   const announcement = { textContent: '' };
-  const location = { origin: real ? 'https://azcade-builder.vercel.app' : 'https://preview.invalid', hash: '#/dashboard' };
+  const location = { origin, hash: '#/dashboard' };
   const document = { querySelector: selector => selector === '#app' ? screen : selector === '#announcement' ? announcement : selector === '.skip' ? { addEventListener() {} } : null, body: { classList: { toggle() {} } } };
   const controller = { crud: {games:async()=>({data:[]})}, signedIn: () => active, retryAt: () => cooldown ? Date.now() + 60000 : 0,
     async signIn() { verifies++; if (failure) throw Error('cancelled'); active = true; return { builder: { wallet: '1'.repeat(32) } }; },
     async logout() { active = false; logouts++; if (failure || logoutFailure) throw Error('network'); return logoutResult; } };
   const context = { ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
     window: { fetch() { throw Error('unexpected API request'); }, addEventListener() {}, scrollTo() {} },
-    builderOrigin: 'https://azcade-builder.vercel.app', createBuilderWalletController: () => controller,
+    isBuilderOrigin, createBuilderWalletController: () => controller,
     discoverBuilderWallets: () => ({ get: () => wallet ? [{ name: 'Phantom' }] : [] }),
     iconPaths: new Proxy({}, { get: () => ({ d: '' }) }) };
   vm.runInNewContext(source, context);
@@ -55,4 +56,15 @@ test('logout claims revocation only with explicit server confirmation', async ()
   await uncertain.click('logout');
   assert.match(uncertain.message(), /Server logout could not be confirmed/);
   assert.doesNotMatch(uncertain.html(), /Builder connected/);
+});
+
+test('custom domain uses real login and never falls back to mock on failed backend auth', async () => {
+  for (const failure of [false, true]) {
+    const page = portal({origin:'https://azcade.zahdoan.space', failure});
+    await page.click('signin');
+    assert.equal(page.counts().verifies, 1);
+    assert.doesNotMatch(page.html(), /Publication previews|Comet Courier|Block Bloom/);
+    if (failure) assert.match(page.message(), /not completed/);
+    else assert.match(page.html(), /No games yet/);
+  }
 });

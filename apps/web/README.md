@@ -51,7 +51,8 @@ separate from publication. Existing four-state demos remain available.
 
 ## Hosted browser-wallet authentication
 
-Only `https://azcade-builder.vercel.app` activates real builder authentication against
+The exact `https://azcade.zahdoan.space` and temporary legacy
+`https://azcade-builder.vercel.app` origins activate real builder authentication against
 `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`. An explicit click connects
 Phantom and signs the exact fresh SIWS challenge for the portal domain, root URI and
 `solana:devnet` context. No SGT, funded wallet, transaction or frontend secret is used.
@@ -140,3 +141,17 @@ creation and owned revision links. Artifact and review history are read-only;
 revision identifiers are never inferred from concurrency versions. Upload, submit,
 publication and Turnkey remain inactive. Controlled
 controller tests are not real browser-wallet or hosted form acceptance.
+
+## Custom builder domain (#213)
+
+The canonical portal is `https://azcade.zahdoan.space`. The exact previous
+`https://azcade-builder.vercel.app` origin remains recognized during migration.
+Both use the existing dev API and memory-only session flow; each verifies the
+challenge against its own exact domain and root URI. HTTP, preview, suffix and
+path variants are not real-auth contexts. The custom host never falls back to
+MOCK records or successful login when backend auth or CORS fails.
+
+Frontend recognition does not establish backend readiness. Backend must configure
+the approved Origin/SIWS domain/URI context before custom-domain login can work;
+DNS, HTTPS and non-admin browser acceptance remain separate checks. No redirect,
+Turnkey provider, upload or publication is enabled by this host mapping.
