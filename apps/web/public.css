@@ -12,6 +12,8 @@ body.cs-page,.cs-public {
   min-width:0}
 .cs-public h1,.cs-public h2,.cs-public h3,.cs-public p {
   margin:0}
+.cs-public h1,.cs-public h2,.cs-public h3 {
+  color:var(--web-color-text-primary)}
 .cs-public p {
   color:var(--web-color-text-secondary)}
 
@@ -542,3 +544,11 @@ body.cs-page,.cs-public {
   padding:var(--web-dimension-n20)}
 }
 
+
+/* Keep public editorial content isolated while the legacy builder shell remains. */
+.cs-public .cs-brand:hover,.cs-public .cs-primary:hover,.cs-public .cs-secondary:hover {
+  text-decoration:none}
+.cs-hero h1 {max-width:var(--web-dimension-n620)}
+.cs-hero .cs-lead {max-width:var(--web-dimension-n590)}
+.cs-hero-preview h3,.cs-reference-code h2 {color:var(--web-color-codeText)}
+.cs-filter a {flex:0 0 auto; padding-block:var(--web-dimension-n8)}
