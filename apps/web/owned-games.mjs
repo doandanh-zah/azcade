@@ -8,6 +8,7 @@ export function createOwnedGames({ api, changed, invalidated, concurrency = 3, n
     if (now() < retryAt) { row.state = 'error'; emit(); return; }
     try {
       const { data: detail } = await api.game(row.game.id);
+      if (captured !== generation) return;
       const id = detail.game.draftRevisionId || detail.game.publishedRevisionId;
       const liveId = detail.game.publishedRevisionId;
       const [current, live] = await Promise.all([
