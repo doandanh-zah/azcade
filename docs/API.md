@@ -587,3 +587,21 @@ implemented here. Later probe input must bind an operator job ID and requested
 B <= 52,428,800 bytes; evidence must record actual private bucket configuration
 and B-byte/B+1-byte acceptance before effective-cap approval. Public FE wire and
 all byte/grant quotas above remain unchanged.
+
+### Isolated operator capacity acceptance (#184)
+
+Only on the pinned azcade-dev project, `POST /internal/artifacts/capacity-probes/:id/run`
+accepts exactly `{}` and a registered probe-scope `Bearer avw_...` capability.
+The opaque UUID selects an operator-provisioned immutable job; no query parameters,
+bucket, key, URL, B or worker identity are accepted from the request. Browser
+Origin requests are forbidden. No browser CORS is granted. The normal `/api`
+function base applies. Bodies are bounded to 65,536 UTF-8 bytes.
+
+A completed invocation returns 200 numeric evidence `{outcome,observedCap,statusB,
+bytesB,statusOver,bytesOver}` with outcome `verified`, `failed` or `unknown`.
+This is test evidence, never upload activation. Invalid input is 400, invalid
+credentials 401, browser Origin 403, conflicting one-shot claims 409, excessive
+body 413 and unavailable infrastructure 503, using the existing error envelope.
+Unknown internal paths/methods return 404. Network uncertainty requires operator
+reconciliation of the same job, never automatic retry or a new capability.
+No credentials, signed provider URLs or provider messages appear in responses.
