@@ -1,6 +1,10 @@
 import postgres from 'postgres'
 import { postgresConnectionConfig } from '../auth/postgres.ts'
-import { createPrivateStorage, StorageFailure } from './storage.ts'
+import {
+  createPrivateStorage,
+  storageError,
+  StorageFailure,
+} from './storage.ts'
 const project = 'tcqqicjicarycfwxbpks'
 const origin = `https://${project}.supabase.co`
 const bucket = 'azcade-private-apk-dev'
@@ -20,6 +24,8 @@ type Evidence = {
   bytesB: number | null
   statusOver: number | null
   bytesOver: number | null
+  effectiveStatusOver: number | null
+  errorCodeOver: string | null
 }
 /** Trusted operator use only. No HTTP binder, policy approval or cleanup. */
 export function createCapacityProbe(
@@ -79,6 +85,8 @@ export function createCapacityProbe(
         bytesB: null,
         statusOver: null,
         bytesOver: null,
+        effectiveStatusOver: null,
+        errorCodeOver: null,
       }
       const authorize = async () => {
         const valid = await sql.begin(async (tx) => {
@@ -147,26 +155,11 @@ export function createCapacityProbe(
               await response.body?.cancel()
               throw new ProbeFailure()
             }
-            if (over && status === 413) {
-              const reader = response.body?.getReader()
-              let text = ''
-              let length = 0
-              if (reader) {
-                try {
-                  while (true) {
-                    const part = await reader.read()
-                    if (part.done) break
-                    length += part.value.length
-                    if (length > 4096) throw new ProbeFailure()
-                    text += new TextDecoder().decode(part.value)
-                  }
-                } finally {
-                  await reader.cancel()
-                }
-              }
-              try {
-                tooLarge = JSON.parse(text).code === 'EntityTooLarge'
-              } catch { /* Unknown rejection stays failed. */ }
+            if (over) {
+              const parsed = await storageError(response)
+              evidence.effectiveStatusOver = parsed?.effectiveStatus ?? null
+              evidence.errorCodeOver = parsed?.code ?? null
+              tooLarge = parsed?.code === 'EntityTooLarge'
             } else await response.body?.cancel()
           } finally {
             clearTimeout(timer)

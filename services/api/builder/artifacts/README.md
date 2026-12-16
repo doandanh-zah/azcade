@@ -241,3 +241,41 @@ Run probe.test.ts against a fresh disposable loopback PostgreSQL15 database with
 all migrations applied and AZCADE_TEST_DATABASE_URL configured, using the native
 procedure above. Tests use a mock provider, not real capacity acceptance. HTTP
 wiring, actual provider evidence and activation remain separate tasks.
+
+## Provider error envelopes (#191)
+
+Actual transport status is preserved. Bounded error parsing recognizes only
+EntityTooLarge/413 or NoSuchKey/404 pairs, including documented legacy error
+labels with numeric statusCode. Message text alone is never evidence. HEAD400
+uses an authorized info GET before confirming absence. New probe receipts add
+nullable effectiveStatusOver/errorCodeOver; legacy six-field records remain
+immutable. Unknown outcomes retain all charges and cannot retry the same job.
+Sources:
+[codes](https://github.com/supabase/storage/blob/master/src/internal/errors/codes.ts)
+and
+[error handler](https://github.com/supabase/storage/blob/master/src/http/error-handler.ts).
+These changes provide no actual capacity measurement or activation.
+
+## Retained incomplete probe closure (#192)
+
+The privileged operator may call
+`azcade_builder.close_incomplete_storage_probe(job_uuid,
+'incomplete_provider_evidence')`
+only after a claimed probe stored its final unknown report and upload policy
+remains disabled. Browser and service roles cannot execute this invoker command
+or write its immutable closure ledger. The policy row serializes closure with
+admissions. Revocation of the original worker is a separate operator action.
+
+Closure records abandonment of incomplete evidence, never verified capacity,
+physical object absence, token revocation or cleanup. Original evidence, object
+IDs and the entire `2*(B+1)` charge remain unchanged. The old job cannot run
+again. Only a new operator-provisioned job may claim, under the same global
+budget including every retained charge. Unreported/in-flight and other unclosed
+unknown probes still block admissions. No provider operation or policy
+activation occurs here.
+
+Run `supabase/tests/storage_probe_closures.sql` in the disposable PostgreSQL
+procedure above. It rolls back synthetic fixtures and checks operator-only
+privileges, eligibility, idempotence, immutable history and charges, global
+budget equality/one byte over, and rejection of the original job after closure.
+These are SQL checks, not hosted recovery or provider acceptance.

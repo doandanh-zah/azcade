@@ -102,3 +102,35 @@ Deno.test('receipt outcome and verified constraints reject coercion', () => {
     assert(rejected)
   }
 })
+
+Deno.test('actual400 requires effective413 and known code, legacy receipts preserved', () => {
+  const legacy = {
+    outcome: 'verified',
+    observedCap: 8,
+    statusB: 200,
+    bytesB: 8,
+    statusOver: 413,
+    bytesOver: 0,
+  }
+  capacityEvidence(legacy)
+  capacityEvidence({
+    ...legacy,
+    statusOver: 400,
+    effectiveStatusOver: 413,
+    errorCodeOver: 'EntityTooLarge',
+  })
+  for (
+    const extra of [{ effectiveStatusOver: null, errorCodeOver: null }, {
+      effectiveStatusOver: 413,
+      errorCodeOver: ['EntityTooLarge'],
+    }]
+  ) {
+    let rejected = false
+    try {
+      capacityEvidence({ ...legacy, statusOver: 400, ...extra })
+    } catch {
+      rejected = true
+    }
+    if (!rejected) throw Error('Invalid envelope accepted')
+  }
+})
