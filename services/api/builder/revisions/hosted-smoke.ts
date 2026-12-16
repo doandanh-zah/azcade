@@ -10,11 +10,13 @@ const receipt: {
   gameIds: string[]
   revisionIds: string[]
   etags: string[]
+  etagObservations: ETagObservation[]
 } = {
   builderIds: [],
   gameIds: [],
   revisionIds: [],
   etags: [],
+  etagObservations: [],
 }
 class Failure extends Error {
   constructor(readonly step: string, readonly status = 0) {
@@ -139,11 +141,33 @@ async function rejected(
   }
   throw new Failure(step)
 }
+type ETagObservation = {
+  revisionId: string
+  version: number
+  kind: 'missing' | 'weakMatching' | 'strongMatching' | 'other'
+  matchesExpected: boolean
+}
+function observeETag(etag: string | null, revision: Revision): ETagObservation {
+  const expected = `"revision:${revision.id}:${revision.version}"`
+  const kind = etag === null
+    ? 'missing'
+    : etag === expected
+    ? 'strongMatching'
+    : etag === `W/${expected}`
+    ? 'weakMatching'
+    : 'other'
+  return {
+    revisionId: revision.id,
+    version: revision.version,
+    kind,
+    matchesExpected: kind === 'strongMatching',
+  }
+}
 function tag(etag: string | null, revision: Revision) {
-  check(
-    etag === `"revision:${revision.id}:${revision.version}"`,
-    'revision-etag',
-  )
+  const observation = observeETag(etag, revision)
+  receipt.etagObservations.push(observation)
+  check(observation.matchesExpected, 'revision-etag')
+  check(etag !== null, 'revision-etag')
   receipt.etags.push(etag)
   return etag
 }
@@ -635,6 +659,48 @@ async function writeReceipt() {
   await Deno.chmod(path, 0o600)
 }
 // Synthetic helper tests only, no hosted acceptance or network execution.
+Deno.test('offline ETag observations classify without retaining unsafe headers', () => {
+  const revision = {
+    id: '00000000-0000-4000-8000-000000000001',
+    version: 1,
+  } as Revision
+  const expected = `"revision:${revision.id}:1"`
+  const before = receipt.etagObservations.length
+  for (
+    const [value, kind] of [
+      [null, 'missing'],
+      [`W/${expected}`, 'weakMatching'],
+      [expected, 'strongMatching'],
+      ['Bearer unsafe-header-content', 'other'],
+      ['', 'other'],
+    ] as const
+  ) {
+    const observation = observeETag(value, revision)
+    check(observation.kind === kind, 'offline-etag-kind')
+    check(
+      observation.matchesExpected === (kind === 'strongMatching'),
+      'offline-etag-match',
+    )
+    check(
+      !JSON.stringify(observation).includes('unsafe-header-content'),
+      'offline-etag-private',
+    )
+    let accepted = false
+    try {
+      tag(value, revision)
+      accepted = true
+    } catch (error) {
+      check(error instanceof Failure, 'offline-etag-failure')
+    }
+    check(accepted === (kind === 'strongMatching'), 'offline-etag-strict')
+    check(
+      receipt.etagObservations.length === before + 1,
+      'offline-etag-before-assert',
+    )
+    receipt.etagObservations.splice(before)
+  }
+  receipt.etags.length = 0
+})
 Deno.test('offline helpers reject wrong successful statuses and unrevoked logout', async () => {
   const before = results.length
   const mustFail = async (operation: Promise<unknown>) => {
@@ -718,6 +784,7 @@ if (import.meta.main) {
         step: error instanceof Failure ? error.step : 'transport-or-client',
         status: error instanceof Failure ? error.status : 0,
         results,
+        etagObservations: receipt.etagObservations,
       }),
     )
     Deno.exitCode = 1

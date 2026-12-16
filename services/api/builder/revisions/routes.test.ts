@@ -64,6 +64,11 @@ Deno.test({
       const headers = new Headers(init?.headers)
       headers.set('Origin', env.BUILDER_PORTAL_ORIGIN)
       const response = await fetch(url, { ...init, headers })
+      if (!url.includes('/auth/')) {
+        assert(
+          response.headers.get('cache-control') === 'no-store, no-transform',
+        )
+      }
       if (url.endsWith('/verify') && response.ok) {
         tokens.push((await response.clone().json()).token)
       }
@@ -86,6 +91,7 @@ Deno.test({
         },
         body,
       })
+      assert(response.headers.get('cache-control') === 'no-store, no-transform')
       const data = await response.text()
       return { status: response.status, data, headers: response.headers }
     }
@@ -118,6 +124,9 @@ Deno.test({
       const created = await a.createGame({ name: 'Private draft' }, 'create')
       assert(created.status === 201 && created.etag)
       const { game, revision } = created.data
+      assert(created.etag === `"revision:${revision.id}:1"`)
+      const initial = await a.revision(game.id, revision.id)
+      assert(initial.etag === created.etag)
       assert(
         revision.artifact === null && revision.predecessorRevisionId === null,
       )
@@ -185,7 +194,8 @@ Deno.test({
         headers,
       )
       assert(
-        patch.status === 200 && patch.headers.get('etag') !== created.etag,
+        patch.status === 200 &&
+          patch.headers.get('etag') === `"revision:${revision.id}:2"`,
       )
       const replay = await raw(
         path,
@@ -217,6 +227,14 @@ Deno.test({
         })).status === 409,
       )
       const tag = (await a.revision(game.id, revision.id)).etag
+      for (const invalid of [`W/${tag}`, '*', `${tag}, ${tag}`]) {
+        assert(
+          (await raw(path, tokens[0], 'PATCH', JSON.stringify(changed), {
+            'Idempotency-Key': crypto.randomUUID(),
+            'If-Match': invalid,
+          })).status === 409,
+        )
+      }
       const race = await Promise.all(
         ['r1', 'r2'].map((key) =>
           raw(path, tokens[0], 'PATCH', JSON.stringify(changed), {
@@ -258,7 +276,7 @@ Deno.test({
         })).status === 403,
       )
       assert(
-        patch.headers.get('cache-control') === 'no-store' &&
+        patch.headers.get('cache-control') === 'no-store, no-transform' &&
           patch.headers.get('vary') === 'Origin',
       )
       // Persisted review fixture only, no upload/review-write endpoint is enabled.
