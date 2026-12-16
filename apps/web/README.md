@@ -135,7 +135,8 @@ revision. Uncertain mutations retain their original key/body/ETag for explicit
 Retry. Conflict keeps the input until explicit Reload. Owner data is cleared
 on logout/session invalidation, and no write retries automatically.
 
-The first integration is a draft editor: approved artwork selection, successor
-actions and revision deep links remain follow-up work before complete editor
-acceptance. Upload, submit, publication and Turnkey remain inactive. Controlled
+The editor includes curated asset role selection, server-guarded successor
+creation and owned revision links. Artifact and review history are read-only;
+revision identifiers are never inferred from concurrency versions. Upload, submit,
+publication and Turnkey remain inactive. Controlled
 controller tests are not real browser-wallet or hosted form acceptance.

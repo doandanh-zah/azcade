@@ -11,7 +11,7 @@ test('full PATCH preserves all metadata keys and opaque ETag',async()=>{
  const {model,calls}=fixture();await model.open('game');await model.save({...metadata,name:' Changed '});assert.equal(calls[0][1].etag,'"opaque"');assert.deepEqual(Object.keys(calls[0][1].body.metadata),Object.keys(metadata));assert.equal(calls[0][1].body.metadata.name,'Changed');
 });
 test('uncertain write retry retains original body, key and ETag',async()=>{
- const {model,api}=fixture();const calls=[];api.mutate=async(action,op)=>{calls.push(structuredClone(op));if(calls.length===1)throw Error('network');return {data:revision};};await model.open('game');await model.save({...metadata,name:'First'});await model.save({...metadata,name:'Second'});assert.deepEqual(calls[0],calls[1]);
+ const {model,api}=fixture();const calls=[];api.mutate=async(action,op)=>{calls.push(structuredClone(op));if(calls.length===1)throw Error('network');return {data:revision};};await model.open('game');await model.save({...metadata,name:'First'});await model.save({...metadata,name:'Second'});assert.equal(calls.length,1);assert.equal(model.snapshot().revision.metadata.name,'First');await model.action('retry');assert.deepEqual(calls[0],calls[1]);
 });
 test('409 preserves input until deliberate reload',async()=>{
  const {model,api}=fixture();api.mutate=async()=>{throw {status:409};};await model.open('game');await model.save({...metadata,name:'Unsaved'});assert.equal(model.snapshot().revision.metadata.name,'Unsaved');await model.action('reload');assert.equal(model.snapshot().revision.metadata.name,'Synthetic');
@@ -24,4 +24,10 @@ test('failed parallel read clears busy and offers explicit recovery',async()=>{
 });
 test('429 minimum delay prevents immediate requests',async()=>{
  const {model,api}=fixture();let count=0;api.games=async()=>{count++;throw {status:429,retryAfter:'60'};};await model.list();await model.list();assert.equal(count,1);
+});
+test('confirmed create with failed refresh retains the new resource for read recovery',async()=>{
+ const {model,api}=fixture();api.createGame=async()=>({data:{game:{id:'created'},revision}});api.game=async()=>{throw Error('offline');};await model.create('Synthetic');assert.equal(model.snapshot().game.id,'created');assert.equal(model.snapshot().refreshRequired,true);assert.match(model.render(),/Saved, but/);
+});
+test('readonly navigation capture cannot erase disabled selections',async()=>{
+ const {model,api}=fixture();api.revision=async()=>({data:{...revision,submittedAt:'synthetic',review:{state:'approved',feedback:[]},metadata:{...metadata,category:'action'}},etag:'"x"'});await model.open('game');model.capture({name:'Tampered'});assert.equal(model.snapshot().revision.metadata.category,'action');
 });

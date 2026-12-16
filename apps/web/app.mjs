@@ -256,7 +256,7 @@ function submission(id) {
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
 function render() {
-  const route = parseRoute(location.hash, [...state.games, ...publicationExamples]);
+  const route = realAuth && location.hash.startsWith("#/game/") ? {page:"dashboard"} : parseRoute(location.hash, [...state.games, ...publicationExamples]);
   const pages = {
     landing,
     quickstart,
@@ -281,6 +281,7 @@ app.addEventListener("submit", async event => {
   const values = Object.fromEntries(new FormData(form));
   if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
   else await drafts.save(values);
+  history.replaceState(null,"",drafts.destination());
 });
 app.addEventListener("input", event => {
   const form = event.target.closest('[data-workspace-form="create"]');
@@ -289,12 +290,12 @@ app.addEventListener("input", event => {
 app.addEventListener("click", async (event) => {
   if (realAuth) {
     const owned = event.target.closest("[data-owned-game]");
-    if (owned?.dataset.ownedGame) { await drafts.open(owned.dataset.ownedGame); return; }
+    if (owned?.dataset.ownedGame) { await drafts.open(owned.dataset.ownedGame); history.replaceState(null,"",drafts.destination()); return; }
     const workspace = event.target.closest("[data-workspace-action]");
     if (workspace?.dataset.workspaceAction) {
       const form = app.querySelector('[data-workspace-form="metadata"]');
       if (form) drafts.capture(Object.fromEntries(new FormData(form)));
-      await drafts.action(workspace.dataset.workspaceAction); return;
+      await drafts.action(workspace.dataset.workspaceAction); history.replaceState(null,"",drafts.destination()); return;
     }
   }
   const target = event.target.closest("[data-action]");
@@ -355,7 +356,12 @@ app.addEventListener("change", (event) => {
     document.querySelector("#preview")?.focus();
   }
 });
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", async () => {
+  if (realAuth && controller.signedIn()) {
+    const match = /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|builds|review)$/.exec(location.hash);
+    if (match) { await drafts.open(decodeURIComponent(match[1]),decodeURIComponent(match[2])); drafts.action(match[3]); }
+    else if (location.hash === "#/dashboard") await drafts.list();
+  }
   window.scrollTo(0, 0);
   render();
   document.querySelector("#main")?.focus({ preventScroll: true });
