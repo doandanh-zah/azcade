@@ -59,7 +59,7 @@ export function studioLogin({ busy = false, message = "" } = {}) {
 }
 export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
   const normalized = name.normalize("NFC").trim();
-  return `<main id="main" tabindex="-1" class="st-login st-light st-create"><section>${link("dashboard", "← Back to My games")}<h1>Create a new game</h1><p>Create a private initial draft. You can complete your store listing and APK later.</p>${notice}<form data-workspace-form="create"><label>Game name<input name="name" value="${escape(name)}" required${busy ? " disabled" : ""}></label><p class="gw-helper">${[...normalized].length} / 80 • Required</p><div class="st-actions">${link("dashboard", "Cancel")}<button class="st-button st-primary" type="submit"${busy || !normalized || [...normalized].length > 80 ? " disabled" : ""}>Create draft</button></div></form></section></main>`;
+  return `<main id="main" tabindex="-1" class="st-login st-light st-create"><section><button class="st-button" data-workspace-action="cancel">← Back to My games</button><h1>Create a new game</h1><p>Create a private initial draft. You can complete your store listing and APK later.</p>${notice}<form data-workspace-form="create"><label>Game name<input name="name" value="${escape(name)}" required${busy ? " disabled" : ""}></label><p class="gw-helper">${[...normalized].length} / 80 • Required</p><div class="st-actions"><button class="st-button" type="button" data-workspace-action="cancel">Cancel</button><button class="st-button st-primary" type="submit"${busy || !normalized || [...normalized].length > 80 ? " disabled" : ""}>Create draft</button></div></form></section></main>`;
 }
 function account(identity, expiresAt, now) {
   const minutes = expiresAt

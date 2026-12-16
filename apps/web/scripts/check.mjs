@@ -41,7 +41,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root,"public-pages.test.mjs"), resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
+  ["--test", resolve(root,"studio.test.mjs"), resolve(root,"owned-games.test.mjs"), resolve(root,"public-pages.test.mjs"), resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);

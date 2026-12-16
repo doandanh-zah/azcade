@@ -1,3 +1,4 @@
+import {renderStudio,studioHeader,studioLogin,studioCreate} from "./studio.mjs";
 import {publicRoute, renderPublic} from "./public-pages.mjs";
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -16,7 +17,7 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
   const controller = { crud: {games:async()=>({data:[]})}, signedIn: () => active, retryAt: () => cooldown ? Date.now() + 60000 : 0,
     async signIn() { verifies++; if (failure) throw Error('cancelled'); active = true; return { builder: { wallet: '1'.repeat(32) } }; },
     async logout() { active = false; logouts++; if (failure || logoutFailure) throw Error('network'); return logoutResult; } };
-  const context = { publicRoute, renderPublic, ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
+  const context = {renderStudio,studioHeader,studioLogin,studioCreate, publicRoute, renderPublic, ...state, createDraftWorkspace, document, location, navigator: {}, Date, setTimeout() {}, setInterval(fn) { ticks = fn; }, requestAnimationFrame() {},
     window: { fetch() { throw Error('unexpected API request'); }, addEventListener() {}, scrollTo() {} },
     isBuilderOrigin, createBuilderWalletController: () => controller,
     discoverBuilderWallets: () => ({ get: () => wallet ? [{ name: 'Phantom' }] : [] }),
@@ -27,7 +28,7 @@ function portal({ real = true, wallet = true, failure = false, cooldown = false,
     expire() { active = false; ticks(); }, counts: () => ({ verifies, logouts }) };
 }
 test('stable portal authenticates, hides mock data and revokes logout', async () => {
-  const page = portal(); assert.match(page.html(), />Login</);
+  const page = portal(); assert.match(page.html(), /Login/);
   await page.click('signin'); assert.match(page.html(), /My games/);
   assert.doesNotMatch(page.html(), /New submission|Comet Courier|Block Bloom|Publication previews/);
   await page.click('new'); assert.equal(page.counts().verifies, 1);
@@ -43,8 +44,8 @@ test('missing provider, cancellation and cooldown never become mock success', as
 });
 test('session invalidation clears identity; preview stays explicitly mock', async () => {
   const page = portal(); await page.click('signin'); page.expire(); assert.match(page.html(), /session ended/);
-  const demo = portal({ real: false }); assert.match(demo.html(), />Login</);
-  await demo.click('signin'); assert.equal(demo.counts().verifies, 0); assert.match(demo.html(), /Publication previews/);
+  const demo = portal({ real: false }); assert.match(demo.html(), /Login/);
+  await demo.click('signin'); assert.equal(demo.counts().verifies, 0); assert.match(demo.html(), /MOCK preview/);
 });
 test('logout claims revocation only with explicit server confirmation', async () => {
   for (const logoutResult of [null, {}, { data: { revoked: false } }]) {
