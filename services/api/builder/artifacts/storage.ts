@@ -211,7 +211,7 @@ export function createPrivateStorage(
       ['encrypt', 'decrypt'],
     )
   }
-  function validateGrant(grant: UploadGrant, uploadId: string) {
+  function validateGrant(grant: UploadGrant, uploadId: string, replay = false) {
     let url: URL
     try {
       url = new URL(grant.uploadUrl)
@@ -236,7 +236,7 @@ export function createPrivateStorage(
       typeof exp === 'number' && Number.isSafeInteger(exp) &&
         exp * 1000 <= 8640000000000000 &&
         new Date(exp * 1000).toISOString() === grant.expiresAt &&
-        exp * 1000 > now(),
+        (replay || exp * 1000 > now()),
     )
   }
   return {
@@ -322,7 +322,7 @@ export function createPrivateStorage(
           uploadUrl: new TextDecoder().decode(plaintext),
           expiresAt: binding.expiresAt,
         }
-        validateGrant(grant, binding.uploadId)
+        validateGrant(grant, binding.uploadId, true)
         return grant
       } catch {
         throw new StorageFailure('invalid')

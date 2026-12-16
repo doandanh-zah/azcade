@@ -109,6 +109,39 @@ credential permissions. Independent PR review and operational capacity
 verification remain separate prerequisites. This work grants no merge,
 deployment or activation.
 
+## Durable grant store (#173)
+
+`grants.ts` is an inactive command adapter, not an HTTP endpoint. Apply
+`20261216073000_artifact_grants.sql` after existing migrations. A committed,
+immutable private command claims issuance once, increments revision version and
+reserves full staging/copy headroom atomically. Authorization locks the session,
+policy, identity and game in that order, rechecking database time after waits.
+Provider signing runs after commit. A concurrent replay without a sealed grant,
+a provider rejection/timeout, lost response, crash or failed persistence is an
+uncertain command: return PILOT_NOT_ACTIVE and retain all charges. It cannot
+renew or retry issuance. Operator reconciliation remains future work.
+
+A narrowly guarded one-time seal writes only encrypted original grant and actual
+provider expiry. Copy remains unresolved, so placeholder expiry never frees
+active count or bytes. Receipts store upload UUID only; replay reconstructs the
+original response after current auth/ownership checks, before stale ETag
+checking. Expired sealed grants replay unchanged, without provider I/O or
+renewed authority. Fresh signing and sealing still require an unexpired grant.
+No artifact is allocated.
+
+Run the four foundation tasks plus Storage tests. Native grant tests require a
+fresh disposable PostgreSQL database with loopback-only host trust, SSD data and
+socket, and AZCADE_TEST_DATABASE_URL pointing to that database (tests reset its
+private schema). Run
+`deno test --allow-env --allow-read=supabase/migrations
+--allow-net=127.0.0.1:<port> --config supabase/functions/api/deno.json
+services/api/builder/artifacts/grants.test.ts`.
+Native SQL boundary fixtures in `supabase/tests/builder_artifacts.sql` remain
+the quota acceptance baseline. Mock provider tests prove no actual provider
+capacity or upload acceptance. HTTP wiring, finalize, copy/recovery, worker
+completion and activation remain separate. Do not enable upload policy from this
+implementation.
+
 ## Operator capacity ledger (#177)
 
 `storage_probes` provisions fixed jobs only for azcade-dev and the private
