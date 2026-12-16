@@ -121,3 +121,7 @@ artwork chooser interaction for the hosted controller task (#205). Those control
 must be completed and composition-tested before claiming the full approved UI is
 ready. Artifact failures currently use generic fixed copy; proposed security-code
 mapping waits for its owning contract PR to merge.
+
+Theme selectors currently preserve raw server theme keys. The integration task
+(#205) must map them to the existing approved friendly labels without changing
+the submitted key.
