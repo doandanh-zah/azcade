@@ -157,6 +157,12 @@
   width: 100%;
   max-width: calc(var(--web-dimension-n1200) + var(--web-dimension-n96));
 }
+.st-main > h2 {
+  margin: var(--web-dimension-n32) 0 var(--web-dimension-n12);
+}
+.st-main > h2 + .st-account {
+  margin-top: var(--web-dimension-n16);
+}
 .st-title {
   display: flex;
   align-items: flex-start;
@@ -166,6 +172,10 @@
 }
 .st-title p {
   margin: 0;
+}
+.st-title .st-button {
+  flex-shrink: 0;
+  white-space: nowrap;
 }
 .st-table-wrap {
   width: 100%;
@@ -497,8 +507,9 @@
     padding: var(--web-dimension-n24);
   }
   .st-title {
-    align-items: center;
-    gap: var(--web-dimension-n12);
+    flex-direction: column;
+    align-items: flex-start;
+    gap: var(--web-dimension-n16);
   }
   .st-title p {
     font-size: var(--web-dimension-n12);
@@ -507,6 +518,16 @@
 
 .st-create > section {
   width: calc(var(--web-dimension-n440) + var(--web-dimension-n40));
+}
+.st-create section > .st-back {
+  width: auto;
+  margin-bottom: var(--web-dimension-n20);
+}
+.st-notice {
+  margin: var(--web-dimension-n16) 0;
+}
+.st-notice p {
+  margin: 0 0 var(--web-dimension-n12);
 }
 
 .st-mobile-nav,

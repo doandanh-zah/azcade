@@ -79,7 +79,7 @@ async function authenticate(action) {
       expiresAt = result.expiresAt;
       authMessage = "Signed in.";
       await drafts.list();
-      location.hash = "#/studio";
+      history.replaceState(null, "", "#/studio");
     }
   } catch (error) {
     identity = null;
@@ -336,19 +336,23 @@ function render() {
     const snapshot = realAuth ? drafts.snapshot() : {};
     const mockIdentity = { wallet: "MOCK-preview" };
     let body;
+    const inGameWorkspace =
+      realAuth &&
+      connected &&
+      location.hash.startsWith("#/game/") &&
+      Boolean(snapshot.game) &&
+      !snapshot.creating;
     if (!connected)
       body = studioLogin({ busy: blocked(), message: authMessage });
-    else if (
-      realAuth &&
-      location.hash.startsWith("#/game/") &&
-      snapshot.game &&
-      !snapshot.creating
-    )
-      body = drafts.render();
+    else if (inGameWorkspace) body = drafts.render();
     else if (studioView === "new") {
       const pending = realAuth && drafts.presentation().pending;
-      const notice = snapshot.message
-        ? `<p role="status">${escape(snapshot.message)}</p>${pending ? '<button class="st-button" data-workspace-action="retry">Retry same save</button>' : ""}`
+      const statusText = pending
+        ? snapshot.message ||
+          "An earlier write is unconfirmed. Retry that same attempt before making another change."
+        : snapshot.message;
+      const notice = statusText
+        ? `<div class="st-notice"><p role="status">${escape(statusText)}</p>${pending ? `<button type="button" class="st-button" data-workspace-action="retry"${snapshot.busy ? " disabled" : ""}>Retry same save</button>` : ""}</div>`
         : "";
       body = studioCreate({
         name: snapshot.createName || "",
@@ -369,7 +373,8 @@ function render() {
       realAuth &&
       connected &&
       drafts.presentation().pending &&
-      studioView !== "new"
+      studioView !== "new" &&
+      !inGameWorkspace
     )
       body =
         '<section role="status"><p>A previous write is unconfirmed. Your input is preserved.</p><button class="st-button" data-workspace-action="retry">Retry same save</button></section>' +

@@ -7,6 +7,8 @@ const tokenCheck = spawnSync(process.execPath, [resolve(root, "../../docs/design
 if (tokenCheck.status) process.exit(tokenCheck.status);
 for (const file of [
   "public-pages.mjs", "draft-workspace.mjs", "game-workspace.mjs",
+  "studio.mjs",
+  "owned-games.mjs",
   "app.mjs",
   "state.mjs",
   "builder-client.mjs",
@@ -20,13 +22,13 @@ for (const file of [
   });
   if (result.status) process.exit(result.status);
 }
-const css = await readFile(resolve(root, "styles.css"), "utf8") + await readFile(resolve(root,"public.css"),"utf8");
+const css = await readFile(resolve(root, "styles.css"), "utf8") + await readFile(resolve(root, "public.css"), "utf8") + await readFile(resolve(root, "studio.css"), "utf8");
 const tokenCSS = await readFile(resolve(root, "dist/tokens.css"), "utf8");
 for (const match of css.matchAll(/var\((--[\w-]+)\)/g))
   if (!tokenCSS.includes(`${match[1]}:`))
     throw new Error(`Unknown token ${match[1]}`);
 if (/#[0-9a-f]{3,8}\b/i.test(css)) throw new Error("Use color tokens");
-for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "public.css", "state.mjs"]) {
+for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "public.css", "studio.mjs", "owned-games.mjs", "studio.css", "state.mjs"]) {
   if (/[\u2013\u2014]/.test(await readFile(resolve(root, file), "utf8")))
     throw new Error(`Long dash in ${file}`);
 }
