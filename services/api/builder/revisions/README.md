@@ -147,11 +147,21 @@ remains covered by the native #149 fixture until actual submit/review APIs
 exist; the hosted draft successor case correctly expects 409. Never seed fake
 hosted review records.
 
+Every successful operation requires its exact contract status (reads/PATCH and
+logout 200, creation/replay 201); logout also requires actual `revoked:true`.
+Every approved-origin builder response, including auth cooldown 429 and CRUD
+401/409 errors, must expose ETag and Retry-After, permit only the exact portal
+Origin without credentials or wildcard, vary by Origin and disable caching.
+Public health is exempt; deliberate rejected origins must have no allow-origin.
+Synthetic helper tests exercise wrong 2xx statuses, logout and CORS failures
+without network calls. They do not establish hosted acceptance.
+
 Run static checks without executing HTTP:
 
 ```bash
 export DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno"
 deno check --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
+deno test --cached-only --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
 deno lint --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
 deno fmt --check --config supabase/functions/api/deno.json services/api/builder/revisions/hosted-smoke.ts
 ```

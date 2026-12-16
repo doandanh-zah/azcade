@@ -42,7 +42,7 @@ let cooldownUsed = false
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 async function request(path: string, init: RequestInit = {}) {
   check(path.startsWith('/v1/'), 'request-path')
-  return await fetch(base + path, {
+  const response = await fetch(base + path, {
     ...init,
     redirect: 'error',
     credentials: 'omit',
@@ -50,16 +50,76 @@ async function request(path: string, init: RequestInit = {}) {
     headers: { Origin: origin, ...init.headers },
     signal: AbortSignal.timeout(20000),
   })
+  if (path.startsWith('/v1/dev/')) {
+    const sentOrigin = new Headers({ Origin: origin, ...init.headers }).get(
+      'Origin',
+    )
+    if (sentOrigin === origin) builderHeaders(response)
+    else {
+      check(
+        !response.headers.has('Access-Control-Allow-Origin'),
+        'bad-origin-no-cors',
+        response.status,
+      )
+    }
+  }
+  return response
 }
 async function expect(response: Response, status: number, step: string) {
   check(response.status === status, step, response.status)
   results.push({ step, status })
   return await response.json()
 }
-async function success<T>(operation: Promise<T>, step: string): Promise<T> {
+function exactStatus(
+  result: { status?: number } | null,
+  status: number,
+  step: string,
+) {
+  check(result?.status === status, step, result?.status)
+}
+function builderHeaders(response: Response) {
+  const headers = response.headers
+  const values = (name: string) =>
+    (headers.get(name) ?? '').toLowerCase().split(',').map((v) => v.trim())
+  check(
+    headers.get('Access-Control-Allow-Origin') === origin &&
+      !headers.has('Access-Control-Allow-Credentials'),
+    'actual-cors-origin',
+    response.status,
+  )
+  check(
+    values('Vary').includes('origin') &&
+      values('Cache-Control').includes('no-store'),
+    'actual-private-cache',
+    response.status,
+  )
+  const exposed = values('Access-Control-Expose-Headers')
+  check(
+    exposed.includes('etag') && exposed.includes('retry-after') &&
+      !exposed.includes('*'),
+    'actual-exposed-headers',
+    response.status,
+  )
+}
+async function success<T extends { status?: number } | null>(
+  operation: Promise<T>,
+  step: string,
+  status: number,
+): Promise<NonNullable<T>> {
   const result = await operation
-  results.push({ step, status: (result as { status?: number }).status ?? 200 })
+  exactStatus(result, status, step)
+  check(result, step)
+  results.push({ step, status })
   return result
+}
+async function logout(
+  operation: Promise<{ status: number; data: { revoked?: boolean } } | null>,
+  step: string,
+) {
+  const result = await operation
+  exactStatus(result, 200, step)
+  check(result?.data.revoked === true, 'logout-revoked')
+  results.push({ step, status: 200 })
 }
 async function rejected(
   operation: Promise<unknown>,
@@ -103,6 +163,7 @@ async function wallet() {
       check(input.startsWith(`${base}/v1/dev/`), 'client-target')
       const response = await request(input.slice(base.length), init)
       if (input.endsWith('/auth/verify') && response.ok) {
+        exactStatus(response, 200, 'verify-status')
         token = (await response.clone().json()).token
       }
       return response
@@ -129,6 +190,7 @@ async function wallet() {
         await pause(Math.min(60, seconds + 1) * 1000)
         challenge = await client.challenge(address)
       }
+      exactStatus(challenge, 200, 'challenge-status')
       const message = challenge.data.message
       check(
         typeof message === 'string' &&
@@ -219,7 +281,11 @@ async function run() {
   await owner.signIn()
   await other.signIn()
   const client = owner.client
-  const options = await success(client.metadataOptions(), 'metadata-options')
+  const options = await success(
+    client.metadataOptions(),
+    'metadata-options',
+    200,
+  )
   check(
     options.status === 200 && options.data.categories.length === 12 &&
       options.data.categories.every((v: { id: string; name: string }) =>
@@ -241,6 +307,7 @@ async function run() {
   const created = await success(
     client.createGame({ name }, createKey),
     'create',
+    201,
   )
   check(created.status === 201, 'create-status', created.status)
   const { game, revision } = created.data
@@ -278,6 +345,7 @@ async function run() {
   const replay = await success(
     client.createGame({ name }, createKey),
     'create-replay',
+    201,
   )
   check(
     canonicalJSON(replay) === canonicalJSON(created),
@@ -288,24 +356,28 @@ async function run() {
     409,
     'create-key-conflict',
   )
-  const list = await success(client.games(), 'list')
+  const list = await success(client.games(), 'list', 200)
   check(
     list.data.length === 1 && list.data[0].id === game.id,
     'list-no-duplicate',
   )
-  const detail = await success(client.game(game.id), 'detail')
+  const detail = await success(client.game(game.id), 'detail', 200)
   check(
     detail.data.game.id === game.id &&
       detail.data.revision.id === revision.id &&
       detail.data.livePublication === null,
     'detail-private',
   )
-  const revisions = await success(client.revisions(game.id), 'history')
+  const revisions = await success(client.revisions(game.id), 'history', 200)
   check(
     revisions.data.length === 1 && revisions.data[0].id === revision.id,
     'one-revision',
   )
-  const history = await success(client.review(game.id, revision.id), 'review')
+  const history = await success(
+    client.review(game.id, revision.id),
+    'review',
+    200,
+  )
   check(
     history.data.decisions.length === 0 &&
       history.data.review.feedback.length === 0 &&
@@ -313,7 +385,11 @@ async function run() {
       history.data.review.state === 'draft',
     'honest-empty-review',
   )
-  const read = await success(client.revision(game.id, revision.id), 'revision')
+  const read = await success(
+    client.revision(game.id, revision.id),
+    'revision',
+    200,
+  )
   check(tag(read.etag, read.data) === initialTag, 'initial-read-tag')
   const patchKey = crypto.randomUUID(),
     body = {
@@ -335,6 +411,7 @@ async function run() {
   const saved = await success(
     patch(body, patchKey, initialTag),
     'patch-replacement',
+    200,
   )
   check(
     saved.status === 200 && saved.data.version === 2 &&
@@ -345,6 +422,7 @@ async function run() {
   const savedReplay = await success(
     patch(body, patchKey, initialTag),
     'patch-replay-before-stale',
+    200,
   )
   check(
     canonicalJSON(savedReplay) === canonicalJSON(saved),
@@ -423,6 +501,7 @@ async function run() {
   const delayedCreateReplay = await success(
     client.createGame({ name }, createKey),
     'create-replay-after-patch',
+    201,
   )
   check(
     canonicalJSON(delayedCreateReplay) === canonicalJSON(created),
@@ -431,6 +510,7 @@ async function run() {
   const latest = await success(
     client.revision(game.id, revision.id),
     'latest-after-replay',
+    200,
   )
   check(
     latest.data.version === 2 && latest.etag === currentTag &&
@@ -449,7 +529,8 @@ async function run() {
   const winners = attempts.filter((v) => v.status === 'fulfilled')
   const losers = attempts.filter((v) => v.status === 'rejected')
   check(
-    winners.length === 1 && losers.length === 1 &&
+    winners.length === 1 && winners[0].status === 'fulfilled' &&
+      winners[0].value.status === 200 && losers.length === 1 &&
       losers[0].status === 'rejected' && losers[0].reason.status === 409,
     'concurrent-one-winner',
   )
@@ -460,6 +541,7 @@ async function run() {
   const final = await success(
     client.revision(game.id, revision.id),
     'latest-concurrent',
+    200,
   )
   check(
     final.data.version === 3 && winners[0].status === 'fulfilled' &&
@@ -476,7 +558,7 @@ async function run() {
     409,
     'draft-successor-conflict',
   )
-  const otherList = await success(other.client.games(), 'other-owner-list')
+  const otherList = await success(other.client.games(), 'other-owner-list', 200)
   check(otherList.data.length === 0, 'other-owner-empty')
   for (
     const [step, operation] of [
@@ -526,7 +608,7 @@ async function run() {
     'absent-patch',
   )
   const captured = owner.token()
-  await success(client.logout(), 'owner-logout')
+  await logout(client.logout(), 'owner-logout')
   check(!client.signedIn(), 'signed-out')
   await expect(
     await raw('GET', '/v1/dev/games', undefined, undefined, captured),
@@ -538,7 +620,7 @@ async function run() {
     401,
     'revoked-mutation',
   )
-  await success(other.client.logout(), 'other-logout')
+  await logout(other.client.logout(), 'other-logout')
 }
 async function writeReceipt() {
   const root = Deno.env.get('AZCADE_SSD_ROOT')
@@ -552,6 +634,75 @@ async function writeReceipt() {
   })
   await Deno.chmod(path, 0o600)
 }
+// Synthetic helper tests only, no hosted acceptance or network execution.
+Deno.test('offline helpers reject wrong successful statuses and unrevoked logout', async () => {
+  const before = results.length
+  const mustFail = async (operation: Promise<unknown>) => {
+    try {
+      await operation
+    } catch (error) {
+      check(error instanceof Failure, 'offline-failure-type')
+      return
+    }
+    throw new Failure('offline-missing-failure')
+  }
+  await mustFail(success(Promise.resolve({ status: 202 }), 'offline-read', 200))
+  await mustFail(
+    success(Promise.resolve({ status: 200 }), 'offline-create', 201),
+  )
+  await mustFail(success(Promise.resolve({}), 'offline-missing-status', 200))
+  await mustFail(
+    logout(Promise.resolve({ status: 200, data: {} }), 'offline-logout'),
+  )
+  await mustFail(
+    logout(
+      Promise.resolve({ status: 202, data: { revoked: true } }),
+      'offline-logout-status',
+    ),
+  )
+  check(results.length === before, 'offline-no-false-success')
+  await success(Promise.resolve({ status: 200 }), 'offline-exact-read', 200)
+  await success(Promise.resolve({ status: 201 }), 'offline-exact-create', 201)
+  await logout(
+    Promise.resolve({ status: 200, data: { revoked: true } }),
+    'offline-exact-logout',
+  )
+  check(results.length === before + 3, 'offline-exact-results')
+  results.splice(before)
+})
+Deno.test('offline CORS helper requires browser-readable private error responses', () => {
+  const valid = {
+    'Access-Control-Allow-Origin': origin,
+    'Access-Control-Expose-Headers': 'ETag, Retry-After',
+    Vary: 'Accept-Encoding, Origin',
+    'Cache-Control': 'no-store',
+  }
+  for (const status of [200, 401, 409, 429]) {
+    builderHeaders(new Response(null, { status, headers: valid }))
+    for (
+      const [name, value] of [
+        ['Access-Control-Allow-Origin', '*'],
+        ['Access-Control-Allow-Credentials', 'true'],
+        ['Access-Control-Expose-Headers', 'ETag'],
+        ['Access-Control-Expose-Headers', 'Retry-After'],
+        ['Access-Control-Expose-Headers', '*'],
+        ['Vary', 'Accept-Encoding'],
+        ['Cache-Control', 'public'],
+      ]
+    ) {
+      let failed = false
+      try {
+        builderHeaders(
+          new Response(null, { status, headers: { ...valid, [name]: value } }),
+        )
+      } catch (error) {
+        check(error instanceof Failure, 'offline-cors-failure-type')
+        failed = true
+      }
+      check(failed, 'offline-cors-missing-failure')
+    }
+  }
+})
 if (import.meta.main) {
   try {
     // Validate receipt permissions before any traffic.
