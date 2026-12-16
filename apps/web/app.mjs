@@ -1,5 +1,5 @@
 import { createDraftWorkspace } from "./draft-workspace.mjs";
-import { builderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
+import { isBuilderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
 import {
   createState,
   newDraft,
@@ -14,7 +14,7 @@ import {
 import { iconPaths } from "./icons.mjs";
 const app = document.querySelector("#app");
 let state = createState();
-const realAuth = location.origin === builderOrigin;
+const realAuth = isBuilderOrigin(location.origin);
 const registry = realAuth ? discoverBuilderWallets(window) : null;
 const controller = realAuth ? createBuilderWalletController({ origin: location.origin, fetch: window.fetch.bind(window) }) : null;
 const drafts = realAuth ? createDraftWorkspace({api:controller.crud,changed:() => render()}) : null;
