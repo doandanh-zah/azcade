@@ -3,6 +3,7 @@ import {
   boundedCommand,
   inspectApk,
   InspectionFailure,
+  rejectNativeFailure,
   sandboxProfile,
 } from './inspect.ts'
 
@@ -64,10 +65,15 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
       version: number,
       name = 'org.azcade.fixture',
       key = 'key.p12',
+      versionName = `${version}.0`,
     ) => {
       await Deno.writeTextFile(
         dir + '/AndroidManifest.xml',
-        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${name}" android:versionCode="${version}" android:versionName="${version}.0"><uses-sdk android:minSdkVersion="26"/><application android:hasCode="false"/></manifest>`,
+        `<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="${name}" android:versionCode="${version}" android:versionName="${
+          versionName.replaceAll('\\', '\\\\').replaceAll('&', '&amp;')
+            .replaceAll('"', '&quot;')
+            .replaceAll('<', '&lt;')
+        }"><uses-sdk android:minSdkVersion="26"/><application android:hasCode="false"/></manifest>`,
       )
       const apk = dir + '/v' + version + name + '.apk'
       await run(build + '/aapt2', [
@@ -114,6 +120,21 @@ Deno.test('native signed APK identity, replacement bindings and hostile bytes', 
       first.packageName === 'org.azcade.fixture' && first.versionCode === 1 &&
         first.versionName === '1.0',
     )
+    for (
+      const versionName of [
+        "1.0' forged",
+        '1.0" quoted',
+        '1.0\\backslash',
+        '版本 १.० thử',
+        "1.0' platformBuildVersionName='forged",
+      ]
+    ) {
+      const special = await request(
+        await fixture(9, 'org.azcade.fixture', 'key.p12', versionName),
+      )
+      const identity = await inspectApk(special)
+      assert(identity.versionName === versionName)
+    }
     const second = await inspectApk({
       ...await request(await fixture(2)),
       prior: first,
@@ -249,6 +270,46 @@ Deno.test('actual sandbox denies network, synthetic canary reads and writes outs
       await server.shutdown()
     }
     assert((await run('/usr/bin/env', [])).text === '')
+  } finally {
+    await Deno.remove(dir, { recursive: true })
+  }
+})
+
+Deno.test('actual native Java heap exhaustion and launch failure remain unavailable', async () => {
+  const dir = await Deno.makeTempDir({ dir: root, prefix: '.resource169-' })
+  try {
+    const source = dir + '/ResourceProbe.java'
+    await Deno.writeTextFile(
+      source,
+      'class ResourceProbe { public static void main(String[] args) { byte[] data = new byte[100_000_000]; System.out.println(data.length); } }',
+    )
+    const profile = sandboxProfile(dir + '/unused.apk', dir)
+    for (
+      const args of [[
+        '-Xmx32m',
+        '-XX:-UsePerfData',
+        `-Djava.io.tmpdir=${dir}`,
+        `-Duser.home=${dir}`,
+        source,
+      ], ['-Xmx1m', '-version']]
+    ) {
+      const result = await boundedCommand('/usr/bin/sandbox-exec', [
+        '-p',
+        profile,
+        java + '/bin/java',
+        ...args,
+      ], { TMPDIR: dir, LANG: 'C', LC_ALL: 'C' })
+      assert(!result.success)
+      assert(/OutOfMemoryError|Too small maximum heap/.test(result.text))
+      await rejects(
+        () => rejectNativeFailure(result.text, 'manifest'),
+        'unavailable',
+      )
+      await rejects(
+        () => rejectNativeFailure(result.text, 'signature'),
+        'unavailable',
+      )
+    }
   } finally {
     await Deno.remove(dir, { recursive: true })
   }

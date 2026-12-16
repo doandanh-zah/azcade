@@ -18,10 +18,24 @@ byteLength, sha256, packageName, versionName, positive safe versionCode and
 exactly one signingCertificateSha256. Unknown manifest/signature formats fail
 closed; major version codes and certificate rotation are unsupported.
 
+`ManifestIdentity.java` uses AndroidBinXmlParser from the existing pinned
+apksigner JAR. Java 17 source-file launch compiles only this trusted helper in
+private scratch inside the same sandbox, never APK code. It validates root,
+attribute namespace/type/resource ID and rejects duplicate identity fields.
+Exact binary attribute strings use strict UTF-8 encoding and Base64 framing;
+quotes, backslashes and Unicode cannot inject alternate key/value fields.
+Human-readable aapt2 badging is not an identity source. The helper is a fourth
+source file authorized in the issue revision plan; no dependency was added.
+
 `InspectionFailure.code` separates retryable infrastructure `unavailable` from
 `path`, `size`, `hash`, `manifest`, `signature`, `package`, `signer`, `version`.
 Do not expose native output or paths in public errors. Unsupported hosts or
-changed/missing pinned tool binaries fail unavailable, without fallback.
+changed/missing pinned tool binaries fail unavailable, without fallback. Only
+exact helper `INVALID_MANIFEST` and the measured unsigned APK diagnostic are
+definitive native rejections. Unknown nonzero exits, compiler/launcher errors
+and resource exhaustion remain unavailable. Other invalid signature forms may
+therefore need investigation rather than a permanent failed-game classification.
+This intentionally conservative distinction never passes them.
 
 ## Measured local platform
 
@@ -63,9 +77,11 @@ keys and binaries stay in private SSD test directories and are removed in
 finally. They never use service credentials or real user APKs. Tests cover
 same-signer version increase, actual different-package/signer fixtures,
 unsigned/corrupt bytes, claim mismatches, path alias/escape, missing sandbox,
-time/output bounds, empty child env, canary denial and live loopback denial
-(with a successful unconfined control). This is native unit evidence, not full
-upload activation or a live provider end-to-end test.
+exact apostrophe/space, double-quote, backslash, Unicode and key-injection
+version names, real Java heap exhaustion/launch failure, time/output bounds,
+empty child env, canary denial and live loopback denial (with a successful
+unconfined control). This is native unit evidence, not full upload activation or
+a live provider end-to-end test.
 
 Current official references read for this implementation:
 [apksigner](https://developer.android.com/tools/apksigner) and

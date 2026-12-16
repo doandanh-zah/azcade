@@ -128,6 +128,22 @@ export async function boundedCommand(
   }
 }
 
+// Only measured, exact bad-byte diagnostics are definitive. Unknown nonzero exits
+// include resource exhaustion, launcher/compiler failures and infrastructure faults.
+export function rejectNativeFailure(
+  text: string,
+  stage: 'manifest' | 'signature',
+): never {
+  if (stage === 'manifest' && text === 'INVALID_MANIFEST\n') {
+    return fail('manifest')
+  }
+  if (
+    stage === 'signature' &&
+    text === 'DOES NOT VERIFY\nERROR: Missing META-INF/MANIFEST.MF\n'
+  ) return fail('signature')
+  return fail('unavailable')
+}
+
 async function digestFile(path: string): Promise<string> {
   const file = await Deno.open(path)
   const hash = createHash('sha256')
@@ -227,9 +243,10 @@ export async function inspectApk(input: InspectionInput): Promise<Identity> {
     const probe = await run('/usr/bin/true', [])
     if (!probe.success) return fail('unavailable')
     // Establish that both pinned tools initialize inside isolation before classifying bad bytes.
-    if (
-      !(await run(tools.aapt[0], ['version'])).text.includes('2.20-15087165')
-    ) return fail('unavailable')
+    const aaptVersion = await run(tools.aapt[0], ['version'])
+    if (!aaptVersion.success || !aaptVersion.text.includes('2.20-15087165')) {
+      return fail('unavailable')
+    }
     const javaArgs = [
       '-Xmx128m',
       '-XX:-UsePerfData',
@@ -242,18 +259,38 @@ export async function inspectApk(input: InspectionInput): Promise<Identity> {
     if (!version.success || version.text.trim() !== '0.9') {
       return fail('unavailable')
     }
-    const manifest = await run(tools.aapt[0], ['dump', 'badging', snapshot])
-    if (!manifest.success) return fail('manifest')
-    const packages = manifest.text.split('\n').filter((line) =>
-      line.startsWith('package:')
+    const helper = scratch + '/ManifestIdentity.java'
+    await Deno.writeTextFile(
+      helper,
+      await Deno.readTextFile(
+        new URL('./ManifestIdentity.java', import.meta.url),
+      ),
     )
-    if (packages.length !== 1) return fail('manifest')
-    const match =
-      /^package: name='([A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+)' versionCode='([1-9][0-9]*)' versionName='([^'\r\n]+)'(?: |$)/
-        .exec(packages[0])
+    const manifest = await run(tools.java[0], [
+      ...javaArgs.slice(0, 4),
+      '--class-path',
+      tools.signer[0],
+      helper,
+      snapshot,
+    ])
+    if (!manifest.success) {
+      return rejectNativeFailure(manifest.text, 'manifest')
+    }
+    const fields =
+      /^IDENTITY\n([A-Za-z0-9+/]*={0,2})\n([1-9][0-9]*)\n([A-Za-z0-9+/]*={0,2})\n$/
+        .exec(manifest.text)
+    if (!fields) return fail('unavailable')
+    const decode = (s: string) =>
+      new TextDecoder('utf-8', { fatal: true }).decode(
+        Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+      )
+    const packageName = decode(fields[1])
+    const versionName = decode(fields[3])
     if (
-      !match || !Number.isSafeInteger(Number(match[2])) ||
-      /versionCodeMajor=/.test(packages[0])
+      !/^[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*)+$/.test(
+        packageName,
+      ) ||
+      !Number.isSafeInteger(Number(fields[2])) || !versionName
     ) return fail('manifest')
     const signature = await run(tools.java[0], [
       ...javaArgs,
@@ -262,7 +299,9 @@ export async function inspectApk(input: InspectionInput): Promise<Identity> {
       '--print-certs',
       snapshot,
     ])
-    if (!signature.success) return fail('signature')
+    if (!signature.success) {
+      return rejectNativeFailure(signature.text, 'signature')
+    }
     const certs = [
       ...signature.text.matchAll(
         /^(?:Signer #1|V3\.0 Signer:) certificate SHA-256 digest: ([a-fA-F0-9]{64})$/gm,
@@ -275,9 +314,9 @@ export async function inspectApk(input: InspectionInput): Promise<Identity> {
     const identity: Identity = {
       byteLength: length,
       sha256,
-      packageName: match[1],
-      versionCode: Number(match[2]),
-      versionName: match[3],
+      packageName,
+      versionCode: Number(fields[2]),
+      versionName,
       signingCertificateSha256: certs[0][1].toLowerCase(),
     }
     if (input.prior) {
