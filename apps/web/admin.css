@@ -382,13 +382,74 @@
     max-width: 100%;
   }
 }
-.ac-sidebar nav a { color:var(--web-color-onDarkMuted); }
-.ac-sidebar nav a[aria-current] { color:var(--web-color-admin-text); }
-.ac-sidebar p,.ac-sidebar small { color:var(--web-color-onDarkMuted); }
-.ac-metrics > div:nth-child(1) strong { color:var(--web-color-method); }
-.ac-metrics > div:nth-child(2) strong { color:var(--web-color-success); }
-.ac-metrics > div:nth-child(3) strong { color:var(--web-color-danger); }
-.ac-art img { width:var(--web-dimension-n56);height:var(--web-dimension-n56);border-radius:var(--web-dimension-n10); }
-.ac-art img:nth-child(2) { width:var(--web-dimension-n42);border-radius:var(--web-dimension-n6); }
-.ac-art img:last-child { width:calc(var(--web-dimension-n44)*2);border-radius:var(--web-dimension-n6); }
-.ac-art img:only-child { width:var(--web-dimension-n56); }
+.ac-sidebar nav a {
+  color: var(--web-color-onDarkMuted);
+}
+.ac-sidebar nav a[aria-current] {
+  color: var(--web-color-admin-text);
+}
+.ac-sidebar p,
+.ac-sidebar small {
+  color: var(--web-color-onDarkMuted);
+}
+.ac-metrics > div:nth-child(1) strong {
+  color: var(--web-color-method);
+}
+.ac-metrics > div:nth-child(2) strong {
+  color: var(--web-color-success);
+}
+.ac-metrics > div:nth-child(3) strong {
+  color: var(--web-color-danger);
+}
+.ac-art img {
+  width: var(--web-dimension-n56);
+  height: var(--web-dimension-n56);
+  border-radius: var(--web-dimension-n10);
+}
+.ac-art img:nth-child(2) {
+  width: var(--web-dimension-n42);
+  border-radius: var(--web-dimension-n6);
+}
+.ac-art img:last-child {
+  width: calc(var(--web-dimension-n44) * 2);
+  border-radius: var(--web-dimension-n6);
+}
+.ac-art img:only-child {
+  width: var(--web-dimension-n56);
+}
+/* Override the legacy portal heading colors inside this light workspace only. */
+.ac-console main h1,
+.ac-console main h2 {
+  color: var(--web-color-text-primary);
+}
+@media (max-width: 600px) {
+  .ac-console table,
+  .ac-console tbody,
+  .ac-console tr,
+  .ac-console td {
+    display: block;
+    width: 100%;
+  }
+  .ac-console thead {
+    display: none;
+  }
+  .ac-console tr {
+    padding: var(--spacing-5) 0;
+    border-bottom: var(--web-dimension-hairline) solid var(--web-color-border);
+  }
+  .ac-console td {
+    padding: var(--spacing-3) 0;
+    border: 0;
+    overflow-wrap: anywhere;
+  }
+  .ac-console td:last-child a {
+    display: inline-flex;
+    min-height: var(--spacing-touchTargetMin);
+  }
+}
+@media (max-width: 600px) {
+  .ac-console td[data-label]::before {
+    content: attr(data-label) ": ";
+    color: var(--web-color-text-secondary);
+  }
+}
