@@ -121,6 +121,7 @@ export function installRevisionRoutes(
     ['GET', '/v1/dev/games/:id/revisions/:revisionId', 'revision'],
     ['PATCH', '/v1/dev/games/:id/revisions/:revisionId', 'patch'],
     ['GET', '/v1/dev/games/:id/revisions/:revisionId/review', 'review'],
+    ['GET', '/v1/dev/games/:id/revisions/:revisionId/artifact', 'artifact'],
   ] as const
   for (const [method, path, operation] of routes) {
     app.on(method, path, async (c) => {
@@ -167,7 +168,9 @@ export function installRevisionRoutes(
           )
         }
         let result
-        if (operation === 'revision') {
+        if (operation === 'artifact') {
+          result = await repository.getArtifact(actor, id!, revisionId!)
+        } else if (operation === 'revision') {
           result = await repository.getRevision(actor, id!, revisionId!)
         } else {
           const key = idempotencyKey(c.req.header('Idempotency-Key'))
@@ -195,7 +198,7 @@ export function installRevisionRoutes(
             )
         }
         if (result.etag) c.header('ETag', result.etag)
-        return c.json(result.result, result.status as 200 | 201)
+        return c.json(result.result, result.status as 200 | 201 | 202)
       } catch (error) {
         if (
           error instanceof RangeError && error.message === 'ARTIFACT_TOO_LARGE'
