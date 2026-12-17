@@ -76,3 +76,46 @@ test("admin action groups and denied self-link stay clean", () => {
     /<div class="ac-actions"><button[^>]*>Record consent<\/button><a href="#\/admin\/assets">View asset registry<\/a><\/div>/,
   );
 });
+
+test("candidate, protected live and withdrawn history keep distinct identities", () => {
+  const comet = renderAdminConsole("publications/comet");
+  assert.match(comet, /Comet Courier · Rev.3 \(v1.3.0\)/);
+  assert.match(comet, /Comet Courier · Rev.2 \(v1.2.0\)/);
+  assert.doesNotMatch(comet, /Publication failed|Previous attempt failed/);
+  const withdrawal = renderAdminConsole("withdraw/comet");
+  assert.match(withdrawal, /Comet Courier · Rev.2 \(v1.2.0\)/);
+  assert.doesNotMatch(withdrawal, /Rev.3|v1.3.0/);
+  assert.match(withdrawal, /Artifact ID<\/dt><dd>\[TBD: immutable artifact ID\]/);
+  assert.match(withdrawal, /60-second URLs expire naturally/);
+  assert.match(withdrawal, /Cancels any unresolved replacement/);
+  assert.match(withdrawal, /href="#\/admin\/publications\/comet"/);
+  const rune = renderAdminConsole("publications/rune");
+  assert.match(rune, /Rune Runner · Rev.4 \(v1.1.0\)/);
+  assert.doesNotMatch(rune, /awaiting publication|Publication failed|Retry publication/);
+  for (const key of ["bloom", "bloom-history"]) {
+    const html = renderAdminConsole("publications/" + key);
+    assert.doesNotMatch(html, /Currently live|href="#\/admin\/withdraw/);
+    const withdraw = renderAdminConsole("withdraw/" + key);
+    assert.match(withdraw, /No active publication to withdraw/);
+    assert.doesNotMatch(withdraw, /Confirm withdrawal|Required audit reason/);
+  }
+  const failed = renderAdminConsole("publications/bloom");
+  assert.match(failed, /Block Bloom · Rev.2 \(v1.0.2\)/);
+  assert.match(failed, /Publication failed/);
+  const history = renderAdminConsole("publications/bloom-history");
+  assert.match(history, /Block Bloom · Rev.1 \(v1.0.1\)/);
+  assert.doesNotMatch(history, /Selected revision<\/dt><dd>Block Bloom · Rev.2/);
+  assert.match(renderAdminConsole("catalog"), /href="#\/admin\/publications\/bloom-history"/);
+  assert.match(renderAdminConsole("queue"), /Comet Courier<\/strong><small>Rev.3 · v1.3.0/);
+  assert.match(renderAdminConsole("publications/unknown"), /Access denied/);
+  assert.match(renderAdminConsole("withdraw/comet/extra"), /Access denied/);
+});
+ test("audit fields retain labels and registry keeps individual owner and state",()=>{
+   const audit=renderAdminConsole("audit");
+   for (const label of ["Time","Capability","Revision","Action","Reason"]) assert.ok(audit.includes('data-label="'+label+'"'));
+   const registry=renderAdminConsole("assets");
+   assert.match(registry,/MOCK owner: Coral Labs/);
+   assert.match(registry,/MOCK Approved · Featured Hero/);
+   assert.match(registry,/MOCK Pending review/);
+   assert.match(registry,/disabled[^>]*>Approve asset/);
+ });
