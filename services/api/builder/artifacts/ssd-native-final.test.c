@@ -165,6 +165,56 @@ static struct stat exercise_creation(const struct azcade_ssd_expected_slot *guar
     return created;
 }
 
+struct verification_case {
+    const struct azcade_ssd_expected_slot *guard;
+    const struct azcade_ssd_expected_slot *final;
+    char **command;
+    bool replace_guard;
+};
+
+static bool verify_fixture(int descriptor, uint64_t length, void *context)
+{
+    struct verification_case *test = context;
+    struct azcade_ssd_final_read contender;
+    check(length == 6, "expected length reaches verifier");
+    check(azcade_ssd_final_observe(test->guard, test->final, &contender) == AZCADE_SSD_FINAL_BUSY,
+          "another observer cannot lock during independent verification");
+    expect_closed(contender);
+    if (test->replace_guard) {
+        int directory = test->guard->directory->descriptor;
+        check(renameat(directory, test->guard->leaf, directory, "displaced-guard") == 0,
+              "uncoordinated guard swap");
+        int replacement = create_file(directory, test->guard->leaf, "");
+        check(replacement >= 0 && close(replacement) == 0, "replacement guard inode");
+    }
+    if (!test->command) {
+        char bytes[7];
+        return read(descriptor, bytes, sizeof bytes) == 6 &&
+               memcmp(bytes, "canary", 6) == 0 && read(descriptor, bytes, 1) == 0;
+    }
+    pid_t child = fork();
+    check(child >= 0, "fork independent verifier");
+    if (child == 0) {
+        check(dup2(descriptor, STDIN_FILENO) == STDIN_FILENO, "readback stdin");
+        execv(test->command[0], test->command);
+        _exit(1);
+    }
+    int status;
+    return waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+}
+
+static bool reject_fixture(int descriptor, uint64_t length, void *context)
+{
+    check(descriptor >= 0 && length == 6 && context == NULL, "valid input to rejecting verifier");
+    return false;
+}
+
+static bool claim_without_reading(int descriptor, uint64_t length, void *context)
+{
+    check(descriptor >= 0 && length == 6 && context == NULL, "valid input to incomplete verifier");
+    return true;
+}
+
 int main(int argc, char **argv)
 {
     check(argc >= 3, "disposable APFS root and fixture record arguments");
@@ -233,34 +283,34 @@ int main(int argc, char **argv)
 
     final.leaf = "created";
     struct azcade_ssd_final_read observation, competitor;
-    check(azcade_ssd_final_observe(&guard, &final, &observation) == AZCADE_SSD_FINAL_OBSERVED,
-          "observe locked exact final and sync");
-    check((fcntl(observation.descriptor, F_GETFL) & O_ACCMODE) == O_RDONLY,
-          "read-only final descriptor");
+    check(azcade_ssd_final_verify(&guard, &final, reject_fixture, NULL, &observation) ==
+          AZCADE_SSD_FINAL_BYTES_REJECTED, "failed independent verifier releases handles");
+    expect_closed(observation);
+    check(azcade_ssd_final_verify(&guard, &final, claim_without_reading, NULL, &observation) ==
+          AZCADE_SSD_FINAL_BYTES_REJECTED, "unconsumed descriptor cannot pass");
+    expect_closed(observation);
+    struct verification_case verification = {
+        .guard = &guard, .final = &final, .command = argc > 3 ? &argv[3] : NULL,
+    };
+    check(azcade_ssd_final_verify(&guard, &final, verify_fixture, &verification, &observation) ==
+          AZCADE_SSD_FINAL_VERIFIED, "verify locked exact final and sync");
+    check((fcntl(observation.descriptor, F_GETFL) & O_ACCMODE) == O_RDONLY &&
+          lseek(observation.descriptor, 0, SEEK_CUR) == 0, "fresh read-only final descriptor");
     check(azcade_ssd_final_observe(&guard, &final, &competitor) == AZCADE_SSD_FINAL_BUSY,
-          "guard retained during independent verification");
+          "guard retained after independent verification");
     expect_closed(competitor);
-    if (argc > 3) {
-        pid_t child = fork();
-        check(child >= 0, "fork independent verifier");
-        if (child == 0) {
-            check(dup2(observation.descriptor, STDIN_FILENO) == STDIN_FILENO, "readback stdin");
-            execv(argv[3], &argv[3]);
-            _exit(1);
-        }
-        int status;
-        check(waitpid(child, &status, 0) == child && WIFEXITED(status) &&
-              WEXITSTATUS(status) == 0, "independent verifier");
-    } else {
-        char bytes[7];
-        check(read(observation.descriptor, bytes, sizeof bytes) == 6 &&
-              memcmp(bytes, "canary", 6) == 0, "read retained writer evidence");
-    }
     azcade_ssd_final_release(&observation);
     expect_closed(observation);
     check(azcade_ssd_final_observe(&guard, &final, &observation) == AZCADE_SSD_FINAL_OBSERVED,
           "release permits next observation");
     azcade_ssd_final_release(&observation);
+    if (argc > 3) {
+        verification.replace_guard = true;
+        verification.command = NULL;
+        check(azcade_ssd_final_verify(&guard, &final, verify_fixture, &verification, &observation) ==
+              AZCADE_SSD_FINAL_MISMATCH, "guard name changed during verification");
+        expect_closed(observation);
+    }
     check(close(guards.descriptor) == 0 && close(finals.descriptor) == 0 && close(root) == 0, "close dirs");
     puts("native final observation controls passed");
 }

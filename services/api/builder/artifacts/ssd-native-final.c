@@ -77,20 +77,27 @@ static enum azcade_ssd_final_result lock_guard(
     return recheck_slot(guard, false);
 }
 
+static enum azcade_ssd_final_result sync_observed(
+    const struct azcade_ssd_expected_slot *guard,
+    const struct azcade_ssd_expected_slot *final, int descriptor)
+{
+    struct stat actual;
+    if (fstat(descriptor, &actual) != 0) return AZCADE_SSD_FINAL_IO_FAILED;
+    if (!sealed(&actual) || actual.st_dev != final->identity->st_dev ||
+        actual.st_ino != final->identity->st_ino)
+        return AZCADE_SSD_FINAL_MISMATCH;
+    if (!sync_slot(descriptor) || !sync_slot(final->directory->descriptor))
+        return AZCADE_SSD_FINAL_IO_FAILED;
+    enum azcade_ssd_final_result result = recheck_slot(final, true);
+    return result == AZCADE_SSD_FINAL_OBSERVED ? recheck_slot(guard, false) : result;
+}
+
 static enum azcade_ssd_final_result observe_locked(
     const struct azcade_ssd_expected_slot *guard,
     const struct azcade_ssd_expected_slot *final, int *descriptor)
 {
     enum azcade_ssd_final_result result = open_slot(final, descriptor);
-    if (result != AZCADE_SSD_FINAL_OBSERVED) return result;
-    struct stat actual;
-    if (fstat(*descriptor, &actual) != 0) return AZCADE_SSD_FINAL_IO_FAILED;
-    if (!sealed(&actual)) return AZCADE_SSD_FINAL_MISMATCH;
-    if (!sync_slot(*descriptor) || !sync_slot(final->directory->descriptor))
-        return AZCADE_SSD_FINAL_IO_FAILED;
-    result = recheck_slot(final, true);
-    if (result != AZCADE_SSD_FINAL_OBSERVED) return result;
-    return recheck_slot(guard, false);
+    return result == AZCADE_SSD_FINAL_OBSERVED ? sync_observed(guard, final, *descriptor) : result;
 }
 
 enum azcade_ssd_final_result azcade_ssd_final_observe(
@@ -180,5 +187,32 @@ enum azcade_ssd_final_result azcade_ssd_final_create(
     if (result == AZCADE_SSD_FINAL_OBSERVED) result = recheck_slot(stage, false);
     if (result == AZCADE_SSD_FINAL_OBSERVED) *final_identity = identity;
     else azcade_ssd_final_release(observation);
+    return result;
+}
+
+enum azcade_ssd_final_result azcade_ssd_final_verify(
+    const struct azcade_ssd_expected_slot *guard,
+    const struct azcade_ssd_expected_slot *final,
+    azcade_ssd_final_verifier verify, void *context,
+    struct azcade_ssd_final_read *observation)
+{
+    if (!observation) return AZCADE_SSD_FINAL_INVALID;
+    if (!verify) {
+        *observation = (struct azcade_ssd_final_read){ -1, -1 };
+        return AZCADE_SSD_FINAL_INVALID;
+    }
+    enum azcade_ssd_final_result result = azcade_ssd_final_observe(guard, final, observation);
+    if (result != AZCADE_SSD_FINAL_OBSERVED) return result;
+
+    int descriptor = observation->descriptor;
+    if (!verify(descriptor, (uint64_t)final->identity->st_size, context) ||
+        lseek(descriptor, 0, SEEK_CUR) != final->identity->st_size)
+        result = AZCADE_SSD_FINAL_BYTES_REJECTED;
+    if (result == AZCADE_SSD_FINAL_OBSERVED) result = sync_observed(guard, final, descriptor);
+    if (result == AZCADE_SSD_FINAL_OBSERVED) {
+        if (lseek(descriptor, 0, SEEK_SET) == 0) return AZCADE_SSD_FINAL_VERIFIED;
+        result = AZCADE_SSD_FINAL_IO_FAILED;
+    }
+    azcade_ssd_final_release(observation);
     return result;
 }
