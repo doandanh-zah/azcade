@@ -1,8 +1,8 @@
 import { createBuilderClient } from '../../../../apps/web/builder-client.mjs'
 
-const origin = 'https://azcade-builder.vercel.app'
-const domain = 'azcade-builder.vercel.app'
-const issuer = 'https://azcade-builder.vercel.app/'
+const origin = 'https://azcade.zahdoan.space'
+const domain = 'azcade.zahdoan.space'
+const issuer = 'https://azcade.zahdoan.space/'
 const base = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api'
 const results: { step: string; status: number }[] = []
 let token = ''
@@ -101,6 +101,8 @@ async function run() {
   for (
     const [step, rejected] of [
       ['former-api-origin', new URL(base).origin],
+      ['legacy-origin', 'https://azcade-builder.vercel.app'],
+      ['lookalike-origin', 'https://azcade.zahdoan.space.attacker.invalid'],
       ['preview-origin', 'https://azcade-builder-preview.vercel.app'],
       ['unapproved-origin', 'https://unapproved.invalid'],
     ]

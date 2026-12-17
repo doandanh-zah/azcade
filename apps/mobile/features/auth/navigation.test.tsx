@@ -42,9 +42,11 @@ async function launch() {
     </QueryClientProvider>,
   )
   expect(screen.queryByText('Library')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Connect wallet' })).toBeNull()
   async function press(name: string) {
     await fireEvent.press(screen.getByRole('button', { name }))
-    if (['Connect wallet', 'Try another wallet', 'Sign in'].includes(name)) {
+    if (['Login', 'Try another wallet', 'Confirm login'].includes(name)) {
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 800))
       })
@@ -58,7 +60,7 @@ it.each(['Allow', 'Not now'])(
   async (choice) => {
     const { screen, press } = await launch()
     expect(screen.getByTestId('signin-map').props.resizeMode).toBe('contain')
-    for (const name of ['Connect wallet', 'Sign in', 'Create my player']) await press(name)
+    for (const name of ['Login', 'Confirm login', 'Create my player']) await press(name)
     expect(screen.queryByTestId('signin-map')).toBeNull()
     expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
     await press(choice)
@@ -75,15 +77,15 @@ it.each(['Allow', 'Not now'])(
 it('blocks the ineligible wallet until the player signs with a different eligible wallet', async () => {
   params.wallet = 'noSeeker'
   const { screen, press } = await launch()
-  await press('Connect wallet')
+  await press('Login')
   expect(screen.getByText('mock...-sgt')).toBeTruthy()
-  await press('Sign in')
+  await press('Confirm login')
   expect(screen.getByText('Seeker required')).toBeTruthy()
   expect(screen.queryByText('Create my player')).toBeNull()
   expect(screen.queryByText('Library')).toBeNull()
   await press('Try another wallet')
   expect(screen.getByText('mock...-you')).toBeTruthy()
-  await press('Sign in')
+  await press('Confirm login')
   expect(screen.getByText('Create my player')).toBeTruthy()
 }, 10000)
 
@@ -92,11 +94,11 @@ it('handles NO_SGT on connect before allowing a verified returning player into H
   await setDeviceGamesEnabled(false)
   vi.spyOn(getClient(), 'getPlayer').mockRejectedValueOnce(new ClientError('NO_SGT', 'No Seeker'))
   const { screen, press } = await launch()
-  await press('Connect wallet')
+  await press('Login')
   expect(screen.getByText('Seeker required')).toBeTruthy()
   expect(screen.queryByText('Library')).toBeNull()
   await press('Try another wallet')
-  await press('Sign in')
+  await press('Confirm login')
   await screen.findByText('Continue playing')
   expect(screen.queryByText('Allow')).toBeNull()
 }, 10000)

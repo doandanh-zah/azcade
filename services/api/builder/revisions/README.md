@@ -132,12 +132,12 @@ AZCADE_TEST_DATABASE_URL='postgres://localhost:5432/disposable' \
 
 `hosted-smoke.ts` uses the actual current FE `createBuilderClient`, two native
 nonextractable Ed25519 wallets in RAM, the pinned azcade-dev API and exact
-`https://azcade-builder.vercel.app` Origin. It creates a clearly synthetic
-private test game, retains its audit history and never uploads, submits,
-reviews, publishes, deletes or enables transactions. Empty approved art is
-asserted for this initial hosted profile. A later approved registry rollout
-requires reviewing that assertion. No provider credentials, admin access or SGT
-are needed.
+`https://azcade.zahdoan.space` Origin. It creates a clearly synthetic private
+test game, retains its audit history and never uploads, submits, reviews,
+publishes, deletes or enables transactions. Empty approved art is asserted for
+this initial hosted profile. A later approved registry rollout requires
+reviewing that assertion. No provider credentials, admin access or SGT are
+needed.
 
 Runtime acceptance is **not yet done**. Only the parent operator runs the
 command after independent review and deployment of the reviewed HTTP
@@ -215,3 +215,12 @@ only revision ID, version, fixed kind (`missing`, `weakMatching`,
 contents are never retained. Weak, absent or unexpected tags still fail closed;
 no client or If-Match rule is relaxed. One controlled worker diagnostic was
 explicitly authorized for this issue. Further hosted runs remain parent-only.
+
+## Canonical portal migration (#215)
+
+The sole canonical portal is `https://azcade.zahdoan.space`, SIWS domain
+`azcade.zahdoan.space`, URI/issuer `https://azcade.zahdoan.space/`. The former
+`https://azcade-builder.vercel.app` origin is rejected. Old-context sessions
+require fresh wallet login. Existing builder IDs, games, revisions, receipts and
+ownership remain unchanged; this migration rotates no signing secret or provider
+root and grants no admin capability. Explicit settings still take precedence.

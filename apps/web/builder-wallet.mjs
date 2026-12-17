@@ -1,6 +1,8 @@
 import { createBuilderClient } from './builder-client.mjs';
 
-export const builderOrigin = 'https://azcade-builder.vercel.app';
+export const builderOrigin = 'https://azcade.zahdoan.space';
+const legacyBuilderOrigin = 'https://azcade-builder.vercel.app';
+export const isBuilderOrigin = origin => origin === builderOrigin || origin === legacyBuilderOrigin;
 const api = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api';
 const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 export function base58(bytes) {
@@ -32,7 +34,7 @@ export function discoverBuilderWallets(target = window) {
 }
 
 export function createBuilderWalletController({ origin, fetch: send, now = Date.now }) {
-  if (origin !== builderOrigin || typeof send !== 'function') throw new TypeError('Builder portal context required');
+  if (!isBuilderOrigin(origin) || typeof send !== 'function') throw new TypeError('Builder portal context required');
   let retryAt = 0, generation = 0, busy = false, stop = () => {};
   let revocation = Promise.resolve();
   const client = createBuilderClient({ baseUrl: api, now, fetch: async (...args) => {
@@ -60,6 +62,7 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
     return revocation;
   }
   return Object.freeze({
+    crud: Object.freeze(Object.fromEntries(["games","game","revision","review","metadataOptions","createGame","createRevision","mutate"].map(name => [name, (...args) => client[name](...args)]))),
     signedIn: () => client.signedIn(),
     retryAt: () => retryAt,
     logout: invalidate,
@@ -86,8 +89,8 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
         const { data } = await client.challenge(address);
         guard(epoch);
         const lines = typeof data?.message === 'string' ? data.message.split('\n') : [];
-        if (lines[0] !== 'azcade-builder.vercel.app wants you to sign in with your Solana account:' ||
-            lines[1] !== address || lines.filter(line => line.startsWith('URI:')).join() !== `URI: ${builderOrigin}/` ||
+        if (lines[0] !== `${new URL(origin).host} wants you to sign in with your Solana account:` ||
+            lines[1] !== address || lines.filter(line => line.startsWith('URI:')).join() !== `URI: ${origin}/` ||
             lines.filter(line => line.startsWith('Chain ID:')).join() !== 'Chain ID: solana:devnet' ||
             !data.nonce || !lines.includes(`Nonce: ${data.nonce}`) || Date.parse(data.expiresAt) <= now() ||
             !Number.isFinite(Date.parse(data.expiresAt))) throw new Error('Invalid builder challenge');

@@ -12,7 +12,7 @@ The app reads tokens from here. Never edit a value by hand: change it in Figma f
 
 The file follows the shape of the W3C Design Tokens Community Group draft:
 
-- Top level: exactly five groups, `color`, `type`, `spacing`, `radius`, `effect`, plus root `$description` and `$extensions`.
+- Top level: five original mirror groups, `color`, `type`, `spacing`, `radius`, `effect`, and the separate `web` handoff namespace, plus root `$description` and `$extensions`.
 - A token is an object with `$type` and `$value`, and an optional `$description` (how to use it) and `$extensions.azcade` (extra data). A group may carry a `$description` too.
 - `$type` is one of `color`, `dimension`, `fontFamily`, `fontWeight`, `typography`, `effect`. The check rejects any other value.
 - Colors are sRGB hex: `#RRGGBB`, or `#RRGGBBAA` when the Figma variable has opacity (tints, glass, scrims, ambient glows). Figma variables cannot carry a separate opacity, so every translucent color is its own token.
@@ -92,3 +92,7 @@ console.log({ variables: lines.length, textStyles: styles.length, effectStyles: 
 ```
 
 The draft collections `DRAFT D1 Clean air` and `DRAFT D2 Blue room` are explorations, not tokens, and are left out on purpose.
+
+## Separate web handoff namespace
+
+`web` contains only `color`, `type` (font-family aliases) and `dimension`. It is sourced from the Zah-approved Clean Studio v2 handoff for page `2750:2`, not the v4.1 variable export. The rule to change Figma before exported values still applies to the five original mirror groups. The checker validates web types and aliases independently and excludes only `web` from the legacy mirror checksum/counts. It retains all mobile contrast checks and checks primary/secondary web text and action/admin labels. Muted web text and the red accent are restricted as documented in DESIGN.md, not asserted to pass body-text contrast. Build tooling already traverses namespaced tokens; no runtime consumer changes here.
