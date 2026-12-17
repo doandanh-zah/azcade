@@ -77,5 +77,5 @@ function reference(section) {
 export function renderPublic(page, section = '') {
   const renderers = {home, catalog, guide, tools, reference};
   if (!Object.hasOwn(renderers,page)) throw Error('Unknown public page');
-  return `<div class="cs-public">${nav(page)}${renderers[page](section)}${page === 'reference' || page === 'guide' ? '' : footer()}</div>`;
+  return `<div class="cs-public${page === 'home' ? ' cs-public-home' : ''}">${nav(page)}${renderers[page](section)}${page === 'reference' || page === 'guide' ? '' : footer()}</div>`;
 }

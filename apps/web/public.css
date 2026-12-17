@@ -568,7 +568,7 @@ body.cs-page,.cs-public {
 .cs-mobile-copy { display:none; }
 @media(max-width:760px) {
   .cs-public .cs-header { min-height:var(--web-dimension-n56); }
-  .cs-public .cs-header>.cs-primary { display:none; }
+  .cs-public-home .cs-header>.cs-primary { display:none; }
   .cs-home .cs-desktop-copy, .cs-home .cs-hero .cs-eyebrow { display:none; }
   .cs-home .cs-mobile-copy { display:block; }
   .cs-home .cs-hero h1 { font-size:var(--web-dimension-n24); line-height:var(--web-dimension-n32); }
