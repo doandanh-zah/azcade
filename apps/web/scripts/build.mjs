@@ -98,6 +98,7 @@ console.log(
   "Built static site with local fonts, licenses and mock art in apps/web/dist",
 );
 
+await cp(resolve(root,"assets/brand"),resolve(root,"dist/assets/brand"),{recursive:true});
 await cp(resolve(root,"assets/clean-studio"),resolve(root,"dist/assets/clean-studio"),{recursive:true});
 await cp(resolve(root,"assets/admin"),resolve(root,"dist/assets/admin"),{recursive:true});
 

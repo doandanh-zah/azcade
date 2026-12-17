@@ -19,7 +19,7 @@ const reviewLabels = {
 };
 const status = (value) => `<span class="st-status">${escape(value)}</span>`;
 export function studioHeader(identity) {
-  return `<header class="st-header"><a class="st-brand" href="#/">AZCADE<span aria-hidden="true"></span></a><span class="st-mode">/ <span class="st-full-mode">Builder Studio</span><span class="st-short-mode">Builders</span></span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
+  return `<header class="st-header"><a class="st-brand" href="#/"><img class="st-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE</a><span class="st-mode">/ <span class="st-full-mode">Builder Studio</span><span class="st-short-mode">Builders</span></span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
 }
 function sidebar(view) {
   const entries = [
@@ -56,7 +56,7 @@ function skeleton() {
   return `<div class="st-loading" role="status" aria-label="Loading owned games"><h2>Loading your games...</h2>${Array.from({ length: 3 }, () => '<div class="st-skeleton-row"><span></span><span></span><span></span></div>').join("")}</div>`;
 }
 export function studioLogin({ busy = false, message = "" } = {}) {
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy)}<div class="st-social"><p>Turnkey social login · Coming soon · Not enabled</p><div>${["Google", "X", "GitHub"].map((name) => `<button class="st-button" disabled>${name}</button>`).join("")}</div></div><p class="st-secondary">Sessions stay in browser memory for 1 hour. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="assets/brand/azcade-logo.webp" alt="" width="32" height="32"><span>AZCADE</span></div><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy)}<div class="st-social"><p>Turnkey social login · Coming soon · Not enabled</p><div>${["Google", "X", "GitHub"].map((name) => `<button class="st-button" disabled>${name}</button>`).join("")}</div></div><p class="st-secondary">Sessions stay in browser memory for 1 hour. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
 }
 export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
   const normalized = name.normalize("NFC").trim();

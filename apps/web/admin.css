@@ -61,17 +61,21 @@
   font-family: var(--web-type-display);
   font-weight: 900;
   font-size: var(--spacing-5);
+  gap: var(--web-dimension-n8);
+  white-space: nowrap;
 }
 .ac-brand span {
   font-family: var(--web-type-ui);
   font-size: var(--web-dimension-n13);
   font-weight: 400;
 }
-.ac-brand i {
+.ac-brand-logo {
   display: block;
-  width: var(--spacing-2);
-  height: var(--spacing-2);
-  background: var(--web-color-accent);
+  width: var(--web-dimension-n24);
+  height: var(--web-dimension-n24);
+  border-radius: var(--web-dimension-n6);
+  object-fit: contain;
+  flex-shrink: 0;
 }
 .ac-top > div > span {
   font-size: var(--web-dimension-n11);
