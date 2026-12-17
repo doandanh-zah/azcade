@@ -113,6 +113,9 @@ Screens read data only through `getClient()` from `features/data/client.ts`, whi
   public catalog routes (`GET /v1/catalog/games`, `GET /v1/catalog/games/:slug`,
   `POST /v1/catalog/games/:slug/downloads`). Backend `/v1/catalog/*` routes and mobile UI wiring remain inactive
   until backend readiness and separate UI approval.
+- `features/store/stage1-adapter.ts`: default-off Stage 1 catalog view adapter and controller preparation (env flag
+  parsing, `CatalogGame` summary/detail mappers, and download/error state mapping). Not wired into live screens
+  until backend dev acceptance of `/v1/catalog/*` and separate UI approval.
 
 Pick the source and mode with env vars (in `.env.local`, or inline before `pnpm run dev`):
 
