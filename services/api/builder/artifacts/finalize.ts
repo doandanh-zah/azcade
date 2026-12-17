@@ -40,6 +40,8 @@ export function createFinalizeRepository(
     work: (tx: postgres.TransactionSql) => Promise<T>,
   ) {
     return await sql.begin(async (tx) => {
+      // Fresh reads after the policy lock must see reservations committed while waiting.
+      await tx`set transaction isolation level read committed`
       await tx`set local role service_role`
       const s = a.session
       const rows =
@@ -119,6 +121,9 @@ export function createFinalizeRepository(
           const exists =
             await tx`select id from azcade_builder.artifacts where upload_id=${upload}`
           if (exists.length) throw new ModelError('CONFLICT')
+          const [quota] = await tx`select local_active>0 as ssd_active
+              from azcade_builder.artifact_quota_usage(${a.session.sub},clock_timestamp())`
+          if (quota.ssd_active) throw new FinalizeError('PILOT_NOT_ACTIVE')
           const [artifact] =
             await tx`insert into azcade_builder.artifacts(upload_id,game_id,revision_id) values(${upload},${game},${revision}) returning id`
           await tx`insert into azcade_builder.artifact_jobs(artifact_id) values(${artifact.id})`

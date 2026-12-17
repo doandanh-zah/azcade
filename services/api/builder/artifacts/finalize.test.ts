@@ -226,6 +226,86 @@ Deno.test({
           ),
         'PILOT_NOT_ACTIVE',
       )
+      // Model expired, reconciled grants with their original retained charges.
+      // This fixture bypasses the immutable grant guard only to seed that state.
+      mode = 'ok'
+      const unused = await reserve('unused-before-ssd', replacement.etag)
+      await sql.begin(async (tx) => {
+        await tx`alter table azcade_builder.artifact_uploads disable trigger guard_artifact_uploads`
+        await tx`update azcade_builder.artifact_uploads
+          set created_at=clock_timestamp()-interval '3 hours',
+          expires_at=clock_timestamp()-interval '1 hour',copy_unresolved=false`
+        await tx`alter table azcade_builder.artifact_uploads enable trigger guard_artifact_uploads`
+      })
+      const [expired] =
+        await sql`select capability_ciphertext is not null as sealed,
+        expires_at<clock_timestamp() and not copy_unresolved as reconciled
+        from azcade_builder.artifact_uploads where id=${unused.result.uploadId}`
+      assert(expired.sealed && expired.reconciled)
+
+      const operator = crypto.randomUUID()
+      let blockedFinalize: Promise<void> | undefined
+      const attachedSSD = await sql.begin(async (tx) => {
+        const [intent] =
+          await tx`select * from azcade_builder.allocate_ssd_intake(
+          ${operator},'synthetic-ssd',${a.session.sub},${g.game},${g.revision},6,
+          gen_random_uuid(),gen_random_uuid(),1,gen_random_uuid(),105682604,${input.sha256})`
+        const [attached] =
+          await tx`select * from azcade_builder.attach_ssd_pending_artifact(
+          ${operator},${intent.intake_id})`
+        const [quota] = await tx`select owner_bytes,global_bytes,local_active
+          from azcade_builder.artifact_quota_usage(${a.session.sub},clock_timestamp())`
+        const [counts] = await tx`select
+          (select count(*) from azcade_builder.artifact_jobs) as jobs,
+          (select count(*) from azcade_builder.game_operations) as operations`
+        const [locker] = await tx`select pg_backend_pid() as pid`
+        const etag = `"revision:${g.revision}:${attached.revision_version}"`
+        blockedFinalize = fails(
+          () => run('unused-finalize', etag, a, unused.result.uploadId),
+          'PILOT_NOT_ACTIVE',
+        )
+        let waiting = false
+        for (let attempt = 0; attempt < 100 && !waiting; attempt++) {
+          const [locks] = await tx`select exists(select 1 from pg_locks l
+            where not l.granted and ${locker.pid}::int=any(pg_blocking_pids(l.pid))) as waiting`
+          waiting = locks.waiting
+          if (!waiting) await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+        assert(waiting)
+        return { attached, counts, quota, etag }
+      })
+      await blockedFinalize
+      const read = await revisions.getRevision(a, g.game, g.revision)
+      assert(read.etag === attachedSSD.etag)
+      assert(read.result.artifact?.id === attachedSSD.attached.artifact_id)
+      const [kept] =
+        await sql`select r.artifact_reference,r.version,g.published_revision_id,
+        (select count(*) from azcade_builder.artifact_jobs) as jobs,
+        (select count(*) from azcade_builder.game_operations) as operations,
+        (select count(*) from azcade_builder.artifacts where upload_id=${unused.result.uploadId}) as new_hosted
+        from azcade_builder.revisions r join azcade_builder.games g on g.id=r.game_id where r.id=${g.revision}`
+      assert(kept.artifact_reference === attachedSSD.attached.artifact_id)
+      assert(Number(kept.version) === 7 && kept.published_revision_id === prior)
+      assert(kept.jobs === attachedSSD.counts.jobs && Number(kept.jobs) === 3)
+      assert(
+        kept.operations === attachedSSD.counts.operations &&
+          Number(kept.new_hosted) === 0,
+      )
+      const [afterSSD] = await sql`select owner_bytes,global_bytes,local_active
+        from azcade_builder.artifact_quota_usage(${a.session.sub},clock_timestamp())`
+      assert(
+        await canonicalBodyHash(afterSSD) ===
+          await canonicalBodyHash(attachedSSD.quota),
+      )
+      assert(Number(afterSSD.local_active) === 1)
+      assert(
+        await canonicalBodyHash(await run('final', 'stale')) ===
+          await canonicalBodyHash(one),
+      )
+      assert(
+        (await revisions.getRevision(a, g.game, g.revision)).etag ===
+          attachedSSD.etag,
+      )
     } finally {
       await finalizer.close()
       await repo.close()
