@@ -318,7 +318,7 @@ are not server-issued preconditions. Individual revision GET responses include e
 | `PATCH /v1/dev/games/:id/revisions/:revisionId` | `{metadata}` replaces draft metadata; `Revision` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads` | `{byteLength,sha256}` reserves a private staging object and signed upload; 201 `{uploadId,uploadUrl,expiresAt}` |
 | `POST /v1/dev/games/:id/revisions/:revisionId/uploads/:uploadId/finalize` | `{}` starts validation; 202 `{artifactId,status:"pending"}` |
-| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | 202 `Artifact` while pending, 200 when passed or failed; 404 before allocation |
+| `GET /v1/dev/games/:id/revisions/:revisionId/artifact` | 202 `Artifact` while pending, 200 when passed or failed; 404 when no Artifact is attached |
 | `POST /v1/dev/games/:id/submit` | `{revisionId}` snapshots a validated draft; `{revisionId,review}` |
 | `GET /v1/dev/games/:id/revisions/:revisionId/review` | `{review:Review,decisions:ReviewDecision[]}` in the exact history shape above |
 | `POST /v1/admin/games/:id/revisions/:revisionId/reviews` | `{outcome,feedback}` with outcome `approve`, `requestChanges` or `reject`; `Review` |
@@ -367,7 +367,7 @@ auto-finalize, submit or generate new keys.
 | 400 `BAD_REQUEST` | Correct invalid metadata/body/key; no silent defaults |
 | 401 `UNAUTHORIZED` | Clear session and sign in again |
 | 403 `FORBIDDEN` | Stop, no object details or ownership inference |
-| 404 `NOT_FOUND` | Artifact not allocated yet or resource absent, never success |
+| 404 `NOT_FOUND` | Artifact not attached or resource absent, never success |
 | 409 `CONFLICT` | Refresh revision/ETag and reconcile; explicit edit needs new key |
 | 413 `ARTIFACT_TOO_LARGE` | Choose smaller input; no automatic reservation retry |
 | 422 `ARTIFACT_REJECTED` | Show sanitized failure; explicit new upload attempt |
@@ -376,6 +376,36 @@ auto-finalize, submit or generate new keys.
 | Network/500 uncertainty | GET current state, replay identical request/key if needed; never assume failure or create a second operation |
 
 Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/invalid transitions, 413 `ARTIFACT_TOO_LARGE`, 422 `ARTIFACT_REJECTED` for failed APK validation and 503 `PILOT_NOT_ACTIVE` for missing activation policy. Existing 400/401/403/404/429/500 apply. Return 202 for ongoing validation/publication, not a definitive failure. Feedback must be escaped by FE and cannot contain credentials or artifact access tokens.
+
+### Owner readback for proposed local SSD intake
+
+The operator-only intake from [merged PR #264](https://github.com/doandanh-zah/azcade/pull/264)
+remains inactive. Activation requires approved quota and intake policy and
+runtime acceptance. The [frontend agreement on #264](https://github.com/doandanh-zah/azcade/pull/264#issuecomment-7804758404)
+uses the existing authenticated revision and Artifact GETs, with the same owner,
+game, revision and attachment checks and the same wire fields.
+
+- After operator allocation, including after a reload, revision GET can show a
+  pending `revision.artifact` and Artifact GET can return 202 without a browser
+  finalize response. `byteLength` stays `null` until the server observes the
+  sealed immutable snapshot. Once ready, it is the actual observed byte length,
+  a positive safe integer bounded by the approved local policy and the cap
+  reserved for that intake. It may exceed 50 MiB. The hosted upload cap remains
+  50 MiB and hosted browser upload stays disabled.
+- The sealed-readiness update records the observed `byteLength` and advances
+  the attached revision's strong ETag by one version in the same transaction.
+  Replaying that observation leaves both values unchanged. Terminal validation
+  has its own version advance. Artifact GET has no revision ETag. Refresh
+  revision GET when polling observes `byteLength` become numeric or validation
+  becomes terminal to obtain the current `revision.artifact` and ETag.
+- Retirement detaches the Artifact and advances the revision version once in
+  the same transaction only if the editable draft still references that exact
+  pending Artifact. A superseding attachment and submitted or live references
+  remain intact. After detachment, Artifact GET returns 404. Refresh revision
+  GET to read `artifact: null` and the new strong ETag, or the current attachment
+  if it has since changed. Never trigger an automatic upload or mutation. For
+  a terminal security failure, keep the existing `security` code and exact
+  message `APK security validation failed.`
 
 ### Admin integration proposal (#242, not enabled)
 
