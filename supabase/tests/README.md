@@ -467,3 +467,47 @@ results. Run the same fixture with `-v quota_stale=1` to verify that an
 otherwise eligible hosted or probe admission in a REPEATABLE READ transaction
 is refused without allocating anything. Discard the dedicated database after
 the race and stop the owned cluster.
+
+## Inactive SSD intake intents (#278)
+
+Apply all migrations and run `ssd_intake_intents.sql` in disposable PostgreSQL
+on the SSD. The database-owner-only allocator atomically records an immutable
+intent and an exact two-slot charge under the shared quota lock. Opaque
+operator, source, consent, policy and volume references are recorded for later
+integration. Database privilege is the only callable boundary in this slice.
+The receipt is the original intent ID, reserved bytes and creation time.
+
+The allocator checks current ownership and game/revision binding on replay.
+Only a fresh intent requires the current editable draft and exact revision
+version. An open intent retains both charges. This slice has no closure path,
+so the unique revision constraint covers all intents until reviewed retirement
+can enforce unresolved-only uniqueness.
+
+For the concurrent replay test, run the fixture with `-v intake_race=1` in a
+fresh disposable database. In two connections call
+`select * from public.synthetic_ssd_intake();` and hold the first transaction
+open briefly after allocation. Both must return identical receipts, with one
+intent and one charge. The committed fixture is synthetic and must be isolated.
+
+Live operator authentication, consent and volume/preflight checks need a
+reviewed command integration. SSD Artifact and job schema must support local
+identity independently of the hosted upload FK and 50 MiB constraints. A later
+atomic transition must attach a pending Artifact/job and gate leasing on
+trusted sealed observation. This ledger slice leaves revision, Artifact, jobs
+and live pointers untouched.
+
+## Private Artifact transport binding (#280)
+
+Apply all migrations and run `artifact_identity.sql` in the disposable
+SSD PostgreSQL cluster. Hosted Artifacts keep their exact upload/game/revision
+binding and 50 MiB ceiling. A private SSD Artifact uses its matching intent
+instead of an upload. Its job must use the same transport. No normal runtime
+role can create the SSD branch. Hosted claim and report never consume SSD jobs.
+The fixture inserts synthetic pending rows as the database owner to verify the
+fence and checks that both the existing hosted service insert shape and hosted
+claim/report still work.
+
+This schema has no local allocator, Artifact attachment, observed byte length,
+observer authority or lease path. Existing owner readback continues to use
+the hosted transport. Activate no local path until the trusted observation,
+readback and worker binding are implemented separately.
