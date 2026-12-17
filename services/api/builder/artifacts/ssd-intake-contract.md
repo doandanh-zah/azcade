@@ -77,8 +77,8 @@ storage, existing charges and limited retention before operation. Until then,
 even an initial reservation that fits arithmetically is insufficient. Establish
 and enforce physical free-space headroom accounting for remaining outstanding
 writes, source files already present on the SSD, filesystem metadata, expected
-encrypted-image growth and scratch/VM requirements. Check the private filesystem and its SSD backing before
-reservation and again before IO. Free-space observations alone do not reserve
+encrypted-image growth and scratch/VM requirements. Check the private
+filesystem and its SSD backing before reservation and again before IO. Free-space observations alone do not reserve
 physical storage. Serialize local disk admission and stop on unknown inventory,
 unexpected mount/backing identity, low headroom, or unavailable authoritative
 quota.
@@ -105,15 +105,14 @@ cloud fallback, public serve path or internal-disk fallback.
    mutation, early EOF, excess byte or digest mismatch.
 2. Set a finite operator-approved copy deadline verified on the actual host.
    Deadline or cancellation stops the writer and preserves charges until
-   reconciliation. Fence the sole writer through the durable command and a same-host exclusive
-   execution lock that survives through filesystem effects and ends only when
+   reconciliation. Fence the sole writer through the durable command and a
+   same-host exclusive execution lock that survives through filesystem effects and ends only when
    no writer can continue. Lock loss or an expired claim alone is insufficient
    to take over. Record write intent before each side effect. Create the
    assigned staging slot exclusively, read at most B+1 bytes and never persist
    byte B+1. Use bounded IO buffers. Hash while writing, require exact B and
-   digest, and flush and sync
-   data and directory entries before claiming them recoverable. No overwrite
-   or random alternate slot on failure.
+   digest, and flush and sync data and directory entries before claiming
+   them recoverable. No overwrite or random alternate slot on failure.
 3. Reopen staging by pinned identity and make only the preassigned bounded
    final snapshot, closed to further writes by the intake/validator roles.
    Independently verify length and hash on final readback. Sync the sealed
@@ -123,15 +122,28 @@ cloud fallback, public serve path or internal-disk fallback.
    exact file read-only for the worker; recheck identity and hash on the
    validator side. Preserve final ID and immutable bytes on all validation
    retries. A new read via the original source path is never recovery.
+
+   Publish readiness and the observed byteLength in one transaction, after
+   reauthorizing and confirming the draft still points to this Artifact.
+   Atomically set the authoritative observed length from the sealed snapshot,
+   enable lease eligibility and increment that revision's version once. The
+   first pending response after this transaction has a numeric byteLength and
+   a new revision ETag; the previous pending response had null. A replay of
+   the same observation changes neither length nor ETag. Scan completion
+   retains this length and advances the version once for its own result.
 4. On restart, reacquire authority and the exclusive lock, establish the old
    writer is stopped, then inspect both exact slots on the approved volume.
-   No entries plus proof that no writer can continue may close the failed
-   intent; a partial, wrong or ambiguous entry remains charged for quarantine
-   and operator review. A verified staging-only entry may proceed with its
-   reserved final slot only if no final write was attempted or reconciliation
-   proves it never took effect and cannot continue. If the exact final already
-   exists and verifies, commit readiness once for the same IDs. No append,
-   replacement, fresh copy from source or additional job on replay. Unknown
+   A verified staging-only entry may proceed with its reserved final slot
+   only if no final write was attempted or reconciliation proves it never took
+   effect and cannot continue. If the exact final exists, re-establish all
+   step 3 invariants under writer exclusion before making it ready: verify
+   the intended volume/slot and stable file identity, close writable handles,
+   enforce the write-denying seal, recheck observed length and hash on the
+   exact read-only file, and sync file data, seal metadata and the containing
+   directory with the verified durability primitives. A length and digest
+   match alone gives no evidence of a durable seal. If any invariant or sync
+   cannot be verified, keep readiness and lease eligibility blocked. No
+   append, replacement, fresh copy from source or new job on replay. Unknown
    mount/contents or missing committed final data blocks validation and further
    conflicting work pending reconciliation.
 5. Convert the final reservation to a stored-byte charge only after verified
@@ -141,9 +153,42 @@ cloud fallback, public serve path or internal-disk fallback.
    live or otherwise referenced snapshots. Cleanup is operator-gated and
    replay-safe under the same accounting lock. It cannot alter the live pointer.
 
+### Retiring a pending intake
+
+An authorized operator can retire a canceled, revoked or irrecoverable pending
+intake once separately authorized for reconciliation. Establish exclusive
+control of the slots, prove all prior writers are fenced, and record each
+slot as durably absent or retained/quarantined on the approved volume. If old
+writes or slot identity remain uncertain, keep the charge and active count and
+block replacement on this revision pending reconciliation. A reconciled
+quarantined file stays charged through separately authorized cleanup.
+
+Retirement is one durable transaction under the shared accounting lock and
+the draft/job locks. Close the intent and mark the job permanently ineligible,
+invalidate any existing lease and reject every later prepare, report or
+completion for that job. Preserve the private command, original receipt,
+Artifact and history. When the editable draft still references that pending
+Artifact, atomically clear that exact attachment and increment its revision
+version once. Owner revision GET then shows `artifact: null` with the new
+ETag and current draft Artifact GET returns 404. Retirement is a lifecycle
+operation and provides no APK validation failure result. If already
+superseded, close the old intent/job while leaving the current draft
+attachment, revision version and any submitted/live references untouched.
+An authorized replay of retirement returns the same receipt and makes no
+additional state change. A race with trusted completion serializes on the job
+and draft. If completion won, the intake is no longer pending and this
+retirement command cannot detach it.
+
+Retirement ends the active local command count only after the verified closure
+above. The same transaction retains all unreleased bytes under their existing
+charges. A fresh command is eligible after closure with a fresh key, current
+draft ETag, successful reauthorization and a new 2B reservation alongside
+any retained charges. Prior live snapshots and publication pointers remain
+available throughout.
+
 ## Candidate validation profile
 
-[#259 measured evidence, exact head](https://github.com/doandanh-zah/azcade/blob/dfb78d411d18a04b49f168f2ae8316338dec1a7d/services/api/builder/artifacts/validator/ssd-pilot-evidence.md)
+[#259 measured evidence, exact head](https://github.com/doandanh-zah/azcade/blob/63fdf1b6101eaae5494e7a375982e90031723586/services/api/builder/artifacts/validator/ssd-pilot-evidence.md)
 supports a diagnostic scanner run at 2 GiB RAM, zero swap, two CPU equivalents,
 64 PIDs, 512 MiB scratch and ClamAV MaxFileSize 128 MiB / MaxScanSize 448 MiB.
 The representative synthetic ZIP (105,613,133 bytes, 699 entries,
@@ -225,28 +270,42 @@ again. Intake, scan or Artifact completion cannot publish or withdraw a game.
 
 ## Frontend and acceptance
 
-Preserve the existing Artifact fields, nullable observed byte length,
-pending/terminal polling, strong ETags and revision states. Pending can appear
-after an operator allocates the Artifact without a browser finalize response.
-An operator-intaken Artifact can expose the larger verified byte length via the
-existing numeric field. Review both visible behaviors with frontend before
-merge, including reload/account switching, pending-to-terminal polling and any
-frontend assumption limiting displayed Artifact bytes to 50 MiB. Confirm the
-existing security error copy agreement. The browser's upload cap and disabled
-availability remain in place. This document adds no public endpoint, payload
-field, status, download URL or browser upload option; any operator-specific
-portal copy or affordance requires separate frontend agreement.
+The owner reads the current draft and Artifact through their independent
+authenticated revision and Artifact GETs. Check current session, owner, game,
+revision and attachment before projecting either transport's Artifact. For
+a local intake, project byteLength only from its durable observed length,
+bounded by the approved local policy and that command's reserved cap. For a
+hosted upload, continue to use its existing upload ledger and 50 MiB ceiling.
+Neither path may expose filesystem identities, declared length as an
+observation, or stale results from a previous account.
+
+The existing browser upload/reconciliation helper remains hosted-only. Local
+owner readback uses the existing Artifact fields, polling and strong ETags.
+Review with frontend before merge: a pending Artifact can first appear without
+a browser finalize response, byteLength becomes numeric (including above
+50 MiB) on sealed readiness, and an operator-retired pending Artifact can
+become absent. Confirm existing security error copy. The browser upload cap
+and disabled availability remain in place. This contract adds no public
+endpoint, payload field, status, download URL or browser upload option. Any
+operator-specific portal copy or affordance requires separate frontend agreement.
 
 Follow-up slices in dependency order:
 
-1. Review the operator authorization, pending Artifact behavior, Q/G and host
-   budgets. Approve the exact policy before attempting private capacity or intake.
+1. Review the operator authorization, owner-visible readback, Q/G and host
+   budgets. Once frontend agrees, update the external API contract for local
+   allocation, observation and retirement before implementation. Approve the
+   exact policy before attempting private capacity or intake.
 2. Implement the inactive shared quota/command ledger and bounded SSD adapter.
    Test reauthorization and race with revocation, current/stale draft versions,
    concurrent hosted grant/probe/local intake, Q and G equality and one-byte-over,
    fourth active operation, every write/receipt crash boundary, duplicate or
    changed-key replay, unknown/deleted mount, and retained uncertain charges.
-   Test exact maximum and B+1, links, source mutation, path swaps,
+   Crash after writing the final byte and before each close/seal/file sync/
+   directory sync/ledger observation boundary. Verify full seal recovery before
+   readiness, with no ETag movement on replay. Test cancellation and retirement
+   with absent, partial, quarantined and uncertain slots, both attached and
+   superseded drafts, stale job/lease rejection and replacement under retained
+   charges. Test exact maximum and B+1, links, source mutation, path swaps,
    overwrite prevention, remount readback and cross-UID denial.
 3. Implement isolated local snapshot prepare, archive guard, larger profile,
    native/signature checks and trusted completion. Test exact/one-over decoded,
@@ -255,5 +314,9 @@ Follow-up slices in dependency order:
    native job, process death/restart, lease/profile revocation and preservation
    of an existing live pointer throughout.
 4. After separate authorization, run the real APK privately on the approved
-   workstation, record only sanitized evidence and verify owner-visible readback.
+   workstation and record only sanitized evidence. Verify owner readback on
+   reload and account switching, rejection of another owner's reads, pending
+   null and pending/terminal above 50 MiB, single ETag increments at observation
+   and terminal completion, and retirement to 404 only for a detached current
+   Artifact. Confirm the hosted 50 MiB bound and disabled browser upload.
    Public delivery and publication would require separate approval and consent.
