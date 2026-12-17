@@ -335,3 +335,34 @@ revoked sessions, preconditions, strict bodies, uncertain issuance/persistence,
 replay after version advances, pending polling, single job allocation and an
 unchanged synthetic predecessor pointer. This is no actual provider, hosted
 upload, scan, publication or capacity evidence. The 50 MiB cap is unchanged.
+
+## Inactive SSD byte verification (#268)
+
+`ssd-snapshot.ts` checks a caller-owned reader at offset zero against the
+command's declared length and lowercase SHA-256. It requires EOF at the exact
+length, reads up to B+1 with at most 64 KiB of buffer, and returns a sanitized
+result. The reader owner is responsible for leases, closing the handle, and
+stopping or timing out native IO. An abort is observed between reads and after a
+pending read settles. A match is an observation of bytes only.
+
+The verifier has no path or destination parameters and performs no filesystem
+operations. The [SSD intake contract](./ssd-intake-contract.md) requires a
+reviewed native bridge for pinned, contained no-follow acquisition and slot
+inspection, volume and file identity, exclusive no-replacement writes, sealing,
+and file, metadata and directory durability. Deno's path-based
+[`open` and `rename`](https://docs.deno.com/api/deno/file-system/) do not
+provide that combination. Apple documents
+[exclusive rename support](https://developer.apple.com/documentation/foundation/urlresourcekey/volumesupportsexclusiverenamingkey)
+as a volume capability. Verify the actual APFS host and backing SSD, ownership,
+ACLs and cross-UID denial, durability and remount behavior before wiring the
+bridge. The authoritative command and quota ledger, writer exclusion throughout
+IO, and reconciliation of prior write attempts remain prerequisites for any
+write or recovery. A matching readback never enables readiness by itself.
+
+Run the synthetic suite from the SSD checkout alongside the four foundation
+tasks. It uses no disk fixture, APK, credentials or hosted services.
+
+```bash
+DENO_DIR="$AZCADE_SSD_ROOT/.azcade-cache/deno" TMPDIR="$AZCADE_SSD_ROOT/.azcade-cache/tmp" \
+  deno test --config supabase/functions/api/deno.json services/api/builder/artifacts/ssd-snapshot.test.ts
+```
