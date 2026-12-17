@@ -1,5 +1,7 @@
 /* Clean Studio v2 Game Workspace styles (scoped to .gw-shell and .gw-* classes). */
 .gw-shell {
+  /* Names and opaque IDs may contain long unbroken strings. Keep them readable. */
+  overflow-wrap: anywhere;
   display: grid;
   grid-template-columns: calc(
       var(--web-dimension-n250) + var(--web-dimension-n10)
