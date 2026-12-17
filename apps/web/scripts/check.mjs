@@ -34,6 +34,10 @@ for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "
     throw new Error(`Long dash in ${file}`);
 }
 for (const file of [
+  "assets/brand/azcade-logo.webp",
+  "assets/brand/favicon-32.png",
+  "assets/brand/favicon-192.png",
+  "assets/brand/apple-touch-icon.png",
   "assets/fonts/OFL-Unbounded.txt",
   "assets/fonts/OFL-BeVietnamPro.txt",
   "assets/fonts/OFL-JetBrainsMono.txt",

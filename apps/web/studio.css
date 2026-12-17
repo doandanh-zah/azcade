@@ -57,11 +57,30 @@
   font: 900 var(--web-dimension-n16)/var(--web-dimension-n20)
     var(--web-type-display);
   text-decoration: none;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
-.st-brand span {
-  width: var(--web-dimension-n6);
-  height: var(--web-dimension-n6);
-  background: var(--web-color-accent);
+.st-brand-logo {
+  display: block;
+  width: var(--web-dimension-n24);
+  height: var(--web-dimension-n24);
+  border-radius: var(--web-dimension-n6);
+  object-fit: contain;
+  flex-shrink: 0;
+}
+.st-login-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--web-dimension-n10);
+  font: 900 var(--web-dimension-n16)/var(--web-dimension-n20)
+    var(--web-type-display);
+  letter-spacing: 0.08em;
+  color: var(--web-color-text-primary);
+}
+.st-login-logo {
+  width: var(--web-dimension-n32);
+  height: var(--web-dimension-n32);
+  border-radius: var(--web-dimension-n8);
 }
 .st-mode,
 .st-secondary {

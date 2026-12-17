@@ -58,10 +58,13 @@ body.cs-page,.cs-public {
   font-weight:900;
   letter-spacing:.08em;
   white-space:nowrap}
-.cs-brand span {
-  width:var(--web-dimension-n6);
-  height:var(--web-dimension-n6);
-  background:var(--web-color-accent)}
+.cs-brand-logo {
+  display:block;
+  width:var(--web-dimension-n24);
+  height:var(--web-dimension-n24);
+  border-radius:var(--web-dimension-n6);
+  object-fit:contain;
+  flex-shrink:0}
 
 .cs-desktop-nav {
   display:flex;

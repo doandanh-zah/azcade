@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFile, stat } from "node:fs/promises";
 import { renderPublic as sourcePublic } from "./public-pages.mjs";
 import { renderPublic as builtPublic } from "./dist/public-pages.mjs";
+import { studioHeader as builtStudioHeader, studioLogin as builtStudioLogin } from "./dist/studio.mjs";
 import { renderAdminConsole as sourceAdmin, adminPages } from "./admin-console.mjs";
 import { renderAdminConsole as builtAdmin } from "./dist/admin-console.mjs";
 
@@ -13,8 +14,10 @@ async function verifyArtworkOnly(original, built) {
     const bytes = await readFile(file);
     assert.equal(bytes.toString("ascii", 0, 4), "RIFF");
     assert.equal(bytes.toString("ascii", 8, 12), "WEBP");
-    const png = new URL(`./dist/${path.replace(/\.webp$/, ".png")}`, import.meta.url);
-    assert.ok(bytes.length < (await stat(png)).size / 2, path);
+    if (!path.startsWith("assets/brand/")) {
+      const png = new URL(`./dist/${path.replace(/\.webp$/, ".png")}`, import.meta.url);
+      assert.ok(bytes.length < (await stat(png)).size / 2, path);
+    }
   }
 }
 
@@ -28,17 +31,52 @@ test("built admin previews retain all context and actions with smaller artwork",
     await verifyArtworkOnly(sourceAdmin(page), builtAdmin(page));
 });
 
+test("dist/index.html wires official favicons and dist/assets/brand files are present", async () => {
+  const html = await readFile(new URL("./dist/index.html", import.meta.url), "utf8");
+  for (const href of [
+    "assets/brand/favicon-32.png",
+    "assets/brand/favicon-192.png",
+    "assets/brand/apple-touch-icon.png",
+  ]) {
+    assert.ok(html.includes(`href="${href}"`), `missing favicon link: ${href}`);
+  }
+  for (const file of [
+    "assets/brand/azcade-logo.webp",
+    "assets/brand/favicon-32.png",
+    "assets/brand/favicon-192.png",
+    "assets/brand/apple-touch-icon.png",
+  ]) {
+    const info = await stat(new URL(`./dist/${file}`, import.meta.url));
+    assert.ok(info.size > 0, `empty brand asset: ${file}`);
+  }
+  const logoBytes = await readFile(new URL("./dist/assets/brand/azcade-logo.webp", import.meta.url));
+  assert.equal(logoBytes.toString("ascii", 0, 4), "RIFF");
+  assert.equal(logoBytes.toString("ascii", 8, 12), "WEBP");
+});
+
+test("rendered Public, Studio, and Admin headers include the official brand logo", () => {
+  assert.match(builtPublic("home"), /src="assets\/brand\/azcade-logo\.webp"[^>]*>AZCADE/);
+  assert.match(builtStudioHeader(), /src="assets\/brand\/azcade-logo\.webp"[^>]*>AZCADE/);
+  assert.match(builtStudioLogin(), /src="assets\/brand\/azcade-logo\.webp"/);
+  assert.match(builtAdmin("login"), /src="assets\/brand\/azcade-logo\.webp"[^>]*>AZCADE/);
+  assert.match(builtAdmin("control"), /src="assets\/brand\/azcade-logo\.webp"[^>]*>AZCADE/);
+});
+
 test("static host delivers WebP bytes with an image MIME type", async () => {
   const { staticServer } = await import("./scripts/serve.mjs");
   const server = staticServer();
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
-    const path = "assets/clean-studio/c43b0ca823c51c68.webp";
-    const response = await fetch(`http://127.0.0.1:${server.address().port}/${path}`);
-    assert.equal(response.status, 200);
-    assert.equal(response.headers.get("content-type"), "image/webp");
-    assert.deepEqual(Buffer.from(await response.arrayBuffer()),
-      await readFile(new URL(`./dist/${path}`, import.meta.url)));
+    for (const path of [
+      "assets/clean-studio/c43b0ca823c51c68.webp",
+      "assets/brand/azcade-logo.webp",
+    ]) {
+      const response = await fetch(`http://127.0.0.1:${server.address().port}/${path}`);
+      assert.equal(response.status, 200);
+      assert.equal(response.headers.get("content-type"), "image/webp");
+      assert.deepEqual(Buffer.from(await response.arrayBuffer()),
+        await readFile(new URL(`./dist/${path}`, import.meta.url)));
+    }
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
