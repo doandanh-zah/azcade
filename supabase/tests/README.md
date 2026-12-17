@@ -430,3 +430,13 @@ committed a new decision and the stale second writer was rejected after waiting
 for its revision lock. Separate mismatched-state and standalone-decision COMMITs
 were rejected; original feedback membership stayed unchanged. The owned cluster
 was stopped after these checks.
+
+## Validator profile and report admission (#256)
+
+Apply all migrations in order and run `artifact_workers.sql` in the disposable
+SSD cluster. This checks operator-only profile storage, pin and time bounds,
+credential and profile revocation, terminal-report authorization, canonical
+replay, legacy report recovery and pending Artifact state. Run the validator
+bridge's native tests in a fresh disposable loopback database to exercise the
+inactive HTTP path and check report admission across concurrent transactions.
+All profiles and artifacts in these tests are synthetic.

@@ -85,8 +85,11 @@ function result(value: unknown) {
       'versionName',
       'versionCode',
       'signingCertificateSha256',
+      'validationProfileId',
     ])
     if (
+      typeof r.validationProfileId !== 'string' ||
+      !uuid.test(r.validationProfileId) ||
       !Number.isSafeInteger(r.byteLength) || Number(r.byteLength) < 1 ||
       Number(r.byteLength) > 52428800 ||
       !Number.isSafeInteger(r.versionCode) || Number(r.versionCode) < 1 ||
@@ -102,10 +105,13 @@ function result(value: unknown) {
   } else {
     exact(r, ['outcome', 'code'])
     if (
-      !['failed', 'retryable'].includes(String(r.outcome)) ||
-      !['size', 'digest', 'apk', 'signature', 'toolchain'].includes(
-        String(r.code),
-      )
+      (r.outcome !== 'failed' && r.outcome !== 'retryable') ||
+      typeof r.code !== 'string' ||
+      !['size', 'digest', 'apk', 'signature', 'security', 'toolchain'].includes(
+        r.code,
+      ) ||
+      (r.outcome === 'failed' && r.code === 'toolchain') ||
+      (r.outcome === 'retryable' && r.code === 'security')
     ) throw bad()
   }
   return r
