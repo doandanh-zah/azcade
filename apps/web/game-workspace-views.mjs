@@ -20,12 +20,84 @@ export const button = (
 ) =>
   `<button type="button" class="gw-button${primary ? " gw-primary" : ""}${danger ? " gw-danger" : ""}" data-workspace-action="${escape(action)}"${disabled ? " disabled" : ""}>${escape(label)}</button>`;
 
+const SHA256_RE = /^[0-9a-f]{64}$/;
+const isNonEmptyString = (value) =>
+  typeof value === "string" && value.trim().length > 0;
+const isPositiveSafeInteger = (value) =>
+  Number.isSafeInteger(value) && value > 0;
+const isSha256Hex = (value) =>
+  typeof value === "string" && SHA256_RE.test(value);
+
+export function hasValidPassedArtifact(artifact) {
+  if (!artifact || typeof artifact !== "object") return false;
+  return (
+    artifact.validationStatus === "passed" &&
+    isNonEmptyString(artifact.id) &&
+    isPositiveSafeInteger(artifact.byteLength) &&
+    isSha256Hex(artifact.sha256) &&
+    isSha256Hex(artifact.signingCertificateSha256) &&
+    isNonEmptyString(artifact.packageName) &&
+    isNonEmptyString(artifact.versionName) &&
+    isPositiveSafeInteger(artifact.versionCode) &&
+    artifact.failure == null
+  );
+}
+
+export function hasValidLiveDestination(
+  destination,
+  revisionId,
+  artifactId = null,
+) {
+  if (!destination || typeof destination !== "object") return false;
+  if (destination.kind !== "azcadeApk") return false;
+  if (
+    !isNonEmptyString(revisionId) ||
+    destination.publishedRevisionId !== revisionId
+  )
+    return false;
+  if (!isNonEmptyString(destination.artifactId)) return false;
+  if (artifactId !== null && destination.artifactId !== artifactId)
+    return false;
+  return true;
+}
+
+export function isVerifiedLivePublication(
+  game,
+  publication,
+  targetRevision = null,
+) {
+  if (
+    !game ||
+    !isNonEmptyString(game.id) ||
+    !isNonEmptyString(game.publishedRevisionId)
+  )
+    return false;
+  if (!publication || typeof publication !== "object") return false;
+  const liveRevisionId = game.publishedRevisionId;
+  if (publication.state !== "live") return false;
+  if (publication.revisionId !== liveRevisionId) return false;
+  if (publication.failure != null) return false;
+  if (targetRevision) {
+    if (targetRevision.id !== liveRevisionId) return false;
+    if (targetRevision.gameId !== game.id) return false;
+    if (!hasValidPassedArtifact(targetRevision.artifact)) return false;
+    return hasValidLiveDestination(
+      publication.destination,
+      liveRevisionId,
+      targetRevision.artifact.id,
+    );
+  }
+  return hasValidLiveDestination(publication.destination, liveRevisionId);
+}
+
 export function artifactStatusInfo(artifact) {
   if (!artifact) return { label: "No APK uploaded", tone: "neutral" };
   if (artifact.validationStatus === "pending")
     return { label: "Validating (HTTP 202)", tone: "info" };
   if (artifact.validationStatus === "passed")
-    return { label: "Validation passed (HTTP 200)", tone: "success" };
+    return hasValidPassedArtifact(artifact)
+      ? { label: "Validation passed (HTTP 200)", tone: "success" }
+      : { label: "Validation status unverified", tone: "neutral" };
   if (artifact.validationStatus === "failed")
     return { label: "Validation failed (HTTP 200)", tone: "danger" };
   return { label: "Validation status unavailable", tone: "neutral" };
@@ -81,26 +153,46 @@ export function renderPricing() {
     </div>`;
 }
 
-export function renderBuilds({ revision, publishedRevision, readonly }) {
+export function renderBuilds({
+  revision,
+  publishedRevision,
+  liveUnverified = false,
+  readonly,
+}) {
   const artifact = revision.artifact;
   const status = artifactStatusInfo(artifact);
   const rows = [
     [readonly ? "Selected revision" : "Current draft", revision],
-    ...(publishedRevision && publishedRevision.id !== revision.id
+    ...(publishedRevision &&
+    !publishedRevision._summaryOnly &&
+    publishedRevision.id !== revision.id
       ? [["Published revision", publishedRevision]]
       : []),
   ];
-  const versionValue = artifact?.versionName
-    ? artifact.versionCode !== null && artifact.versionCode !== undefined
+  const versionValue = isNonEmptyString(artifact?.versionName)
+    ? isPositiveSafeInteger(artifact?.versionCode)
       ? `${artifact.versionName} (versionCode ${artifact.versionCode})`
       : artifact.versionName
     : "[TBD]";
   const identityRows = [
-    ["Package name", artifact?.packageName ?? "[TBD]"],
+    [
+      "Package name",
+      isNonEmptyString(artifact?.packageName) ? artifact.packageName : "[TBD]",
+    ],
     ["Version", versionValue],
-    ["Bytes", artifact?.byteLength ?? "[TBD]"],
-    ["APK SHA-256", artifact?.sha256 ?? "[TBD]"],
-    ["Signing cert SHA-256", artifact?.signingCertificateSha256 ?? "[TBD]"],
+    [
+      "Bytes",
+      isPositiveSafeInteger(artifact?.byteLength)
+        ? artifact.byteLength
+        : "[TBD]",
+    ],
+    ["APK SHA-256", isSha256Hex(artifact?.sha256) ? artifact.sha256 : "[TBD]"],
+    [
+      "Signing cert SHA-256",
+      isSha256Hex(artifact?.signingCertificateSha256)
+        ? artifact.signingCertificateSha256
+        : "[TBD]",
+    ],
   ];
   return `
     <div class="gw-header">
@@ -130,7 +222,10 @@ export function renderBuilds({ revision, publishedRevision, readonly }) {
           ${rows
             .map(([label, item]) => {
               const st = artifactStatusInfo(item.artifact);
-              return `<tr><td>${escape(label)} (${escape(item.id)})</td><td class="gw-mono">${escape(item.artifact?.versionName ?? "No verified build")}</td><td>${dot(st.label, st.tone)}</td><td>${button("View", `revision:${item.id}`)}</td></tr>`;
+              const buildLabel = hasValidPassedArtifact(item.artifact)
+                ? item.artifact.versionName
+                : "No verified build";
+              return `<tr><td>${escape(label)} (${escape(item.id)})</td><td class="gw-mono">${escape(buildLabel)}</td><td>${dot(st.label, st.tone)}</td><td>${button("View", `revision:${item.id}`)}</td></tr>`;
             })
             .join("")}
         </tbody>
@@ -139,7 +234,9 @@ export function renderBuilds({ revision, publishedRevision, readonly }) {
     ${
       publishedRevision
         ? `<p class="gw-note">${dot(`Protected live build: Revision ${publishedRevision.id} stays live while this revision is tested or reviewed.`, "success")}</p>`
-        : ""
+        : liveUnverified
+          ? `<p class="gw-note">${dot("Live build status could not be verified.", "neutral")}</p>`
+          : ""
     }
     <div class="gw-actions-bar">
       ${button("Upload & validation reference", "builds-upload")}
@@ -280,11 +377,20 @@ export function renderSdk() {
     </div>`;
 }
 
-export function renderPublication({ revision, publishedRevision }) {
-  const liveState = publishedRevision?.publication?.state === "live";
+export function renderPublication({
+  revision,
+  publishedRevision,
+  liveUnverified = false,
+}) {
   const attempt = revision.publication;
   const matchesRevision = attempt?.revisionId === revision.id;
   const currentPub = matchesRevision ? attempt.state : null;
+  const pubStateLabel =
+    attempt && !matchesRevision
+      ? "Unavailable, revision mismatch"
+      : currentPub === "live" && liveUnverified
+        ? "Unverified, destination or artifact mismatch"
+        : (currentPub ?? "Not started");
   const states = [
     [
       "live",
@@ -328,8 +434,8 @@ export function renderPublication({ revision, publishedRevision }) {
     </div>
     <div class="gw-callout">
       <div>
-        <p class="gw-callout-title">${liveState || publishedRevision ? dot(`Currently live on AZCADE: Revision ${publishedRevision.id}`, "success") : dot("No live catalog version", "neutral")}</p>
-        <p class="gw-callout-desc">Selected revision (${escape(revision.id)}) review state: ${escape(revision.review.state)}. Publication state: ${escape(attempt && !matchesRevision ? "Unavailable, revision mismatch" : currentPub ?? "Not started")}.${matchesRevision ? ` Attempt: ${escape(attempt.id)}.` : ""}</p>
+        <p class="gw-callout-title">${publishedRevision ? dot(`Currently live on AZCADE: Revision ${publishedRevision.id}`, "success") : liveUnverified ? dot("Live catalog status unverified", "neutral") : dot("No live catalog version", "neutral")}</p>
+        <p class="gw-callout-desc">Selected revision (${escape(revision.id)}) review state: ${escape(revision.review.state)}. Publication state: ${escape(pubStateLabel)}.${matchesRevision ? ` Attempt: ${escape(attempt.id)}.` : ""}</p>
       </div>
     </div>
     <p class="gw-eyebrow">Publication lifecycle reference</p>
@@ -341,7 +447,8 @@ export function renderPublication({ revision, publishedRevision }) {
             (key === "approved" &&
               revision.review.state === "approved" &&
               !attempt) ||
-            (currentPub === key && (key !== "live" || publishedRevision?.id === revision.id));
+            (currentPub === key &&
+              (key !== "live" || publishedRevision?.id === revision.id));
           return `<div class="gw-info-row"><div>${dot(title, tone)}</div><p class="gw-row-desc">${escape(desc)}${active ? " (Current)" : ""}</p></div>`;
         })
         .join("")}
@@ -351,12 +458,20 @@ export function renderPublication({ revision, publishedRevision }) {
 
 export function renderSettings({ game, revision, publishedRevision, ownerWallet }) {
   const pkg =
-    revision.artifact?.packageName ??
-    publishedRevision?.artifact?.packageName ??
+    (isNonEmptyString(revision.artifact?.packageName)
+      ? revision.artifact.packageName
+      : null) ??
+    (isNonEmptyString(publishedRevision?.artifact?.packageName)
+      ? publishedRevision.artifact.packageName
+      : null) ??
     "[TBD] (Locked after first accepted build)";
   const cert =
-    revision.artifact?.signingCertificateSha256 ??
-    publishedRevision?.artifact?.signingCertificateSha256 ??
+    (isSha256Hex(revision.artifact?.signingCertificateSha256)
+      ? revision.artifact.signingCertificateSha256
+      : null) ??
+    (isSha256Hex(publishedRevision?.artifact?.signingCertificateSha256)
+      ? publishedRevision.artifact.signingCertificateSha256
+      : null) ??
     "[TBD] (Single signer policy)";
   const rows = [
     ["Game ID (opaque)", game.id ?? "[TBD]"],
