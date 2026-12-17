@@ -112,10 +112,12 @@ export function createFinalizeRepository(
             r.draft_revision_id !== revision || r.submitted_at !== null ||
             r.review_state !== 'draft'
           ) throw new ModelError('CONFLICT')
-          const [u] =
-            await tx`select * from azcade_builder.artifact_uploads where id=${upload} and owner_id=${a.session.sub} and game_id=${game} and revision_id=${revision}`
+          const [u] = await tx`select capability_ciphertext,copy_unresolved
+              from azcade_builder.artifact_uploads
+              where id=${upload} and owner_id=${a.session.sub} and game_id=${game} and revision_id=${revision}`
           if (!u) throw new FinalizeError('NOT_FOUND')
-          if (u.capability_ciphertext === null) {
+          // A pending job must keep its copy charge active beyond capability expiry.
+          if (u.capability_ciphertext === null || !u.copy_unresolved) {
             throw new FinalizeError('PILOT_NOT_ACTIVE')
           }
           const exists =
