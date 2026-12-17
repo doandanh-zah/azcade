@@ -257,9 +257,14 @@ APK identity.
 Reserve/finalize retries are explicit and retain their original body/key/validator.
 An uncertain or partial PUT cannot be retried by this controller; it needs provider
 reconciliation or an explicitly authorized new attempt. `reconcile()` is one GET-only
-artifact/revision refresh, not automatic polling. The later view composition owns
-bounded polling, Retry-After scheduling and manual resume. Snapshot state excludes
-signed URLs, file bytes and operation keys. Everything is lost on reload, so durable
-recovery across reload remains a separate integration prerequisite. Current backend
-upload/validator readiness and real browser/private-provider acceptance are still
-required before #206 may activate this transport. Run `node --test apk-upload.test.mjs`.
+artifact/revision refresh, not automatic polling. It requires an acknowledged
+`artifactId` from `finalize()` (uncertain finalize requires explicit replay rather
+than adopting an unacknowledged revision artifact) and verifies exact `artifactId`,
+`sha256`, `byteLength`, lowercase hex certificate digest, positive `versionCode`,
+non-empty package/version strings and null `failure` before reporting `passed`. The
+later view composition owns bounded polling, Retry-After scheduling and manual resume.
+Snapshot state excludes signed URLs, file bytes and operation keys. Everything is lost
+on reload, so durable recovery across reload remains a separate integration
+prerequisite. Current backend upload/validator readiness and real
+browser/private-provider acceptance are still required before #206 may activate this
+transport. Run `node --test apk-upload.test.mjs`.

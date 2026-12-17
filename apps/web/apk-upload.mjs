@@ -2,6 +2,28 @@
 const MAX_BYTES = 50 * 1024 * 1024;
 const keyPattern = /^[A-Za-z0-9._~-]{1,128}$/;
 const strongTag = /^"[^"\r\n]+"$/;
+const sha256Pattern = /^[0-9a-f]{64}$/;
+function nonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+function validArtifact(artifact, status, expectedId, expectedBody) {
+  if (!artifact || typeof artifact !== 'object' || artifact.id !== expectedId ||
+    !Object.hasOwn(artifact, 'byteLength') || !['pending', 'passed', 'failed'].includes(artifact.validationStatus) ||
+    status !== (artifact.validationStatus === 'pending' ? 202 : 200)) return false;
+  if (artifact.byteLength !== null && (!Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 1 || artifact.byteLength > MAX_BYTES))
+    return false;
+  if (artifact.validationStatus === 'pending') return artifact.failure == null;
+  if (artifact.validationStatus === 'passed') {
+    return Number.isSafeInteger(artifact.byteLength) && artifact.byteLength >= 1 && artifact.byteLength <= MAX_BYTES &&
+      artifact.byteLength === expectedBody.byteLength &&
+      typeof artifact.sha256 === 'string' && sha256Pattern.test(artifact.sha256) && artifact.sha256 === expectedBody.sha256 &&
+      typeof artifact.signingCertificateSha256 === 'string' && sha256Pattern.test(artifact.signingCertificateSha256) &&
+      nonEmptyString(artifact.packageName) && nonEmptyString(artifact.versionName) &&
+      Number.isSafeInteger(artifact.versionCode) && artifact.versionCode > 0 &&
+      artifact.failure == null;
+  }
+  return true;
+}
 export function createApkUpload({ api, fetch: send, allowedOrigins = [], enabled = false,
   now = Date.now, digest = bytes => crypto.subtle.digest('SHA-256', bytes) }) {
   let epoch = 0, busy = false, owner = null, attempt = null, grant = null, bytes = null;
@@ -53,7 +75,7 @@ export function createApkUpload({ api, fetch: send, allowedOrigins = [], enabled
         if (buffer.byteLength !== file.size) throw Error('File byte length changed');
         const hash = await digest(buffer); check();
         const sha256 = Array.from(new Uint8Array(hash), value => value.toString(16).padStart(2, '0')).join('');
-        if (!/^[a-f0-9]{64}$/.test(sha256)) throw Error('Invalid digest');
+        if (!sha256Pattern.test(sha256)) throw Error('Invalid digest');
         bytes = new Blob([buffer], { type: 'application/vnd.android.package-archive' });
         attempt = { game, revision, etag, reserveKey, finalizeKey, body: { byteLength: buffer.byteLength, sha256 } };
         state.phase = 'ready';
@@ -89,7 +111,7 @@ export function createApkUpload({ api, fetch: send, allowedOrigins = [], enabled
     },
     finalize() {
       return run('finalizing', async check => {
-        if (!attempt?.uploaded || !grant || state.artifact) throw Error('Finalize unavailable');
+        if (!attempt?.uploaded || !grant || state.artifactId || state.artifact) throw Error('Finalize unavailable');
         if (!attempt.finalizeEtag) {
           const fresh = await api.revision(attempt.game, attempt.revision); check();
           if (!strongTag.test(fresh.etag)) throw { kind: 'invalid-response' };
@@ -98,24 +120,18 @@ export function createApkUpload({ api, fetch: send, allowedOrigins = [], enabled
         const result = await api.mutate('finalizeUpload', { game: attempt.game, revision: attempt.revision,
           upload: grant.uploadId, etag: attempt.finalizeEtag, idempotencyKey: attempt.finalizeKey, body: {} });
         check();
-        if (result.status !== 202 || !result.data?.artifactId || result.data.status !== 'pending')
+        if (result.status !== 202 || !nonEmptyString(result.data?.artifactId) || result.data.status !== 'pending')
           throw { kind: 'invalid-response' };
         state.phase = 'pending'; state.artifactId = result.data.artifactId;
       });
     },
     reconcile() {
+      if (!enabled || !owner) return Promise.reject(Error('Upload unavailable'));
+      if (!attempt || !nonEmptyString(state.artifactId)) return Promise.reject(Error('Finalize attempt first'));
       return run('reading', async check => {
-        if (!attempt) throw Error('No attempt');
         const result = await api.artifact(attempt.game, attempt.revision); check();
         const artifact = result.data;
-        if (!artifact || typeof artifact.id !== 'string' || !artifact.id || !Object.hasOwn(artifact, 'byteLength') ||
-          !['pending', 'passed', 'failed'].includes(artifact.validationStatus) ||
-          result.status !== (artifact.validationStatus === 'pending' ? 202 : 200) ||
-          (state.artifactId && artifact.id !== state.artifactId)) throw { kind: 'invalid-response' };
-        if (artifact.byteLength !== null && (!Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 1 || artifact.byteLength > MAX_BYTES))
-          throw { kind: 'invalid-response' };
-        if (artifact.validationStatus === 'passed' && (!Number.isSafeInteger(artifact.byteLength) || artifact.byteLength < 1 ||
-          ['sha256', 'packageName', 'versionName', 'versionCode', 'signingCertificateSha256'].some(key => artifact[key] == null)))
+        if (!validArtifact(artifact, result.status, state.artifactId, attempt.body))
           throw { kind: 'invalid-response' };
         const fresh = await api.revision(attempt.game, attempt.revision); check();
         if (!strongTag.test(fresh.etag)) throw { kind: 'invalid-response' };
