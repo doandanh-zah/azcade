@@ -155,12 +155,13 @@ export function createRevisionRepository(
     const [a] =
       await tx`select a.id,a.status,a.verified_bytes,a.verified_sha256,
       a.package_name,a.version_name,a.version_code,a.signing_certificate_sha256,
-      a.failure_code,u.cap_bytes from azcade_builder.artifacts a
-      join azcade_builder.artifact_uploads u
+      a.failure_code,a.transport,u.cap_bytes from azcade_builder.artifacts a
+      left join azcade_builder.artifact_uploads u
       on (u.id,u.game_id,u.revision_id)=(a.upload_id,a.game_id,a.revision_id)
       where a.id=${r.artifact_reference as string} and a.game_id=${r
         .game_id as string}
-      and a.revision_id=${r.id as string}`
+      and a.revision_id=${r.id as string}
+      and (a.transport='ssd' or u.id is not null)`
     if (!a) throw new RepositoryError('INTERNAL')
     const messages: Record<string, string> = {
       size: 'APK size validation failed.',
@@ -181,6 +182,7 @@ export function createRevisionRepository(
       (typeof v === 'string' && v.trim().length > 0)
     if (
       !['pending', 'passed', 'failed'].includes(status) ||
+      (a.transport === 'ssd' && (status !== 'pending' || length !== null)) ||
       (length !== null && (!Number.isSafeInteger(length) || length <= 0 ||
         length > Number(a.cap_bytes))) ||
       ((length === null) !== (a.verified_sha256 === null)) ||
