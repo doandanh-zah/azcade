@@ -440,3 +440,27 @@ replay, legacy report recovery and pending Artifact state. Run the validator
 bridge's native tests in a fresh disposable loopback database to exercise the
 inactive HTTP path and check report admission across concurrent transactions.
 All profiles and artifacts in these tests are synthetic.
+
+## Shared artifact quota (#272)
+
+Apply all migrations to a disposable PostgreSQL cluster on the SSD and run
+`shared_artifact_quota.sql` together with the hosted grant and storage probe
+fixtures. The new projection sums hosted and local slot charges, including
+closed retained data, and all probe charges. It counts unresolved operations
+separately from retained bytes. The existing policy row is the transaction
+lock. Take it before evaluating or changing quota under READ COMMITTED.
+Hosted and probe admission use their current limits. The database-owner-only
+SSD quota check evaluates the proposed single-slot policy and reserves no bytes.
+
+The SSD accounting table starts empty. Browser roles have no access. The
+service can read owner and charge columns for the private projection. Production
+intake still needs a reviewed operator credential, durable command and atomic
+allocation, defined writer fencing and release evidence, and physical
+preflight. Until that work lands, an open local charge conservatively holds
+both slots at their full bound. The fixture uses synthetic rows only.
+
+For the separate-session contention fixture, use a second fresh disposable
+database with all migrations and run `shared_artifact_quota.sql` with
+`-v quota_race=1`. See the fixture for the synthetic contenders and expected
+results. Discard the dedicated database after the race and stop the owned
+cluster.
