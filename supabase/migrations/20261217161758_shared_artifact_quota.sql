@@ -61,10 +61,11 @@ begin
  if actor is null or byte_length is null or byte_length not between 1 and 134217728 then
   raise exception using errcode='23514',message='Invalid SSD quota input';
  end if;
- perform 1 from azcade_builder.artifact_policy where id for update;
- if not found or current_setting('transaction_isolation')<>'read committed' then
+ if current_setting('transaction_isolation')<>'read committed' then
   raise exception using errcode='P0001',message='PILOT_NOT_ACTIVE';
  end if;
+ perform 1 from azcade_builder.artifact_policy where id for update;
+ if not found then raise exception using errcode='P0001',message='PILOT_NOT_ACTIVE'; end if;
  select * into strict usage from azcade_builder.artifact_quota_usage(actor,clock_timestamp());
  if usage.hosted_active>0 or usage.local_active>0 or usage.probe_active>0
   or usage.owner_bytes+2*byte_length>805306368 or usage.global_bytes+2*byte_length>1073741824
@@ -77,6 +78,9 @@ create or replace function azcade_builder.claim_storage_probe(job uuid,digest te
  returns azcade_builder.storage_probes language plpgsql security invoker set search_path='' as $$
 declare selected azcade_builder.storage_probes; worker uuid; usage record;
 begin
+ if current_setting('transaction_isolation')<>'read committed' then
+  raise exception using errcode='P0001',message='PILOT_NOT_ACTIVE';
+ end if;
  perform 1 from azcade_builder.artifact_policy where id and not enabled for update;
  if not found then raise exception using errcode='P0001',message='PILOT_NOT_ACTIVE'; end if;
  select id into worker from azcade_builder.artifact_workers where credential_hash=digest
@@ -102,6 +106,9 @@ declare
   upload_id uuid := gen_random_uuid();
   sampled_at timestamptz;
 begin
+  if current_setting('transaction_isolation')<>'read committed' then
+    raise exception using errcode='P0001',message='PILOT_NOT_ACTIVE';
+  end if;
   -- One global lock serializes every admission; owner and game follow it.
   select * into strict policy from azcade_builder.artifact_policy where id for update;
   if not policy.enabled then

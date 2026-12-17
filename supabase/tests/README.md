@@ -448,7 +448,8 @@ Apply all migrations to a disposable PostgreSQL cluster on the SSD and run
 fixtures. The new projection sums hosted and local slot charges, including
 closed retained data, and all probe charges. It counts unresolved operations
 separately from retained bytes. The existing policy row is the transaction
-lock. Take it before evaluating or changing quota under READ COMMITTED.
+lock. All three paths require READ COMMITTED before taking the lock, so
+their quota read can see other admissions that committed while they waited.
 Hosted and probe admission use their current limits. The database-owner-only
 SSD quota check evaluates the proposed single-slot policy and reserves no bytes.
 
@@ -462,5 +463,7 @@ both slots at their full bound. The fixture uses synthetic rows only.
 For the separate-session contention fixture, use a second fresh disposable
 database with all migrations and run `shared_artifact_quota.sql` with
 `-v quota_race=1`. See the fixture for the synthetic contenders and expected
-results. Discard the dedicated database after the race and stop the owned
-cluster.
+results. Run the same fixture with `-v quota_stale=1` to verify that an
+otherwise eligible hosted or probe admission in a REPEATABLE READ transaction
+is refused without allocating anything. Discard the dedicated database after
+the race and stop the owned cluster.

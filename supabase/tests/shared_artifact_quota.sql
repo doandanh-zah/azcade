@@ -1,5 +1,9 @@
 -- Synthetic fixtures only. quota_race commits in a dedicated disposable DB.
+\if :{?quota_stale}
+begin isolation level repeatable read;
+\else
 begin;
+\endif
 insert into azcade_builder.identities(id,wallet) values
  ('00000000-0000-0000-0000-000000000271',repeat('1',32)),
  ('00000000-0000-0000-0000-000000000272',repeat('2',32));
@@ -65,6 +69,23 @@ create function pg_temp.reserve_hosted() returns uuid language sql as $$
   '10000000-0000-0000-0000-000000000272','20000000-0000-0000-0000-000000000272',1,repeat('d',64));
 $$;
 
+\if :{?quota_stale}
+-- A repeatable snapshot cannot safely observe admissions committed after it.
+-- Provide otherwise eligible credentials, policy and capacity for both paths.
+select pg_temp.assert_true((select global_bytes=0 and local_active=0
+ from azcade_builder.artifact_quota_usage(null,clock_timestamp())));
+select pg_temp.fails('select pg_temp.check_local()');
+set local role service_role;
+select pg_temp.fails('select pg_temp.claim_probe()');
+reset role;
+update azcade_builder.artifact_policy set enabled=true,enforced_cap=52428800,verified_at=clock_timestamp(),
+ evidence_reference=gen_random_uuid(),effective_cap_approved=true;
+set local role service_role;
+select pg_temp.fails('select pg_temp.reserve_hosted()');
+reset role;
+select pg_temp.assert_true((select count(*)=0 from azcade_builder.artifact_uploads));
+select pg_temp.assert_true((select claimed_at is null from azcade_builder.storage_probes));
+\else
 select pg_temp.assert_true((select count(*)=0 from azcade_builder.ssd_artifact_charges));
 select pg_temp.assert_true((select not enabled and enforced_cap is null from azcade_builder.artifact_policy));
 select pg_temp.check_local();
@@ -185,5 +206,6 @@ select pg_temp.fails('select pg_temp.check_local()');
 select pg_temp.assert_true((select count(*)=0 from azcade_builder.artifact_uploads));
 select pg_temp.assert_true((select count(*)=0 from azcade_builder.artifacts));
 select pg_temp.assert_true((select count(*)=0 from azcade_builder.artifact_jobs));
+\endif
 rollback;
 \endif
