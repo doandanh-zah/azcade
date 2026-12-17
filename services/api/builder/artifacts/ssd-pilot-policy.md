@@ -122,13 +122,25 @@ unallocated promises only once. If the source is in the image, include
 its existing physical usage in the free-space check and separately
 bound any remaining import allocation to one 128 MiB source. An import
 may not begin outside this same preflight or overlap another active
-operation. For a clean layout, the 768 MiB local payload ceiling plus
-128 MiB source and 256 MiB free margin needs 1,152 MiB available
-before those allocations. Filesystem metadata and temporary allocation
-are measured in the synthetic run. The 256 MiB margin is a proposal,
-subject to the measured write/high-water results. Do not release it
-for payload. Stop the sole writer on a failed preflight or low water
-mark, and reconcile partial bytes before accepting more work.
+operation. Retained local data from multiple owners can coexist even
+though only one operation runs at a time. Size and test the layout for
+aggregate charges. The live preflight still uses actual assigned slots
+and occupied blocks so a hosted charge never reserves a second copy
+inside the image.
+
+| Clean layout case | Maximum local payload charges | Minimum available before payload, one 128 MiB source and 256 MiB margin |
+| --- | ---: | ---: |
+| One owner at Q | 805,306,368 bytes | 1,207,959,552 bytes (1,152 MiB) |
+| Multiple owners with the observed probes and zero hosted artifact charges | 864,026,620 bytes (G minus 209,715,204 probe bytes) | 1,266,679,804 bytes |
+| Multiple owners if all external charges are ever durably released | 1,073,741,824 bytes (G) | 1,476,395,008 bytes (1,408 MiB) |
+
+Measure metadata and temporary allocation at these high-water marks and
+reject if their use would consume the proposed 256 MiB margin. The
+2 GiB diagnostic image's recorded availability exceeds all three
+starting floors. Its physical allocation and runtime margin still
+require the dedicated synthetic test. Stop the sole writer on a failed
+preflight or low water mark, and reconcile partial bytes before accepting
+more work.
 
 After allocating the intake image, require 4 GiB available on the outer
 SSD after reserving any remaining VM backing growth under the approved
@@ -177,9 +189,14 @@ scanner/VM pressure.
    from the operator. From that UID, attempt directory listing,
    direct-path read, file creation, write and rename inside the mount,
    and verify access is denied and the operator can still read the
-   original hash. Use a disposable test backing image to verify this UID
-   cannot replace or delete the backing file. If the enclosing SSD mode
-   cannot enforce this, require a protected backing path before use.
+   original hash. On a dedicated disposable image, verify that this UID
+   cannot open the backing file for writes, overwrite bytes in place,
+   truncate it, rename it, replace it or delete it. Verify denied
+   operations leave the backing file's bytes, size and identity intact.
+   After those attempts, detach and remount as the operator and verify
+   that the original canary is readable with the same hash. If the
+   enclosing SSD mode cannot enforce backing-file protection, require a
+   protected backing path before use.
    Do not substitute a second process using the operator's UID.
 3. Verify operator readback after detach/reopen and unavailable mount
    handling. Use a distinct wrong passphrase to verify locked images
@@ -195,10 +212,22 @@ scanner/VM pressure.
    prior non-probe global charges of 595,591,164 bytes plus the observed
    209,715,204-byte probe balance reach G exactly. Distribute prior
    charges across owners to isolate the global check. Add one byte and
-   reject. Exercise two racing admissions and feed a fourth request
-   while the original is still unresolved. Exactly one operation may
-   occupy the slot. Keep prior live bytes readable and unchanged
-   throughout. Unknown writes remain charged and block until fenced.
+   reject. On a disposable ledger with synthetic provider responses,
+   race owner A's local intake against owner B's hosted grant, then
+   race local intake against an operator probe. Use distinct connections
+   on the same policy lock and repeat with each contender winning.
+   Run the three-way race too. With independently satisfied byte and
+   authorization prerequisites for each contender, verify the losing
+   paths see the winning reservation or blocking claim and allocate
+   nothing. An unfenced unknown must block the next admission, even for
+   a different owner with quota available. After confirmed writer
+   fencing and durable closure with the prior bytes quarantined, verify
+   a new admission can use the slot while its admission test still
+   counts those retained bytes. Exercise aggregate equality and one
+   byte over with retained local bytes from at least two owners. Feed a
+   fourth request while the original is still unresolved. Exactly one
+   operation may occupy the slot. Keep prior live bytes readable and
+   unchanged throughout.
 5. Run the maximum permitted synthetic input through archive guard,
    native manifest/signature checks and scanning under simultaneous
    scratch and VM disk pressure. Exercise the physical space floors
