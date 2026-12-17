@@ -51,6 +51,8 @@ function portal({
   };
   const announcement = { textContent: "" };
   const location = { origin, hash: "#/dashboard" };
+  const entries = [location.hash];
+  let entry = 0;
   const bodyClasses = new Set();
   const document = {
     querySelector: (selector) =>
@@ -91,6 +93,12 @@ function portal({
   const context = {
     history: {
       replaceState(_a, _b, hash) {
+        location.hash = hash;
+        entries[entry] = hash;
+      },
+      pushState(_a, _b, hash) {
+        entries.splice(++entry);
+        entries.push(hash);
         location.hash = hash;
       },
     },
@@ -136,9 +144,23 @@ function portal({
   vm.runInNewContext(source, context);
   return {
     html: () => screen.innerHTML,
+    history: () => [...entries],
+    async back() {
+      if (entry) { location.hash = entries[--entry]; await hashchange(); }
+    },
+    async forward() {
+      if (entry + 1 < entries.length) { location.hash = entries[++entry]; await hashchange(); }
+    },
+    owned: (id) => clicks({ target: { closest: (selector) =>
+      selector === "[data-owned-game]" ? { dataset: { ownedGame: id } } : null } }),
+
     hash: () => location.hash,
     classes: () => [...bodyClasses].sort(),
     message: () => announcement.textContent,
+    editMetadata: (values) => input({ target: { closest: (selector) =>
+      selector === '[data-workspace-form="metadata"]' ? {
+        values, querySelector: () => null, querySelectorAll: () => [],
+      } : null } }),
     typeName: (value) =>
       input({
         target: {
@@ -388,4 +410,94 @@ test("admin routes preserve full tail route, isolate shells and make zero builde
   await page.hashNavigate("#/");
   assert.deepEqual(page.classes(), ["cs-page"]);
   assert.equal(crudCalls, 0);
+});
+
+function navigationFixture({ gameRead } = {}) {
+  const reads = [];
+  const revisions = new Map(["a", "b"].map((id) => [id, {
+    id: "revision-" + id, gameId: id, submittedAt: null,
+    metadata: { name: "Game " + id, description: "", maker: null,
+      category: null, themeKey: null, icon: null, keyArt: null, screenshots: [] },
+    review: { state: "draft", decisions: [] }, artifact: null,
+  }]));
+  const game = (id) => ({ id, slug: id, draftRevisionId: "revision-" + id,
+    publishedRevisionId: null });
+  const crud = {
+    games: async () => ({ data: [] }),
+    game: async (id) => {
+      reads.push(id);
+      if (gameRead) await gameRead(id);
+      return { data: { game: game(id) } };
+    },
+    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    revision: async (id) => ({ data: revisions.get(id), etag: '"opaque"' }),
+    review: async (id) => ({ data: { review: revisions.get(id).review, decisions: [] } }),
+  };
+  return { page: portal({ crud }), reads };
+}
+
+test("workspace screen changes retain browser Back and Forward entries without refetching a revision", async () => {
+  const { page, reads } = navigationFixture();
+  await page.click("signin");
+  await page.owned("a");
+  await page.workspace("listing");
+  page.editMetadata({ name: "Unsaved Game a", description: "Local edits" });
+  await page.workspace("artwork");
+  assert.match(page.hash(), /\/artwork$/);
+  await page.back();
+  assert.match(page.html(), /Store listing/);
+  assert.match(page.hash(), /\/listing$/);
+  await page.back();
+  assert.match(page.hash(), /\/overview$/);
+  await page.forward();
+  await page.forward();
+  assert.match(page.html(), /Choose approved artwork/);
+  assert.match(page.html(), /Unsaved Game a/);
+  assert.equal(reads.length, 1);
+  assert.deepEqual(page.history(), [
+    "#/studio", "#/game/a/revision-a/overview",
+    "#/game/a/revision-a/listing", "#/game/a/revision-a/artwork",
+  ]);
+  await page.workspace("builds");
+  await page.workspace("builds-security");
+  await page.back();
+  assert.match(page.hash(), /\/builds$/);
+  await page.workspace("review");
+  await page.workspace("preflight");
+  await page.back();
+  assert.match(page.hash(), /\/review$/);
+});
+
+test("latest browser destination wins when an earlier owned read is still pending", async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const { page, reads } = navigationFixture({
+    gameRead: (id) => id === "a" ? held : Promise.resolve(),
+  });
+  await page.click("signin");
+  const opening = page.owned("a");
+  await new Promise(setImmediate);
+  const latest = page.hashNavigate("#/game/b/revision-b/listing");
+  release();
+  await Promise.all([opening, latest]);
+  assert.match(page.hash(), /b\/revision-b\/listing$/);
+  assert.match(page.html(), /Game b/);
+  assert.doesNotMatch(page.html(), /Game a/);
+  assert.deepEqual(reads, ["a", "b"]);
+  assert.equal(page.history().length, 1);
+});
+
+test("public navigation responds while a workspace read is waiting", async () => {
+  let release;
+  const held = new Promise((resolve) => { release = resolve; });
+  const { page } = navigationFixture({ gameRead: () => held });
+  await page.click("signin");
+  const opening = page.owned("a");
+  await new Promise(setImmediate);
+  await page.hashNavigate("#/catalog");
+  assert.match(page.html(), /AZCADE Seeker Catalog/);
+  release();
+  await opening;
+  assert.equal(page.hash(), "#/catalog");
+  assert.match(page.html(), /AZCADE Seeker Catalog/);
 });
