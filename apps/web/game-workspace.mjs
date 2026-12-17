@@ -4,6 +4,8 @@ import {
   dot,
   button,
   artifactStatusInfo,
+  hasValidPassedArtifact,
+  isVerifiedLivePublication,
   renderPricing,
   renderBuilds,
   renderBuildsUploadRef,
@@ -195,6 +197,7 @@ function renderOverview({
   game,
   revision,
   publishedRevision,
+  liveUnverified,
   detailsComplete,
   artworkComplete,
   readonly,
@@ -210,7 +213,12 @@ function renderOverview({
   const artSummary = artworkComplete
     ? `Icon 1:1, Key art 2:3, ${metadata.screenshots.length} screenshot${metadata.screenshots.length === 1 ? "" : "s"} selected`
     : "Icon, key art, and at least 1 screenshot required for review.";
-  const subtitle = `${readonly ? "Immutable" : "Draft"} · Revision ${revision.id}${publishedRevision ? ` · Live on AZCADE: Revision ${publishedRevision.id} (unchanged while editing)` : " · Not published"}`;
+  const liveSubtitle = publishedRevision
+    ? ` · Live on AZCADE: Revision ${publishedRevision.id} (unchanged while editing)`
+    : liveUnverified
+      ? " · Live status unverified"
+      : " · Not published";
+  const subtitle = `${readonly ? "Immutable" : "Draft"} · Revision ${revision.id}${liveSubtitle}`;
   return `
     <div class="gw-header">
       <div>
@@ -237,12 +245,12 @@ function renderOverview({
       </div>
       <div class="gw-row">
         <div class="gw-row-main"><p class="gw-row-title">Submit for AZCADE review</p><p class="gw-row-desc">${readonly ? "This submitted revision is read only." : "Requires validated APK. Submitting locks this revision as immutable."}</p></div>
-        <div class="gw-row-side">${dot(reviewState === "draft" ? "Waiting for APK" : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
+        <div class="gw-row-side">${dot(reviewState === "draft" ? (hasValidPassedArtifact(artifact) ? "Review not submitted" : "Waiting for APK") : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
       </div>
     </div>
     <div class="gw-callout">
       <div>
-        <p class="gw-callout-title">${publishedRevision ? dot(`Currently live on AZCADE: Revision ${publishedRevision.id}`, "success") : dot("No published version.", "neutral")}</p>
+        <p class="gw-callout-title">${publishedRevision ? dot(`Currently live on AZCADE: Revision ${publishedRevision.id}`, "success") : liveUnverified ? dot("Live catalog status unverified.", "neutral") : dot("No published version.", "neutral")}</p>
         <p class="gw-callout-desc">AZCADE review, catalog publication, and Solana dApp Store approval are three separate steps.</p>
       </div>
       ${button("Publication status", "publication")}
@@ -387,7 +395,7 @@ function renderInReviewLocked({ revision }) {
     </div>
     <div class="gw-list">
       <div class="gw-info-row"><div>${dot("1. Draft created & saved", "success")}</div><p class="gw-row-desc">Store listing and approved artwork locked</p></div>
-      <div class="gw-info-row"><div>${dot("2. APK validated", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
+      <div class="gw-info-row"><div>${dot(hasValidPassedArtifact(revision.artifact) ? "2. APK validated" : "2. APK validation not confirmed", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
       <div class="gw-info-row"><div>${dot("3. In AZCADE review (Current)", "info")}</div><p class="gw-row-desc">Waiting for AZCADE reviewer decision. Editing is locked until review finishes.</p></div>
       <div class="gw-info-row"><div>${dot("4. AZCADE catalog publication", "neutral")}</div><p class="gw-row-desc">Separate step after review approval. Not started yet.</p></div>
     </div>`;
@@ -396,6 +404,7 @@ function renderInReviewLocked({ revision }) {
 function renderPreflight({
   revision,
   publishedRevision,
+  liveUnverified,
   detailsComplete,
   artworkComplete,
 }) {
@@ -413,7 +422,7 @@ function renderPreflight({
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Store listing</p><p class="gw-row-desc">${escape(metadata.name || "Untitled")} · ${escape(metadata.category ?? "No category")} · ${[...normalize(metadata.description)].length} chars</p></div><div class="gw-row-side">${dot(detailsComplete ? "Ready" : "Incomplete", detailsComplete ? "success" : "warning")}</div></div>
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Approved artwork</p><p class="gw-row-desc">Icon (1:1), Key art (2:3), and screenshots from approved registry</p></div><div class="gw-row-side">${dot(artworkComplete ? "Ready" : "Incomplete", artworkComplete ? "success" : "warning")}</div></div>
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Validated APK</p><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "No APK uploaded yet")}</p></div><div class="gw-row-side">${dot(art.label, art.tone)}</div></div>
-      <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Live version protection</p><p class="gw-row-desc">${publishedRevision ? `Revision ${escape(publishedRevision.id)} stays live on AZCADE during review and until publication succeeds.` : "No live version exists yet."}</p></div><div class="gw-row-side">${dot("Protected", "success")}</div></div>
+      <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Live version protection</p><p class="gw-row-desc">${publishedRevision ? `Revision ${escape(publishedRevision.id)} stays live on AZCADE during review and until publication succeeds.` : liveUnverified ? "Live catalog status could not be verified from the current pointer and destination." : "No live version exists yet."}</p></div><div class="gw-row-side">${publishedRevision ? dot("Protected", "success") : liveUnverified ? dot("Unverified", "neutral") : dot("No live version", "neutral")}</div></div>
     </div>
     <div class="gw-callout">
       <p class="gw-callout-desc">Review submission is not active yet. Approval does not automatically publish to AZCADE or Solana dApp Store.</p>
@@ -456,7 +465,9 @@ function renderReview({
     ? revisions
     : [
         revision,
-        ...(publishedRevision && publishedRevision.id !== revision.id
+        ...(publishedRevision &&
+        !publishedRevision._summaryOnly &&
+        publishedRevision.id !== revision.id
           ? [publishedRevision]
           : []),
       ];
@@ -501,10 +512,49 @@ function renderReview({
     </div>`;
 }
 
+function resolveVerifiedLive({
+  game,
+  revision,
+  publishedRevision,
+  livePublication,
+}) {
+  if (publishedRevision) {
+    const pub = publishedRevision.publication ?? livePublication;
+    const primaryOk = isVerifiedLivePublication(game, pub, publishedRevision);
+    const secondaryOk =
+      !livePublication ||
+      !publishedRevision.publication ||
+      isVerifiedLivePublication(game, livePublication, publishedRevision);
+    return primaryOk && secondaryOk ? publishedRevision : null;
+  }
+  if (livePublication) {
+    if (revision?.id === game?.publishedRevisionId) {
+      return isVerifiedLivePublication(game, livePublication, revision)
+        ? { ...revision, publication: livePublication }
+        : null;
+    }
+    return isVerifiedLivePublication(game, livePublication, null)
+      ? {
+          id: livePublication.revisionId,
+          publication: livePublication,
+          artifact: null,
+          _summaryOnly: true,
+        }
+      : null;
+  }
+  if (revision?.publication && revision.id === game?.publishedRevisionId) {
+    return isVerifiedLivePublication(game, revision.publication, revision)
+      ? revision
+      : null;
+  }
+  return null;
+}
+
 export function renderGameWorkspace({
   game,
   revision,
   publishedRevision = null,
+  livePublication = null,
   revisions = [],
   history = [],
   options = { categories: [], themeKeys: [], assets: [] },
@@ -527,6 +577,16 @@ export function renderGameWorkspace({
         ? section
         : "overview";
   const activeNav = SUB_VIEWS[activeView] ?? activeView;
+  const rawPublishedRevision = publishedRevision;
+  publishedRevision = resolveVerifiedLive({
+    game,
+    revision,
+    publishedRevision: rawPublishedRevision,
+    livePublication,
+  });
+  const liveUnverified =
+    !publishedRevision &&
+    Boolean(game?.publishedRevisionId || rawPublishedRevision || livePublication);
   const metadata = revision.metadata;
   const readonly =
     revision.submittedAt !== null || revision.review.state !== "draft";
@@ -572,7 +632,12 @@ export function renderGameWorkspace({
     });
   else if (activeView === "pricing") body = renderPricing();
   else if (activeView === "builds")
-    body = renderBuilds({ revision, publishedRevision, readonly });
+    body = renderBuilds({
+      revision,
+      publishedRevision,
+      liveUnverified,
+      readonly,
+    });
   else if (activeView === "builds-upload") body = renderBuildsUploadRef();
   else if (activeView === "builds-security")
     body = renderBuildsSecurityRef({ revision });
@@ -581,6 +646,7 @@ export function renderGameWorkspace({
     body = renderPreflight({
       revision,
       publishedRevision,
+      liveUnverified,
       detailsComplete,
       artworkComplete,
     });
@@ -596,7 +662,7 @@ export function renderGameWorkspace({
       locked,
     });
   else if (activeView === "publication")
-    body = renderPublication({ revision, publishedRevision });
+    body = renderPublication({ revision, publishedRevision, liveUnverified });
   else if (activeView === "settings")
     body = renderSettings({ game, revision, publishedRevision, ownerWallet });
   else
@@ -604,10 +670,11 @@ export function renderGameWorkspace({
       game,
       revision,
       publishedRevision,
+      liveUnverified,
       detailsComplete,
       artworkComplete,
       readonly,
     });
 
-  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${body}</main></div>`;
+  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${body}</main></div>`;
 }
