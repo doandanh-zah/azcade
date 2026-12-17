@@ -3,6 +3,7 @@ import { createCatalog } from '../../catalog/model.ts'
 import { type Session } from '../auth/core.ts'
 import { postgresConnectionConfig } from '../auth/postgres.ts'
 import {
+  type Artifact,
   canonicalBodyHash,
   type Feedback,
   type GameRecord,
@@ -42,16 +43,18 @@ function game(r: Row): GameRecord {
     updatedAt: iso(r.updated_at),
   }
 }
-function revision(r: Row, history: ReviewHistory): Revision {
-  // Artifact storage is a separate feature. Never invent an identity projection.
-  if (r.artifact_reference !== null) throw new RepositoryError('INTERNAL')
+function revision(
+  r: Row,
+  history: ReviewHistory,
+  artifact: Artifact | null,
+): Revision {
   return {
     id: r.id as string,
     gameId: r.game_id as string,
     predecessorRevisionId: r.predecessor_revision_id as string | null,
     version: Number(r.version),
     metadata: r.metadata as Revision['metadata'],
-    artifact: null,
+    artifact,
     review: history.review,
     publication: r.publication as Revision['publication'],
     submittedAt: r.submitted_at === null ? null : iso(r.submitted_at),
@@ -147,8 +150,72 @@ export function createRevisionRepository(
       decisions: history,
     }
   }
+  async function artifact(tx: Tx, r: Row): Promise<Artifact | null> {
+    if (r.artifact_reference === null) return null
+    const [a] =
+      await tx`select a.id,a.status,a.verified_bytes,a.verified_sha256,
+      a.package_name,a.version_name,a.version_code,a.signing_certificate_sha256,
+      a.failure_code,u.cap_bytes from azcade_builder.artifacts a
+      join azcade_builder.artifact_uploads u
+      on (u.id,u.game_id,u.revision_id)=(a.upload_id,a.game_id,a.revision_id)
+      where a.id=${r.artifact_reference as string} and a.game_id=${r
+        .game_id as string}
+      and a.revision_id=${r.id as string}`
+    if (!a) throw new RepositoryError('INTERNAL')
+    const messages: Record<string, string> = {
+      size: 'APK size validation failed.',
+      digest: 'APK digest validation failed.',
+      apk: 'APK format validation failed.',
+      signature: 'APK signature validation failed.',
+      toolchain: 'APK verification unavailable.',
+      security: 'APK security validation failed.',
+    }
+    const status = a.status === 'quarantined' ? 'failed' : a.status
+    const length = a.verified_bytes === null ? null : Number(a.verified_bytes)
+    const version = a.version_code === null ? null : Number(a.version_code)
+    const hash = (v: unknown) =>
+      v === null ||
+      (typeof v === 'string' && /^[0-9a-f]{64}$/.test(v))
+    const text = (v: unknown) =>
+      v === null ||
+      (typeof v === 'string' && v.trim().length > 0)
+    if (
+      !['pending', 'passed', 'failed'].includes(status) ||
+      (length !== null && (!Number.isSafeInteger(length) || length <= 0 ||
+        length > Number(a.cap_bytes))) ||
+      ((length === null) !== (a.verified_sha256 === null)) ||
+      !hash(a.verified_sha256) || !hash(a.signing_certificate_sha256) ||
+      !text(a.package_name) || !text(a.version_name) ||
+      (version !== null && (!Number.isSafeInteger(version) || version <= 0)) ||
+      (status === 'failed'
+        ? !Object.hasOwn(messages, a.failure_code)
+        : a.failure_code !== null) ||
+      (status === 'passed' &&
+        [
+          length,
+          a.verified_sha256,
+          a.package_name,
+          a.version_name,
+          version,
+          a.signing_certificate_sha256,
+        ].includes(null))
+    ) throw new RepositoryError('INTERNAL')
+    return {
+      id: a.id,
+      byteLength: length,
+      sha256: a.verified_sha256,
+      packageName: a.package_name,
+      versionName: a.version_name,
+      versionCode: version,
+      signingCertificateSha256: a.signing_certificate_sha256,
+      validationStatus: status,
+      failure: status === 'failed'
+        ? { code: a.failure_code, message: messages[a.failure_code] }
+        : null,
+    }
+  }
   async function projected(tx: Tx, r: Row) {
-    return revision(r, await reviewHistory(tx, r))
+    return revision(r, await reviewHistory(tx, r), await artifact(tx, r))
   }
   async function metadataOptions(
     tx: Tx,
@@ -273,6 +340,17 @@ export function createRevisionRepository(
       transaction(a, async (tx) => {
         await owned(tx, a, id)
         return await reviewHistory(tx, await row(tx, id, revisionId))
+      }),
+    getArtifact: (a: RevisionActor, id: string, revisionId: string) =>
+      transaction(a, async (tx) => {
+        await owned(tx, a, id)
+        const result = await artifact(tx, await row(tx, id, revisionId))
+        if (!result) throw new RepositoryError('NOT_FOUND')
+        return {
+          status: result.validationStatus === 'pending' ? 202 : 200,
+          result,
+          etag: null,
+        }
       }),
     getRevision: (a: RevisionActor, id: string, revisionId: string) =>
       transaction(a, async (tx) => {

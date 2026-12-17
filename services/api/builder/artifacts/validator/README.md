@@ -87,3 +87,28 @@ response, report replay and conflict, generation advancement,
 rotation/revocation/scope/expiry, bounded body, failed-closed prepare and
 unchanged pending artifacts. Provider, deployed worker and actual copy/scanner
 acceptance remain unverified.
+
+## Proposed validation profile (#198)
+
+The API contract proposal selects the exact official ClamAV 1.5.5 ARM64 image
+and full verified read-only database snapshot recorded in
+[Linux sample evidence](linux-scan-evidence.md). That sample is not a complete
+production worker, maximum-input test or hard-deadline/restart acceptance.
+
+The proposal requires private operator-provisioned profile/credential binding,
+actual tool/helper/runtime/database hashes, database-clock freshness
+(verification check <=24h and daily publication <=72h), and a required
+validationProfileId on passed internal reports. Profile storage and attestation
+enforcement are not implemented. Current bridge/SQL report shapes have not been
+upgraded by this documentation PR and cannot establish the proposed complete
+scan policy.
+
+Known detections propose failed security with fixed copy "APK security
+validation failed." Frontend agreement is required before merging or
+implementing that visible code/message. Incomplete/heuristic-limit/encrypted/
+stale/unsupported/crashed/OOM/timed-out work stays retryable toolchain, never
+clean. Preserve the approved 1 GiB/swap0/twoCPU/120s/512 MiB scratch/50 MiB
+input limits and all quotas. Native inspection, pending copy and ledger evidence
+alone never pass an Artifact; trusted completion, full resource/failure
+acceptance and separate publication consent remain required. No activation is
+granted here.
