@@ -5,6 +5,7 @@
 // executable as the third argument, followed by any verifier arguments.
 #include "ssd-native-final.h"
 
+#include <errno.h>
 #include <fcntl.h>
 #include <signal.h>
 #include <stdbool.h>
@@ -111,6 +112,59 @@ static void exercise_busy(struct azcade_ssd_expected_slot *guard,
     final->identity = NULL;
 }
 
+static struct stat exercise_creation(const struct azcade_ssd_expected_slot *guard,
+                                    const struct azcade_ssd_directory *staging,
+                                    const struct azcade_ssd_directory *finals)
+{
+    int stage_file = create_file(staging->descriptor, "stage", "canary");
+    check(stage_file >= 0 && close(stage_file) == 0, "close synthetic stage writer");
+    struct stat expected = entry(staging->descriptor, "stage");
+    struct azcade_ssd_expected_slot stage = {staging, "stage", &expected};
+    struct stat created;
+    struct azcade_ssd_final_read observation, competing;
+    check(azcade_ssd_final_create(guard, &stage, finals, "created", 6, &created, &observation) ==
+          AZCADE_SSD_FINAL_OBSERVED, "create and seal assigned snapshot");
+    check(created.st_ino != expected.st_ino && created.st_nlink == 1 &&
+          (created.st_mode & 07777) == 0400 && (created.st_flags & UF_IMMUTABLE) != 0,
+          "independent sealed final inode");
+    int writer = openat(finals->descriptor, "created", O_WRONLY | O_NOFOLLOW_ANY);
+    check(writer == -1 && (errno == EPERM || errno == EACCES), "fresh write-open denied");
+    check(azcade_ssd_final_create(guard, &stage, finals, "competing", 6, &created, &competing) ==
+          AZCADE_SSD_FINAL_BUSY, "guard blocks concurrent creator");
+    expect_closed(competing);
+    struct stat absent;
+    check(fstatat(finals->descriptor, "competing", &absent, AT_SYMLINK_NOFOLLOW) == -1 &&
+          errno == ENOENT, "busy call leaves no slot");
+    azcade_ssd_final_release(&observation);
+    check(azcade_ssd_final_create(guard, &stage, finals, "created", 6, &created, &competing) ==
+          AZCADE_SSD_FINAL_EXISTS, "create retry never replaces sealed inode");
+    expect_closed(competing);
+    check(entry(finals->descriptor, "created").st_ino == created.st_ino, "sealed inode unchanged");
+
+    int partial = create_file(finals->descriptor, "partial", "can");
+    check(partial >= 0 && close(partial) == 0, "simulate interrupted write leftover");
+    struct stat orphan = entry(finals->descriptor, "partial");
+    check(azcade_ssd_final_create(guard, &stage, finals, "partial", 6, &created, &competing) ==
+          AZCADE_SSD_FINAL_EXISTS, "partial slot requires reconciliation");
+    expect_closed(competing);
+    check(entry(finals->descriptor, "partial").st_ino == orphan.st_ino &&
+          entry(finals->descriptor, "partial").st_size == 3, "partial untouched");
+    int verified_stage = -1;
+    check(azcade_ssd_open_read(staging, "stage", &expected, &verified_stage) == AZCADE_SSD_OK &&
+          close(verified_stage) == 0, "staging identity and metadata retained");
+
+    check(renameat(staging->descriptor, "stage", staging->descriptor, "prior") == 0,
+          "move synthetic stage");
+    stage_file = create_file(staging->descriptor, "stage", "canary");
+    check(stage_file >= 0 && close(stage_file) == 0, "replace synthetic stage name");
+    check(azcade_ssd_final_create(guard, &stage, finals, "wrong-stage", 6, &created, &competing) ==
+          AZCADE_SSD_FINAL_MISMATCH, "stale staging inode rejected");
+    expect_closed(competing);
+    check(fstatat(finals->descriptor, "wrong-stage", &absent, AT_SYMLINK_NOFOLLOW) == -1 &&
+          errno == ENOENT, "stale stage creates no slot");
+    return created;
+}
+
 int main(int argc, char **argv)
 {
     check(argc >= 3, "disposable APFS root and fixture record arguments");
@@ -132,10 +186,6 @@ int main(int argc, char **argv)
         exercise_busy(&guard, &final);
         record.final = entry(finals.descriptor, "sealed");
         final.identity = &record.final;
-        handle = open(argv[2], O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0600);
-        check(handle >= 0 && write(handle, &record, sizeof record) == sizeof record &&
-              close(handle) == 0, "save authorized fixture metadata");
-
         struct azcade_ssd_final_read rejected;
         struct azcade_ssd_expected_slot wrong = final;
         wrong.leaf = "unsealed";
@@ -167,12 +217,21 @@ int main(int argc, char **argv)
         check(azcade_ssd_final_observe(&guard, &wrong, &rejected) == AZCADE_SSD_FINAL_MISMATCH,
               "foreign device rejected");
         expect_closed(rejected);
+
+        check(mkdirat(root, "staging", 0700) == 0, "new staging directory");
+        struct azcade_ssd_directory staging = pin(root, "staging");
+        record.final = exercise_creation(&guard, &staging, &finals);
+        check(close(staging.descriptor) == 0, "close staging directory");
+        handle = open(argv[2], O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW_ANY | O_CLOEXEC, 0600);
+        check(handle >= 0 && write(handle, &record, sizeof record) == sizeof record &&
+              close(handle) == 0, "save authorized fixture metadata");
     } else {
         int handle = open(argv[2], O_RDONLY | O_NOFOLLOW_ANY | O_CLOEXEC);
         check(handle >= 0 && read(handle, &record, sizeof record) == sizeof record &&
               close(handle) == 0, "load original fixture metadata");
     }
 
+    final.leaf = "created";
     struct azcade_ssd_final_read observation, competitor;
     check(azcade_ssd_final_observe(&guard, &final, &observation) == AZCADE_SSD_FINAL_OBSERVED,
           "observe locked exact final and sync");
