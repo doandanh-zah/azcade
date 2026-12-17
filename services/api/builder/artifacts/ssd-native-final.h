@@ -3,6 +3,8 @@
 
 #include "ssd-native-stage.h"
 
+#include <stdbool.h>
+
 struct azcade_ssd_expected_slot {
     const struct azcade_ssd_directory *directory;
     const char *leaf;
@@ -21,6 +23,8 @@ enum azcade_ssd_final_result {
     AZCADE_SSD_FINAL_BUSY,
     AZCADE_SSD_FINAL_IO_FAILED,
     AZCADE_SSD_FINAL_EXISTS,
+    AZCADE_SSD_FINAL_BYTES_REJECTED,
+    AZCADE_SSD_FINAL_VERIFIED,
 };
 
 // Inspect and flush an existing final slot. Guard and final identities must
@@ -61,6 +65,24 @@ enum azcade_ssd_final_result azcade_ssd_final_create(
     const struct azcade_ssd_expected_slot *stage,
     const struct azcade_ssd_directory *final_directory, const char *final_leaf,
     uint64_t byte_length, struct stat *final_identity,
+    struct azcade_ssd_final_read *observation);
+
+// Run a trusted synchronous exact-length/SHA-256 verifier on the borrowed
+// descriptor while the pinned guard is held. The verifier reads sequentially
+// through EOF, using the digest established by the private command. It must
+// finish before returning and must not close, retain, write or reposition the
+// descriptor. The controller still owns authorize/stop/deadline requirements
+// from observe. A callback cannot grant durable authority or readiness.
+//
+// On VERIFIED the caller owns both descriptors, with the read-only descriptor
+// rewound for later use. Keep the guard through any later trusted follow-up.
+// Failure returns neither descriptor.
+typedef bool (*azcade_ssd_final_verifier)(int descriptor, uint64_t byte_length, void *context);
+
+enum azcade_ssd_final_result azcade_ssd_final_verify(
+    const struct azcade_ssd_expected_slot *guard,
+    const struct azcade_ssd_expected_slot *final,
+    azcade_ssd_final_verifier verify, void *context,
     struct azcade_ssd_final_read *observation);
 
 void azcade_ssd_final_release(struct azcade_ssd_final_read *observation);
