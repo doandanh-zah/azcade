@@ -1,6 +1,8 @@
 # Onchain contract (programs/azcade)
 
-**Draft v3, 2026-12-15.** [0007](decisions/0007-store-first-no-factions-paint-token.md) plus [proposed 0008](decisions/0008-paint-token-and-canvas-onchain.md). Devnet only. No program, IDL or deployment implied. Gate 2 confirmation precedes implementation. Frontend agreement and maintainer approval are outstanding.
+**Draft v3, 2026-12-15.** [0007](decisions/0007-store-first-no-factions-paint-token.md) plus [proposed 0008](decisions/0008-paint-token-and-canvas-onchain.md). Devnet only. No program, IDL or deployment implied. The [frontend agreement](https://github.com/doandanh-zah/azcade/issues/4#issuecomment-7735691693) covers the proposed user experience. [Maintainer approval for #79](https://github.com/doandanh-zah/azcade/pull/79#issuecomment-7735900964) covers planning and adapter work only.
+
+**Implementation gate (2026-12-18).** Once the [#290 documentation change](https://github.com/doandanh-zah/azcade/issues/290) merges, Zah permits [#12](https://github.com/doandanh-zah/azcade/issues/12) to scaffold the Anchor workspace and run local build and smoke tests on the external SSD before Gate 2. Only the approved minimal toolchain and dependencies are in scope. This exception does not pass Gate 2, accept 0008, freeze PDA seeds or account layouts, or authorize runtime instructions, mint creation, deployments or transactions. All other program implementation still requires explicit Gate 2 confirmation and approval of the relevant design.
 
 ## Execution boundary
 

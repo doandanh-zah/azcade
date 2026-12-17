@@ -14,6 +14,7 @@ File name: `NNNN-short-title.md` (for example `0002-use-pass-receipt-pda.md`).
 | [0004](0004-orchestrators-gates-and-license.md) | Area orchestrators, build gates, license | accepted |
 | [0005](0005-er-findings-and-program-versions.md) | Ephemeral Rollup findings and program versions for Season 0 | accepted, item 5 replaced by 0007 |
 | [0007](0007-store-first-no-factions-paint-token.md) | Store first, no factions, world map canvas, Paint token, achievements | accepted |
+| [0008](0008-paint-token-and-canvas-onchain.md) | Paint custody and world canvas execution | proposed |
 | [0009](0009-apk-catalog-pilot.md) | Android APK catalog pilot before Season integration | proposed |
 
 ## Template
