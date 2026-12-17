@@ -1,0 +1,7 @@
+[workspace]
+members = ["."]
+
+# Required by the CLI. No wallet is provisioned for this build.
+[provider]
+cluster = "devnet"
+wallet = "NOT_CONFIGURED"

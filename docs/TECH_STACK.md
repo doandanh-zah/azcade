@@ -6,7 +6,7 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 
 | Layer | Choice | Why | Pinned version |
 |---|---|---|---|
-| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | 1.0.2 (decision 0005, lockfile at scaffold) |
+| Onchain program | Rust + Anchor 1.0 | Fast to build and audit, IDL for clients | Anchor CLI and `anchor-lang` 1.0.2, Solana CLI 3.1.10, platform-tools v1.52, host Rust 1.89.0 ([lockfile](../programs/azcade/Cargo.lock), [local checks](../programs/azcade/README.md)) |
 | Earlier canvas execution, legacy/inactive | MagicBlock Ephemeral Rollups (`ephemeral-rollups-sdk`, Anchor feature) | Historical 0005 input, no current runtime integration or ER fallback | 0.18.2, `anchor` feature, historical pin only |
 | Mobile app | React Native + Expo (Solana Mobile template) | Official path for Seeker and the dApp Store | Expo SDK 58 (`expo` 58.1.3), React Native 0.88.2, React 19.3.0. Template `expo-kit-minimal` from `solana-mobile` CLI 0.7.0 |
 | Wallet | Solana Mobile Wallet Adapter (MWA) | Native Seeker wallet flow | `@solana-mobile/seeker-connect-react-native` 0.2.0 (the template's wallet SDK, built on MWA); MWA protocol `@solana-mobile/mobile-wallet-adapter-protocol` and `-protocol-kit` 3.0.3 through `@wallet-ui/react-native-kit` 4.4.2 |
@@ -18,7 +18,7 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | RPC | Helius devnet for program activity, isolated read-only mainnet client for SGT ownership | Mainnet exception covers only the SIWS-verified wallet's SGT check. DAS metadata alone is insufficient | n/a |
 | Web (landing, dev portal later) | Vercel | Static and light pages only | n/a |
 | Package manager (TS) | pnpm | Season 0: one lockfile per app (`apps/mobile/pnpm-lock.yaml`), because the area guard blocks root workspace files (frontend orchestrator decision on #25) | 12.17.0 (`apps/mobile`) |
-| Tests | `anchor test` (program), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | Vitest 5.1.2 (`apps/mobile`) |
+| Tests | `cargo test --locked` (local program smoke tests), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | Vitest 5.1.2 (`apps/mobile`) |
 | Lint and format | ESLint + Prettier (TS), `cargo fmt` + `cargo clippy` (Rust) | Standard per language | ESLint 9.39.5 + `eslint-config-expo` 58.0.4, Prettier 3.10.2, TypeScript 6.0.3 (`apps/mobile`) |
 
 ## Not allowed without a decision record
