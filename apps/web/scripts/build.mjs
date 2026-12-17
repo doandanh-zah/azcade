@@ -1,4 +1,4 @@
-import { cp, mkdir, readFile, writeFile, rm } from "node:fs/promises";
+import { cp, mkdir, readFile, readdir, writeFile, rm } from "node:fs/promises";
 import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -100,3 +100,21 @@ console.log(
 
 await cp(resolve(root,"assets/clean-studio"),resolve(root,"dist/assets/clean-studio"),{recursive:true});
 await cp(resolve(root,"assets/admin"),resolve(root,"dist/assets/admin"),{recursive:true});
+
+// Ship web derivatives only for the bundled public/admin artwork literals.
+// Owner-approved artwork URLs arrive through the API and are never rewritten.
+const optimizedArt = await readdir(resolve(root, "assets/optimized"));
+for (const group of ["clean-studio", "admin"]) {
+  const originals = new Set(await readdir(resolve(root, "assets", group)));
+  for (const file of optimizedArt) {
+    if (!originals.has(file.replace(/\.webp$/, ".png"))) continue;
+    await cp(resolve(root, "assets/optimized", file), resolve(root, "dist/assets", group, file));
+  }
+}
+for (const module of ["public-pages.mjs", "admin-console.mjs"]) {
+  const path = resolve(root, "dist", module);
+  const source = await readFile(path, "utf8");
+  const names = new Map(optimizedArt.map(file => [file.replace(/\.webp$/, ".png"), file]));
+  await writeFile(path, source.replace(/(['"])([a-f0-9]+\.png)\1/g,
+    (literal, quote, name) => names.has(name) ? quote + names.get(name) + quote : literal));
+}

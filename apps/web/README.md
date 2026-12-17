@@ -225,3 +225,21 @@ No admin session, capability, or backend admin API exists yet (backend #5
 dependency). Admin routes never read builder tokens, never call `/v1/dev`, and
 disable all privileged controls. `admin-console.test.mjs` and `app-auth.test.mjs`
 verify route isolation, disabled mutations, and full tail-route preservation.
+
+## Bundled web artwork delivery
+
+Public and admin builds use checked-in `assets/optimized/*.webp` derivatives of
+approved PNG artwork. The twelve images retain their original pixel dimensions.
+Their combined size decreases from 25,752,743 to 4,000,070 bytes (84.47%). These
+are file sizes, not measured browser latency.
+
+Derivatives were generated with installed cwebp 1.6.0 using `-q 92 -m 6`.
+From this folder, an example regeneration command is
+`cwebp -q 92 -m 6 assets/clean-studio/c43b0ca823c51c68.png -o assets/optimized/c43b0ca823c51c68.webp`.
+Normal builds use Node only and copy committed derivatives. The build rewrites
+known bundled filename literals in public/admin preview modules. Owner artwork
+supplied by the API retains its original URL.
+
+After building, `node --test asset-delivery.test.mjs` verifies identical rendered
+markup and action context, smaller valid WebP references, and actual local HTTP
+image bytes and MIME type.
