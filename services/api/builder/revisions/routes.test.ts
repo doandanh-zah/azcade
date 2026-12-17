@@ -321,6 +321,142 @@ Deno.test({
       } finally {
         await restarted.close()
       }
+      const ssd =
+        (await a.createGame({ name: 'SSD fixture' }, 'ssd-fixture')).data
+      const ssdPath = `games/${ssd.game.id}/revisions/${ssd.revision.id}`
+      const operator = crypto.randomUUID()
+      const prior = crypto.randomUUID()
+      await sql`insert into azcade_builder.revisions
+        (id,game_id,review_state,submitted_at,metadata,publication)
+        values (${prior},${ssd.game.id},'inReview',clock_timestamp(),
+          '{"name":"Prior fixture"}','{"name":"Prior live fixture"}')`
+      await sql`update azcade_builder.games set published_revision_id=${prior} where id=${ssd.game.id}`
+      const [intent] =
+        await sql`select * from azcade_builder.allocate_ssd_intake(
+        ${operator},'synthetic-ssd-intake',${ssd.game.ownerId},${ssd.game.id},${ssd.revision.id},1,
+        gen_random_uuid(),gen_random_uuid(),1,gen_random_uuid(),134217728,${
+          'a'.repeat(64)
+        })`
+      const beforeAttachment = await raw(ssdPath, tokens[0])
+      assert(
+        beforeAttachment.headers.get('etag') ===
+          `"revision:${ssd.revision.id}:1"`,
+      )
+      assert(JSON.parse(beforeAttachment.data).artifact === null)
+      assert((await raw(ssdPath + '/artifact', tokens[0])).status === 404)
+      const denied = async (action: () => Promise<unknown>, code: string) => {
+        try {
+          await action()
+        } catch (error) {
+          assert((error as { code?: string }).code === code)
+          return
+        }
+        throw new Error('Expected PostgreSQL rejection')
+      }
+      await denied(
+        () =>
+          sql.begin(async (tx) => {
+            await tx`set local role service_role`
+            await tx`select * from azcade_builder.attach_ssd_pending_artifact(${operator},${intent.intake_id})`
+          }),
+        '42501',
+      )
+      await denied(
+        async () =>
+          await sql`select * from azcade_builder.attach_ssd_pending_artifact(gen_random_uuid(),${intent.intake_id})`,
+        '28000',
+      )
+      await denied(
+        () =>
+          sql.begin(async (tx) => {
+            await tx`update azcade_builder.revisions set version=2 where id=${ssd.revision.id}`
+            await tx`select * from azcade_builder.attach_ssd_pending_artifact(${operator},${intent.intake_id})`
+          }),
+        'P0001',
+      )
+      await denied(
+        () =>
+          sql.begin(async (tx) => {
+            await tx`update azcade_builder.ssd_artifact_charges
+            set closed_at=clock_timestamp(),final_charge=0 where id=${intent.intake_id}`
+            await tx`select * from azcade_builder.attach_ssd_pending_artifact(${operator},${intent.intake_id})`
+          }),
+        'P0001',
+      )
+      const attach = async () =>
+        (await sql`select * from azcade_builder.attach_ssd_pending_artifact(${operator},${intent.intake_id})`)[
+          0
+        ]
+      const [attached, replayed] = await Promise.all([attach(), attach()])
+      assert(canonicalJSON(attached) === canonicalJSON(replayed))
+      assert(Number(attached.revision_version) === 2)
+      const pending = await raw(ssdPath + '/artifact', tokens[0])
+      assert(pending.status === 202 && pending.headers.get('etag') === null)
+      const pendingDTO = {
+        id: attached.artifact_id,
+        byteLength: null,
+        sha256: null,
+        packageName: null,
+        versionName: null,
+        versionCode: null,
+        signingCertificateSha256: null,
+        validationStatus: 'pending',
+        failure: null,
+      }
+      assert(
+        canonicalJSON(JSON.parse(pending.data)) === canonicalJSON(pendingDTO),
+      )
+      const ssdRead = await raw(ssdPath, tokens[0])
+      assert(ssdRead.headers.get('etag') === `"revision:${ssd.revision.id}:2"`)
+      assert(
+        canonicalJSON(JSON.parse(ssdRead.data).artifact) ===
+          canonicalJSON(pendingDTO),
+      )
+      assert(
+        canonicalJSON((await a.game(ssd.game.id)).data.revision.artifact) ===
+          canonicalJSON(pendingDTO),
+      )
+      assert((await raw(ssdPath, tokens[1])).status === 403)
+      assert((await raw(ssdPath + '/artifact', tokens[1])).status === 403)
+      assert((await raw(ssdPath + '/artifact', null)).status === 401)
+      const [storedSSD] =
+        await sql`select g.published_revision_id,a.upload_id,j.transport,
+        r.artifact_reference,c.staging_charge,c.final_charge,c.closed_at,
+        (select count(*) from azcade_builder.artifact_jobs j2 where j2.artifact_id=a.id) as jobs
+        from azcade_builder.artifacts a
+        join azcade_builder.artifact_jobs j on j.artifact_id=a.id
+        join azcade_builder.ssd_artifact_charges c on c.id=a.ssd_intent_id
+        join azcade_builder.games g on g.id=a.game_id
+        join azcade_builder.revisions r on r.id=a.revision_id where a.id=${attached.artifact_id}`
+      assert(
+        storedSSD.published_revision_id === prior &&
+          storedSSD.upload_id === null,
+      )
+      assert(storedSSD.transport === 'ssd' && Number(storedSSD.jobs) === 1)
+      assert(
+        storedSSD.artifact_reference === attached.artifact_id &&
+          storedSSD.closed_at === null,
+      )
+      assert(
+        Number(storedSSD.staging_charge) === 134217728 &&
+          Number(storedSSD.final_charge) === 134217728,
+      )
+      const worker = crypto.randomUUID(), workerDigest = 'f'.repeat(64)
+      await sql`insert into azcade_builder.artifact_workers(id,credential_hash,scopes,expires_at)
+        values (${worker},${workerDigest},array['validate'],clock_timestamp()+interval '1 hour')`
+      await sql.begin(async (tx) => {
+        await tx`set local role service_role`
+        assert(
+          (await tx`select * from azcade_builder.lease_artifact(${worker},${workerDigest})`)
+            .length === 0,
+        )
+      })
+      await sql`update azcade_builder.revisions set version=3 where id=${ssd.revision.id}`
+      assert(canonicalJSON(await attach()) === canonicalJSON(attached))
+      assert(
+        (await raw(ssdPath, tokens[0])).headers.get('etag') ===
+          `"revision:${ssd.revision.id}:3"`,
+      )
       // Persist storage fixtures directly: this does not exercise upload or completion.
       const intake =
         (await a.createGame({ name: 'Artifact fixture' }, 'artifact')).data

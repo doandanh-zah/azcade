@@ -40,6 +40,8 @@ export function createFinalizeRepository(
     work: (tx: postgres.TransactionSql) => Promise<T>,
   ) {
     return await sql.begin(async (tx) => {
+      // Fresh reads after the policy lock must see reservations committed while waiting.
+      await tx`set transaction isolation level read committed`
       await tx`set local role service_role`
       const s = a.session
       const rows =
@@ -110,15 +112,20 @@ export function createFinalizeRepository(
             r.draft_revision_id !== revision || r.submitted_at !== null ||
             r.review_state !== 'draft'
           ) throw new ModelError('CONFLICT')
-          const [u] =
-            await tx`select * from azcade_builder.artifact_uploads where id=${upload} and owner_id=${a.session.sub} and game_id=${game} and revision_id=${revision}`
+          const [u] = await tx`select capability_ciphertext,copy_unresolved
+              from azcade_builder.artifact_uploads
+              where id=${upload} and owner_id=${a.session.sub} and game_id=${game} and revision_id=${revision}`
           if (!u) throw new FinalizeError('NOT_FOUND')
-          if (u.capability_ciphertext === null) {
+          // A pending job must keep its copy charge active beyond capability expiry.
+          if (u.capability_ciphertext === null || !u.copy_unresolved) {
             throw new FinalizeError('PILOT_NOT_ACTIVE')
           }
           const exists =
             await tx`select id from azcade_builder.artifacts where upload_id=${upload}`
           if (exists.length) throw new ModelError('CONFLICT')
+          const [quota] = await tx`select local_active>0 as ssd_active
+              from azcade_builder.artifact_quota_usage(${a.session.sub},clock_timestamp())`
+          if (quota.ssd_active) throw new FinalizeError('PILOT_NOT_ACTIVE')
           const [artifact] =
             await tx`insert into azcade_builder.artifacts(upload_id,game_id,revision_id) values(${upload},${game},${revision}) returning id`
           await tx`insert into azcade_builder.artifact_jobs(artifact_id) values(${artifact.id})`
