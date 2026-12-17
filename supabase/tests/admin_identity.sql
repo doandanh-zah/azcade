@@ -14,11 +14,11 @@ insert into azcade_builder.sessions values
  (gen_random_uuid(),'00000000-0000-4000-8000-000000000291',repeat('d',64),
  'https://azcade.zahdoan.space/admin','azcade-admin',now(),now()+interval '1 hour',null);
 set local role service_role;
-select azcade_admin.issue_challenge(repeat('a',64),repeat('1',32),'synthetic admin proof');
-select azcade_admin.issue_challenge(repeat('b',64),repeat('2',32),'synthetic unprovisioned');
+select azcade_admin.issue_challenge(repeat('a',64),repeat('1',32),'synthetic admin proof',clock_timestamp());
+select azcade_admin.issue_challenge(repeat('b',64),repeat('2',32),'synthetic unprovisioned',clock_timestamp());
 do $$ begin
  begin
-  perform azcade_admin.issue_challenge(repeat('a',64),repeat('1',32),'replacement proof');
+  perform azcade_admin.issue_challenge(repeat('a',64),repeat('1',32),'replacement proof',clock_timestamp());
   raise exception 'nonce overwrite';
  exception when unique_violation then null; end;
  if azcade_admin.consume_and_create_session(repeat('a',64),repeat('1',32),null,gen_random_uuid(),repeat('a',64)) is not null then raise exception 'null proof'; end if;
@@ -83,7 +83,7 @@ rollback;
 \if :{?admin_race}
 insert into azcade_admin.identities(id,wallet) values('00000000-0000-4000-8000-000000000291',repeat('1',32));
 insert into azcade_admin.roles values('00000000-0000-4000-8000-000000000291','Reviewer');
-select azcade_admin.issue_challenge(repeat('c',64),repeat('1',32),'synthetic race');
+select azcade_admin.issue_challenge(repeat('c',64),repeat('1',32),'synthetic race',clock_timestamp());
 create function public.synthetic_admin_login() returns uuid language sql security invoker as $$
  select azcade_admin.consume_and_create_session(repeat('c',64),repeat('1',32),'synthetic race',gen_random_uuid(),repeat('c',64));
 $$;

@@ -73,13 +73,20 @@ language plpgsql set search_path='' as $$ begin raise exception 'Audit is append
 create trigger immutable_audit before update or delete or truncate on azcade_admin.operator_audit
  for each statement execute function azcade_admin.immutable_audit();
 
-create function azcade_admin.issue_challenge(p_nonce text,p_wallet text,p_message text)
-returns void language sql security definer set search_path='' as $$
+create function azcade_admin.issue_challenge(p_nonce text,p_wallet text,p_message text,p_issued_at timestamptz)
+returns void language plpgsql security definer set search_path='' as $$
+begin
+ -- Trusted API builds SIWS with this exact timestamp before calling storage.
+ -- Bound server clock skew; do not silently replace timestamps inside a message.
+ if p_issued_at is null or p_issued_at>clock_timestamp()
+ or p_issued_at<clock_timestamp()-interval '5 seconds' then
+  raise exception 'Invalid challenge issue time';
+ end if;
  insert into azcade_admin.challenges
  (nonce,wallet,domain,uri,chain,message,issued_at,expires_at)
  values(p_nonce,p_wallet,'azcade.zahdoan.space','https://azcade.zahdoan.space/admin',
- 'solana:devnet',p_message,statement_timestamp(),statement_timestamp()+interval '5 minutes');
-$$;
+ 'solana:devnet',p_message,p_issued_at,p_issued_at+interval '5 minutes');
+end; $$;
 
 -- Trusted API must verify exact issued SIWS bytes and Ed25519 proof FIRST.
 -- The DB stores no signature or key. Failure rolls back both consumption/session.
@@ -151,7 +158,7 @@ alter table azcade_admin.sessions enable row level security;
 revoke all on all tables in schema azcade_admin from public,anon,authenticated,service_role;
 revoke all on all sequences in schema azcade_admin from public,anon,authenticated,service_role;
 revoke all on all functions in schema azcade_admin from public,anon,authenticated,service_role;
-grant execute on function azcade_admin.issue_challenge(text,text,text),
+grant execute on function azcade_admin.issue_challenge(text,text,text,timestamptz),
  azcade_admin.consume_and_create_session(text,text,text,uuid,text),
  azcade_admin.active_session(text,text,text),azcade_admin.revoke_session(text) to service_role;
 commit;
