@@ -109,6 +109,10 @@ Screens read data only through `getClient()` from `features/data/client.ts`, whi
 - `features/data/mock/`: a deterministic in-memory client. `fixtures.ts` holds all MOCK data (the 6 Figma games,
   the 6 device games, 12 categories, player, ranks, canvas). Every value there is fake; unknown values are `[TBD]`.
 - `features/data/paint-cap.ts`: the daily paint cap rule, the same as `grant_paint` onchain.
+- `features/data/stage1-catalog.ts`: isolated, disabled-by-default preparation client for the `docs/API.md` Stage 1
+  public catalog routes (`GET /v1/catalog/games`, `GET /v1/catalog/games/:slug`,
+  `POST /v1/catalog/games/:slug/downloads`). Backend `/v1/catalog/*` routes and mobile UI wiring remain inactive
+  until backend readiness and separate UI approval.
 
 Pick the source and mode with env vars (in `.env.local`, or inline before `pnpm run dev`):
 
