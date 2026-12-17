@@ -243,3 +243,28 @@ supplied by the API retains its original URL.
 After building, `node --test asset-delivery.test.mjs` verifies identical rendered
 markup and action context, smaller valid WebP references, and actual local HTTP
 image bytes and MIME type.
+
+## Private APK transport preparation (#251)
+
+`apk-upload.mjs` is an injectable, memory-only controller for later #206 composition.
+It is not imported by the app or copied into the deployment. Activation defaults
+false. A future caller must provide the reviewed policy, exact trusted storage
+origins, builder client, separate raw fetch, and call `clear(ownerId)` whenever the
+session/owner changes (including logout). Preparation computes SHA-256 from bounded
+bytes with the existing 50 MiB ceiling. It never treats a file's metadata as verified
+APK identity.
+
+Reserve/finalize retries are explicit and retain their original body/key/validator.
+An uncertain or partial PUT cannot be retried by this controller; it needs provider
+reconciliation or an explicitly authorized new attempt. `reconcile()` is one GET-only
+artifact/revision refresh, not automatic polling. It requires an acknowledged
+`artifactId` from `finalize()` (uncertain finalize requires explicit replay rather
+than adopting an unacknowledged revision artifact) and verifies exact `artifactId`,
+`sha256`, `byteLength`, lowercase hex certificate digest, positive `versionCode`,
+non-empty package/version strings and null `failure` before reporting `passed`. The
+later view composition owns bounded polling, Retry-After scheduling and manual resume.
+Snapshot state excludes signed URLs, file bytes and operation keys. Everything is lost
+on reload, so durable recovery across reload remains a separate integration
+prerequisite. Current backend upload/validator readiness and real
+browser/private-provider acceptance are still required before #206 may activate this
+transport. Run `node --test apk-upload.test.mjs`.
