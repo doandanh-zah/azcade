@@ -559,3 +559,27 @@ body.cs-page,.cs-public {
   .cs-reference-tree {align-items:center; gap:var(--web-dimension-n20)}
   .cs-guide nav a,.cs-reference-tree a {padding-block:var(--web-dimension-n8)}
 }
+
+/* Scoped light footer overrides legacy dark link colors. */
+.cs-public .cs-footer a { color:var(--web-color-text-secondary); }
+.cs-public .cs-footer .cs-brand,
+.cs-public .cs-footer a:hover,
+.cs-public .cs-footer a:focus-visible { color:var(--web-color-text-primary); }
+.cs-mobile-copy { display:none; }
+@media(max-width:760px) {
+  .cs-public .cs-header { min-height:var(--web-dimension-n56); }
+  .cs-public .cs-header>.cs-primary { display:none; }
+  .cs-home .cs-desktop-copy, .cs-home .cs-hero .cs-eyebrow { display:none; }
+  .cs-home .cs-mobile-copy { display:block; }
+  .cs-home .cs-hero h1 { font-size:var(--web-dimension-n24); line-height:var(--web-dimension-n32); }
+  .cs-home.cs-content { padding-top:var(--web-dimension-n28); }
+  .cs-home .cs-hero>div { gap:var(--web-dimension-n18); }
+  .cs-mobile-intro { color:var(--web-color-text-secondary); }
+  .cs-home .cs-hero .cs-actions { width:100%; }
+  .cs-home .cs-hero .cs-actions a:not(.cs-primary) { display:none; }
+  .cs-home .cs-hero .cs-actions .cs-primary { width:100%; }
+  .cs-content.cs-home>.cs-hero { gap:var(--web-dimension-n18); }
+  .cs-home .cs-hero-preview { padding:0; background:transparent; border-radius:0; width:100%; }
+  .cs-home .cs-hero-preview>.cs-game-art { height:calc(var(--web-dimension-n210) - var(--web-dimension-n20)); }
+  .cs-home .cs-hero-preview .cs-game-meta { display:none; }
+}

@@ -76,3 +76,29 @@ test("admin action groups and denied self-link stay clean", () => {
     /<div class="ac-actions"><button[^>]*>Record consent<\/button><a href="#\/admin\/assets">View asset registry<\/a><\/div>/,
   );
 });
+
+ test("publication context survives withdrawal and rejects unknown contexts", () => {
+   for (const [key,name,revision] of [["comet","Comet Courier","Rev.2 (v1.2.0)"],["bloom","Block Bloom","Rev.2 (v1.0.2)"]]) {
+     const publication=renderAdminConsole("publications/"+key);
+     assert.ok(publication.includes(name));
+     assert.ok(publication.includes(revision));
+     assert.ok(publication.includes('href="#/admin/withdraw/'+key+'"'));
+     const withdrawal=renderAdminConsole("withdraw/"+key);
+     assert.ok(withdrawal.includes(name));
+     assert.ok(withdrawal.includes('href="#/admin/publications/'+key+'"'));
+     assert.match(withdrawal,/60-second URLs expire naturally/);
+     assert.match(withdrawal,/Cancels any unresolved replacement/);
+     assert.match(withdrawal,/disabled[^>]*>Confirm withdrawal/);
+   }
+   assert.match(renderAdminConsole("publications/unknown"),/Access denied/);
+   assert.match(renderAdminConsole("withdraw/comet/extra"),/Access denied/);
+ });
+ test("audit fields retain labels and registry keeps individual owner and state",()=>{
+   const audit=renderAdminConsole("audit");
+   for (const label of ["Time","Capability","Revision","Action","Reason"]) assert.ok(audit.includes('data-label="'+label+'"'));
+   const registry=renderAdminConsole("assets");
+   assert.match(registry,/MOCK owner: Coral Labs/);
+   assert.match(registry,/MOCK Approved · Featured Hero/);
+   assert.match(registry,/MOCK Pending review/);
+   assert.match(registry,/disabled[^>]*>Approve asset/);
+ });

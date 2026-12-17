@@ -32,3 +32,9 @@ test('all referenced approved static assets exist locally and are nonempty',asyn
   const css=await readFile(new URL('./public.css',import.meta.url),'utf8');
   assert.match(css,/align-items:stretch/);assert.match(css,/@media\(max-width:760px\)/);
 });
+
+ test("public current page has semantic state and mobile home includes approved compact copy",()=>{
+  assert.match(renderPublic("catalog"),/href="#\/catalog" aria-current="page"/);
+  assert.match(renderPublic("home"),/Publish your mobile game on AZCADE for Seeker/);
+  assert.match(renderPublic("reference","setup"),/shared round-result example/);
+ });

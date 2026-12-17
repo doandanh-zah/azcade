@@ -68,7 +68,7 @@ const samples = [
     "Passed · 38.4 MiB",
     "Approved, awaiting publication",
     "1h",
-    "publications",
+    "publications/comet",
     "Manage publication",
     "74e94e4ee4f2cf79.png",
   ],
@@ -78,7 +78,7 @@ const samples = [
     "Passed · 41.0 MiB",
     "Publication failed",
     "25m",
-    "publications",
+    "publications/bloom",
     "Resolve failure",
     "3e7d9e400ea76d01.png",
   ],
@@ -86,7 +86,7 @@ const samples = [
 const game = (sample) =>
   `<div class="ac-game"><img src="assets/admin/${sample[7]}" alt="" width="44" height="44"><div><strong>${sample[0]}</strong><small>${sample[1]}</small></div></div>`;
 function queue() {
-  return `<p>Proposed Admin Queue API. Sample records are MOCK.</p><label class="ac-search">Search game or package<input disabled placeholder="Available after Backend integration"></label><div class="ac-tabs">Needs review · Ready to publish · Failed · Live · Withdrawn</div><div class="ac-table-wrap"><table><thead><tr><th>Game & revision</th><th>APK check</th><th>State</th><th>Waiting</th><th>Action</th></tr></thead><tbody>${samples.map((sample) => `<tr><td>${game(sample)}</td><td data-label="APK check">${sample[2]}</td><td data-label="State">${status(sample[3])}</td><td data-label="Waiting">${sample[4]}</td><td>${link(sample[5], sample[5] === "publications" ? "Preview publication operations" : sample[6])}</td></tr>`).join("")}</tbody></table></div>`;
+  return `<p>Proposed Admin Queue API. Sample records are MOCK.</p><label class="ac-search">Search game or package<input disabled placeholder="Available after Backend integration"></label><div class="ac-tabs">Needs review · Ready to publish · Failed · Live · Withdrawn</div><div class="ac-table-wrap"><table><thead><tr><th>Game & revision</th><th>APK check</th><th>State</th><th>Waiting</th><th>Action</th></tr></thead><tbody>${samples.map((sample) => `<tr><td>${game(sample)}</td><td data-label="APK check">${sample[2]}</td><td data-label="State">${status(sample[3])}</td><td data-label="Waiting">${sample[4]}</td><td>${link(sample[5], sample[6])}</td></tr>`).join("")}</tbody></table></div>`;
 }
 function control() {
   return `<div class="ac-heading"><p>Platform-wide operations for the Stage 1 APK catalog pilot.</p>${link("queue", "Open review queue")}</div><div class="ac-metrics">${[
@@ -106,7 +106,7 @@ function control() {
       .reverse()
       .map(
         (sample) =>
-          `<div class="ac-operation">${game(sample)}<p>${sample[3]} · Previous live version untouched</p>${link(sample[5], sample[5] === "publications" ? "Preview publication operations" : sample[6])}</div>`,
+          `<div class="ac-operation">${game(sample)}<p>${sample[3]} · Previous live version untouched</p>${link(sample[5], sample[6])}</div>`,
       )
       .join(""),
   )}<div class="ac-notice">Pilot Gates: APK Uploads OFF · Public Downloads OFF ${link("gates", "Platform & gates")}</div>`;
@@ -132,14 +132,22 @@ function inspection(gameKey = "orbit") {
     ])}`,
   )}${section("3. Owner consent & pilot checks", "<p>MOCK ownership and written consent evidence. Real evidence remains a Backend dependency.</p>")}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled placeholder="Required for Request changes or Reject"></textarea></label>${disabled("Approve revision")}${disabled("Request changes")}${disabled("Reject revision")}${link("changes", "Preview request changes form")}</aside></div>`;
 }
-function publications() {
-  return `<p>MOCK publication examples. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section("Approved, awaiting publication", `<p>Rev.3 (v1.3.0). The previous live version stays available until a replacement is verified.</p><div class="ac-actions">${disabled("Check publication status")}${disabled("Publish to AZCADE")}</div>`)}${section("Previous attempt failed", "<p>The previous live version was never removed.</p>" + `<div class="ac-actions">${disabled("Retry publication")}</div>`)}${section("Currently live, danger zone", "<p>Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p>" + `<div class="ac-actions">${link("withdraw", "Preview withdrawal confirmation")}</div>`)}`;
+const publicationContexts = {
+  comet: {name:"Comet Courier",live:"v1.2.0",revision:"Rev.2 (v1.2.0)"},
+  bloom: {name:"Block Bloom",live:"v1.0.1",revision:"Rev.2 (v1.0.2)"},
+  rune: {name:"Rune Runner",live:"v1.0.0",revision:"Rev.1 (v1.0.0)"},
+};
+function publicationContext(key) { return publicationContexts[key || "comet"]; }
+function publications(key = "comet") {
+  const context = publicationContext(key);
+  return `<p>MOCK publication context: <strong>${context.name}</strong>. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section("Approved, awaiting publication", `<p>${context.name} · ${context.revision}. The previous live version stays available until a replacement is verified.</p><div class="ac-actions">${disabled("Check publication status")}${disabled("Publish to AZCADE")}</div>`)}${section("Previous attempt failed", "<p>The previous live version was never removed.</p>" + `<div class="ac-actions">${disabled("Retry publication")}</div>`)}${section("Currently live, danger zone", `<p>${context.name} · ${context.live}. Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p><div class="ac-actions">${link("withdraw/" + key, "Preview withdrawal confirmation")}</div>`)}`;
 }
-function confirmation(withdraw = false) {
-  return `<div class="ac-confirm"><h2>${withdraw ? "Withdraw this publication?" : "Send revision feedback"}</h2><p>${withdraw ? "Stops new downloads only after the authorized server operation succeeds. Existing audit history is retained." : "The submitted revision remains immutable. The builder prepares a new revision after receiving feedback."}</p><label>${withdraw ? "Required audit reason" : "Required feedback"}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw ? "Confirm withdrawal" : "Send request changes")}${link(withdraw ? "publications" : "inspect", "Cancel and return")}</div>`;
+function confirmation(withdraw = false, key = "comet") {
+  const context = publicationContext(key);
+  return `<div class="ac-confirm"><h2>${withdraw ? `Withdraw ${context.name} (${context.live})?` : "Send revision feedback"}</h2>${withdraw ? `<p>MOCK target: ${context.name}, ${context.live}.</p><ul><li>Removes the active public catalog pointer only after the authorized server operation succeeds.</li><li>Stops new download URLs; existing 60-second URLs expire naturally.</li><li>Cancels any unresolved replacement attempt.</li><li>Retains all revision artifacts and audit history.</li></ul>` : "<p>The submitted revision remains immutable. The builder prepares a new revision after receiving feedback.</p>"}<label>${withdraw ? "Required audit reason" : "Required feedback"}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw ? "Confirm withdrawal" : "Send request changes")}${link(withdraw ? "publications/" + key : "inspect", "Cancel and return")}</div>`;
 }
 function catalog() {
-  return `<p>MOCK catalog entries. Only an authoritative published pointer establishes a live game.</p>${[samples[2], ["Rune Runner", "Rev.1 · v1.0.0", "Passed", "MOCK live", "[TBD]", "publications", "Manage publication", "f5a1b6683fdb00a6.png"], samples[3]].map((sample) => `<div class="ac-operation">${game(sample)}<p>${sample[0] === "Block Bloom" ? "Withdrawn, unavailable for new downloads" : "MOCK live version"}</p>${link("publications", "Preview publication operations")}</div>`).join("")}${link("audit", "Open audit log")}`;
+  return `<p>MOCK catalog entries. Only an authoritative published pointer establishes a live game.</p>${[samples[2], ["Rune Runner", "Rev.1 · v1.0.0", "Passed", "MOCK live", "[TBD]", "publications", "Manage publication", "f5a1b6683fdb00a6.png"], samples[3]].map((sample) => `<div class="ac-operation">${game(sample)}<p>${sample[0] === "Block Bloom" ? "Withdrawn, unavailable for new downloads" : "MOCK live version"}</p>${link("publications/" + (sample[0] === "Comet Courier" ? "comet" : sample[0] === "Block Bloom" ? "bloom" : "rune"), "Manage publication")}</div>`).join("")}${link("audit", "Open audit log")}`;
 }
 function audit() {
   const records = [
@@ -168,19 +176,19 @@ function audit() {
       "Crash on startup",
     ],
   ];
-  return `<p>Append-only operational history. All entries below are MOCK.</p><div class="ac-table-wrap"><table><thead><tr><th>Time</th><th>Capability</th><th>Revision</th><th>Action</th><th>Reason</th></tr></thead><tbody>${records.map((record) => `<tr><td>[TBD]</td>${record.map((value) => `<td>${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+  return `<p>Append-only operational history. All entries below are MOCK.</p><div class="ac-table-wrap"><table><thead><tr><th>Time</th><th>Capability</th><th>Revision</th><th>Action</th><th>Reason</th></tr></thead><tbody>${records.map((record) => `<tr><td data-label="Time">[TBD]</td>${record.map((value, index) => `<td data-label="${["Capability", "Revision", "Action", "Reason"][index]}">${escape(value)}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
 function builders() {
   return `<p>MOCK builder records. Written distribution consent is required before public catalog activation.</p>${["Nova Pixel Studio", "Coral Labs", "Greenleaf Indie"].map((name, i) => `<div class="ac-operation ac-operation-builder"><div class="ac-builder-meta"><strong>${name}</strong><span>Storage [TBD] / 300 MiB</span></div>${status(i === 1 ? "MOCK pending consent" : "MOCK consent verified")}<div class="ac-actions">${disabled("Record consent")}${link("assets", "View asset registry")}</div></div>`).join("")}`;
 }
 function assets() {
   const assets = [
-    ["comet-icon-v2.png", "icon (1:1)", "74e94e4ee4f2cf79.png"],
-    ["comet-keyart-v2.png", "keyArt (2:3)", "c43b0ca823c51c68.png"],
-    ["bloom-keyart-v1.png", "keyArt (2:3)", "a6a5faea9eca1811.png"],
-    ["tide-icon-v1.png", "icon (1:1)", "3ab54212212bde0c.png"],
+    ["comet-icon-v2.png", "icon (1:1)", "74e94e4ee4f2cf79.png", "Nova Pixel Studio", "Approved · Active", "Revoke asset approval"],
+    ["comet-keyart-v2.png", "keyArt (2:3)", "c43b0ca823c51c68.png", "Nova Pixel Studio", "Approved · Featured Hero", "Revoke asset approval"],
+    ["bloom-keyart-v1.png", "keyArt (2:3)", "a6a5faea9eca1811.png", "Nova Pixel Studio", "Approved · Active", "Revoke asset approval"],
+    ["tide-icon-v1.png", "icon (1:1)", "3ab54212212bde0c.png", "Coral Labs", "Pending review", "Approve asset"],
   ];
-  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file]) => `<div class="ac-operation ac-operation-asset"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><strong>${name}</strong></div><span>Role: ${role}</span>${status("MOCK asset state")}${disabled("Change asset approval")}</div>`).join("")}`;
+  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file, owner, state, action]) => `<div class="ac-operation ac-operation-asset"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><div><strong>${name}</strong><small>MOCK owner: ${owner}</small></div></div><span>Role: ${role}</span>${status("MOCK " + state)}${disabled(action)}</div>`).join("")}`;
 }
 function gates() {
   return `<p>Runtime switches are server controlled. This preview cannot change platform configuration.</p>${properties(
@@ -212,7 +220,7 @@ export function renderAdminConsole(page = "login") {
   const [requested, gameKey] = parts;
   const validContext =
     parts.length === 1 ||
-    (parts.length === 2 && requested === "inspect" && gameKey === "tide");
+    (parts.length === 2 && ((requested === "inspect" && gameKey === "tide") || (["publications", "withdraw"].includes(requested) && Object.hasOwn(publicationContexts, gameKey))));
   const current =
     Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
   const sidebar = [
@@ -232,8 +240,8 @@ export function renderAdminConsole(page = "login") {
     catalog,
     inspect: () => inspection(gameKey),
     changes: () => confirmation(),
-    publications,
-    withdraw: () => confirmation(true),
+    publications: () => publications(gameKey),
+    withdraw: () => confirmation(true, gameKey),
     audit,
     builders,
     assets,
