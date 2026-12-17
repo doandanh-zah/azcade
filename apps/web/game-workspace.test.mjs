@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderGameWorkspace,renderCreateGame,draftMetadata} from './game-workspace.mjs';
+import {renderGameWorkspace,renderCreateGame,draftMetadata,renderStorePreview,updateMetadataCounters} from './game-workspace.mjs';
 const metadata={name:'Synthetic game',description:'Synthetic description',maker:null,category:null,themeKey:null,icon:null,keyArt:null,screenshots:[]};
 const revision={id:'revision',version:1,metadata,artifact:null,submittedAt:null,review:{state:'draft',feedback:[]}};
 const render=(changes={},extra={})=>renderGameWorkspace({game:{slug:'synthetic'},revision:{...revision,...changes},...extra});
@@ -93,4 +93,75 @@ test('save lifecycle renders Unsaved, Saving and Saved indicators and recovery a
  const pendingHtml=render({},{section:'listing',pending:true,locked:true});
  assert.match(pendingHtml,/Retry same save/);
  assert.match(pendingHtml,/data-workspace-action="retry"/);
+});
+
+test("palette choices expose only authoritative known themes and readonly actions stay disabled", () => {
+  const options = {
+    categories: [],
+    themeKeys: ["cometCourier", "blockBloom", "untrusted-theme"],
+    assets: [],
+  };
+  const html = render(
+    { metadata: { ...metadata, themeKey: "blockBloom" } },
+    { section: "listing", options },
+  );
+  assert.match(html, /data-theme-choice="blockBloom" aria-pressed="true"/);
+  assert.match(html, /class="gw-palette" data-theme="cometCourier"/);
+  assert.doesNotMatch(html, /data-theme-choice="untrusted-theme"/);
+  assert.match(html, /<option value="untrusted-theme"/);
+  const locked = render(
+    { submittedAt: "2026-01-01", review: { state: "inReview", feedback: [] } },
+    { section: "listing", options },
+  );
+  assert.match(
+    locked,
+    /data-theme-choice="blockBloom" aria-pressed="false" disabled/,
+  );
+});
+test("store preview reflects each draft value, escapes input and never substitutes missing owner art", () => {
+  const first = renderStorePreview({
+    ...metadata,
+    name: "First",
+    themeKey: "cometCourier",
+  });
+  const second = renderStorePreview(
+    {
+      ...metadata,
+      name: "<Second>",
+      maker: "Maker",
+      description: "New text",
+      category: "puzzle",
+      themeKey: "blockBloom",
+    },
+    [{ id: "puzzle", name: "Puzzle" }],
+  );
+  assert.match(first, /data-theme="cometCourier"/);
+  assert.match(second, /data-theme="blockBloom"/);
+  assert.match(second, /&lt;Second&gt;/);
+  assert.match(second, /Puzzle · Maker/);
+  assert.match(second, /Artwork preview/);
+  assert.doesNotMatch(second, /<img/);
+  const owner = renderStorePreview({
+    ...metadata,
+    keyArt: { kind: "url", url: "https://example.invalid/owned.png" },
+  });
+  assert.match(owner, /https:\/\/example.invalid\/owned.png/);
+  assert.doesNotMatch(
+    renderStorePreview({ ...metadata, themeKey: '"><script>' }),
+    /<script>/,
+  );
+});
+
+test('live metadata counters use normalized codepoints and update only hints, retaining fields and caret',()=>{
+ const fields={name:{value:'MOCK Preview Live',selectionStart:7},maker:{value:'  Cafe\u0301  ',selectionStart:4},description:{value:'  A😀B  ',selectionStart:3}};
+ const counters=Object.fromEntries(Object.keys(fields).map(name=>[name,{textContent:'stale'}]));
+ const form={elements:fields,querySelector:selector=>counters[selector.match(/="([^"]+)"/)[1]]};
+ updateMetadataCounters(form);
+ assert.equal(counters.name.textContent,'17 / 80 characters · Required');
+ assert.equal(counters.maker.textContent,'4 / 80 characters');
+ assert.equal(counters.description.textContent,'3 / 4,000 characters · Required for review');
+ assert.equal(form.elements,fields); assert.equal(fields.name.selectionStart,7);
+ assert.equal(fields.description.value,'  A😀B  ');
+ fields.name.value=''; updateMetadataCounters(form);
+ assert.equal(counters.name.textContent,'0 / 80 characters · Required');
 });
