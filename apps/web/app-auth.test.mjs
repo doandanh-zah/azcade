@@ -1,3 +1,4 @@
+import { renderStorePreview } from "./game-workspace.mjs";
 import {
   renderStudio,
   studioHeader,
@@ -93,6 +94,7 @@ function portal({
     FormData: function FormDataMock(form) {
       return Object.entries(form.values || {});
     },
+    renderStorePreview,
     renderStudio,
     studioHeader,
     studioLogin,

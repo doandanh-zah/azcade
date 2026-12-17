@@ -13,7 +13,10 @@ import {
   renderSettings,
 } from "./game-workspace-views.mjs";
 
-const normalize = (value) => String(value ?? "").normalize("NFC").trim();
+const normalize = (value) =>
+  String(value ?? "")
+    .normalize("NFC")
+    .trim();
 
 export const WORKSPACE_SECTIONS = [
   ["overview", "Overview"],
@@ -95,6 +98,39 @@ function renderImage(value, alt, className = "gw-preview-art") {
   return '<div class="gw-art-placeholder">Artwork preview</div>';
 }
 
+export function renderStorePreview(metadata, categories = []) {
+  const categoryName =
+    categories.find((c) => c.id === metadata.category)?.name ??
+    metadata.category ??
+    "Category not set";
+  const iconHref = safeUrl(metadata.icon);
+  const artworkSelected = Boolean(
+    metadata.icon && metadata.keyArt && metadata.screenshots?.length,
+  );
+  return `<section class="gw-preview-card" data-theme="${escape(Object.hasOwn(THEME_LABELS, metadata.themeKey) ? metadata.themeKey : "")}" aria-label="Your game store preview">
+            <p class="gw-preview-eyebrow">Draft store preview</p>
+            ${renderImage(metadata.keyArt, "Selected game key art")}
+            <div class="gw-preview-meta">
+              ${iconHref ? `<img class="gw-preview-icon" src="${escape(iconHref)}" alt="Selected icon" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}
+              <div>
+                <p class="gw-preview-name">${escape(metadata.name || "Untitled draft")}</p>
+                <p class="gw-preview-sub">${escape(categoryName)}${metadata.maker ? ` · ${escape(metadata.maker)}` : ""}</p>
+                <p class="gw-preview-sub">${artworkSelected ? "Artwork selected" : "Artwork incomplete"}</p>
+              </div>
+            </div>
+          </section>`;
+}
+
+function renderThemeSwatches(themes, selected, readonly) {
+  return `<div class="gw-theme-swatches" role="group" aria-label="Store palette colors">${themes
+    .filter((id) => Object.hasOwn(THEME_LABELS, id))
+    .map(
+      (id) =>
+        `<button type="button" class="gw-theme-choice" data-theme-choice="${escape(id)}" aria-pressed="${id === selected}"${readonly ? " disabled" : ""}><span>${escape(THEME_LABELS[id])}</span><span class="gw-palette" data-theme="${escape(id)}" aria-hidden="true"><i></i><i></i><i></i></span></button>`,
+    )
+    .join("")}</div>`;
+}
+
 function renderChoices(name, title, values, selected, readonly, helper) {
   const known = values.some((item) => item.id === selected);
   const list =
@@ -136,7 +172,8 @@ function renderRecoveryBanner({
 function renderSaveIndicator({ readonly, busy, dirty, pending, saveState }) {
   if (readonly) return dot("Immutable snapshot", "info");
   if (saveState === "saving" || busy) return dot("Saving...", "info");
-  if (saveState === "unsaved" || dirty || pending) return dot("Unsaved", "warning");
+  if (saveState === "unsaved" || dirty || pending)
+    return dot("Unsaved", "warning");
   return dot("Saved", "success");
 }
 
@@ -300,6 +337,7 @@ function renderListing({
             ${renderChoices("category", "Category", options.categories, metadata.category, readonly, "12 AZCADE categories")}
             ${renderChoices("themeKey", "Store color theme", themeChoices, metadata.themeKey, readonly, "6 approved palettes")}
           </div>
+          ${renderThemeSwatches(options.themeKeys, metadata.themeKey, readonly || busy || locked)}
           <hr class="gw-divider">
           <div class="gw-art-bar">
             <h2>Approved store artwork</h2>
@@ -312,22 +350,13 @@ function renderListing({
           }
         </div>
         <aside>
-          <section class="gw-preview-card">
-            <p class="gw-preview-eyebrow">Store preview</p>
-            ${renderImage(metadata.keyArt, "Selected game key art")}
-            <div class="gw-preview-meta">
-              ${iconHref ? `<img class="gw-preview-icon" src="${escape(iconHref)}" alt="Selected icon" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}
-              <div>
-                <p class="gw-preview-name">${escape(metadata.name || "Untitled draft")}</p>
-                <p class="gw-preview-sub">${escape(categoryName)}${metadata.maker ? ` · ${escape(metadata.maker)}` : ""}</p>
-                <p class="gw-preview-sub">${artworkSelected ? "Artwork selected" : "Artwork incomplete"}</p>
-              </div>
-            </div>
-          </section>
+          ${renderStorePreview(metadata, options.categories)}
         </aside>
       </div>
     </form>`;
-  return locked ? `<fieldset class="gw-lock" disabled>${formHtml}</fieldset>` : formHtml;
+  return locked
+    ? `<fieldset class="gw-lock" disabled>${formHtml}</fieldset>`
+    : formHtml;
 }
 
 function renderInReviewLocked({ revision }) {
@@ -492,9 +521,9 @@ export function renderGameWorkspace({
   );
   const detailsComplete = Boolean(
     normalize(metadata.name) &&
-      normalize(metadata.description) &&
-      metadata.category &&
-      metadata.themeKey,
+    normalize(metadata.description) &&
+    metadata.category &&
+    metadata.themeKey,
   );
   const iconHref = safeUrl(metadata.icon);
   const stateLabel =

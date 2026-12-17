@@ -1,3 +1,4 @@
+import { renderStorePreview } from "./game-workspace.mjs";
 import {
   renderStudio,
   studioHeader,
@@ -450,6 +451,21 @@ app.addEventListener("input", (event) => {
   const metaForm = event.target.closest('[data-workspace-form="metadata"]');
   if (metaForm && realAuth) {
     drafts.capture(Object.fromEntries(new FormData(metaForm)));
+    const current = drafts.snapshot();
+    const preview = metaForm.querySelector(".gw-preview-card");
+    if (preview && current.revision)
+      preview.outerHTML = renderStorePreview(
+        current.revision.metadata,
+        current.options?.categories ?? [],
+      );
+    for (const choice of metaForm.querySelectorAll("[data-theme-choice]"))
+      choice.setAttribute(
+        "aria-pressed",
+        String(
+          choice.dataset.themeChoice === current.revision?.metadata.themeKey,
+        ),
+      );
+
     const indicator = metaForm.querySelector(".gw-subtitle .gw-dot");
     if (indicator) {
       indicator.className = "gw-dot gw-dot-warning";
@@ -458,6 +474,18 @@ app.addEventListener("input", (event) => {
   }
 });
 app.addEventListener("click", async (event) => {
+  const themeChoice = event.target.closest("[data-theme-choice]");
+  if (themeChoice?.dataset?.themeChoice && !themeChoice.disabled) {
+    const select = themeChoice
+      .closest("form")
+      ?.querySelector('select[name="themeKey"]');
+    if (select && !select.disabled) {
+      select.value = themeChoice.dataset.themeChoice;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
+
   if (realAuth) {
     const retry = event.target.closest("[data-owned-retry]");
     if (retry?.dataset.ownedRetry) {
