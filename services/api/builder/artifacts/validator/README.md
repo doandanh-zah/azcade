@@ -88,27 +88,40 @@ rotation/revocation/scope/expiry, bounded body, failed-closed prepare and
 unchanged pending artifacts. Provider, deployed worker and actual copy/scanner
 acceptance remain unverified.
 
-## Proposed validation profile (#198)
+## Private validation profile (#198, #256)
 
 The API contract proposal selects the exact official ClamAV 1.5.5 ARM64 image
 and full verified read-only database snapshot recorded in
 [Linux sample evidence](linux-scan-evidence.md). That sample is not a complete
 production worker, maximum-input test or hard-deadline/restart acceptance.
 
-The proposal requires private operator-provisioned profile/credential binding,
-actual tool/helper/runtime/database hashes, database-clock freshness
-(verification check <=24h and daily publication <=72h), and a required
-validationProfileId on passed internal reports. Profile storage and attestation
-enforcement are not implemented. Current bridge/SQL report shapes have not been
-upgraded by this documentation PR and cannot establish the proposed complete
-scan policy.
+An operator with database ownership records one immutable profile per worker and
+credential digest, using evidence of the exact worker runtime, tools and
+signature-verified daily/main/bytecode databases. Record the signed publication
+timestamps, versions and SHA-256 values and the observed successful official
+verification/update check. Provisioning checks these times against the database
+clock and caps profile lifetime at 24 hours and the bound worker expiry. Rotate
+the worker credential to provision a different profile. An operator can revoke
+the profile by setting its `revoked_at` to the current database time. Credential
+rotation or revocation irreversibly revokes its old profiles.
 
-Known detections propose failed security with fixed copy "APK security
-validation failed." Frontend agreement is required before merging or
-implementing that visible code/message. Incomplete/heuristic-limit/encrypted/
-stale/unsupported/crashed/OOM/timed-out work stays retryable toolchain, never
-clean. Preserve the approved 1 GiB/swap0/twoCPU/120s/512 MiB scratch/50 MiB
-input limits and all quotas. Native inspection, pending copy and ledger evidence
-alone never pass an Artifact; trusted completion, full resource/failure
-acceptance and separate publication consent remain required. No activation is
-granted here.
+The service can read profiles and invoke the existing report primitive. It has
+no profile write privileges. Passed reports require the canonical
+`validationProfileId`. Definitive `failed/security` resolves the single profile
+for the reporting worker and digest, with the existing exact two-field result.
+Both recheck the profile and credential under locks, including on replay.
+Invalid profile authorization returns 401. Historical profile-less passes stay
+in the ledger and allow the job to be reclaimed. Valid accepted terminal reports
+keep their ledger effect if their authorization later expires.
+
+No active profile is seeded. Operator authorization provides pins for a worker
+to verify before work. Native execution must still verify the actual runtime,
+tools and databases and scan the bound immutable bytes before reporting.
+Terminal completion and the frontend-visible failure projection remain future
+work. Frontend agreement for the existing failed Artifact with fixed copy "APK
+security validation failed." is recorded in #200. Incomplete, encrypted,
+unsupported, stale, overlimit or interrupted scans and heuristic warnings stay
+pending with `retryable/toolchain`. The approved limits are 1 GiB RAM, no swap,
+two CPUs, 120 seconds, 512 MiB scratch and 50 MiB input. Artifact completion
+requires complete worker evidence and a separate atomic transition. Activation
+and publication have separate approval gates.

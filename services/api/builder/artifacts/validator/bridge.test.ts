@@ -12,7 +12,11 @@ Deno.test({
   ignore: !connection,
   fn: async () => {
     assert(connection && new URL(connection).hostname === '127.0.0.1')
-    const sql = postgres(connection, { prepare: false, onnotice: () => {} })
+    const sql = postgres(connection, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+    })
     const bridge = createValidatorBridge(connection, { localTest: true })
     const app = new Hono()
     bindValidatorBridge(app, bridge)
@@ -117,9 +121,58 @@ Deno.test({
           generation: 1,
         })).status === 409,
       )
+      const nextPath = 'leases/' + next.leaseId + '/result'
+      const [identity] = await sql`select pg_temp.passed_result() as result`
+      const { validationProfileId, ...unboundIdentity } = identity.result
+      const securityFailure = {
+        generation: 2,
+        result: { outcome: 'failed', code: 'security' },
+      }
+      assert(
+        (await request(nextPath, {
+          generation: 2,
+          result: unboundIdentity,
+        })).status === 400,
+      )
+      assert(
+        (await request(nextPath, {
+          generation: 2,
+          result: { ...unboundIdentity, validationProfileId },
+        })).status === 401,
+      )
+      assert(
+        (await request(nextPath, {
+          ...securityFailure,
+          result: { ...securityFailure.result, validationProfileId },
+        })).status === 400,
+      )
+      assert((await request(nextPath, securityFailure)).status === 401)
+
+      // The request enters with a fresh profile, then waits until that profile expires.
+      await sql`select pg_temp.provision_profile(jsonb_build_object(
+        'credential_hash',${hash}::text,'expires_at',clock_timestamp()+interval '8 seconds'))`
+      let waitingReport: Promise<Response> | undefined
+      await sql.begin(async (tx) => {
+        await tx`select id from azcade_builder.artifact_validation_profiles
+          where id=${validationProfileId} for update`
+        waitingReport = Promise.resolve(request(nextPath, securityFailure))
+        let blocked = false
+        for (let attempt = 0; attempt < 100 && !blocked; attempt++) {
+          const [lock] = await tx`select exists(
+            select 1 from pg_locks waiting where not waiting.granted
+            and pg_backend_pid()=any(pg_blocking_pids(waiting.pid))) as blocked`
+          blocked = lock.blocked
+          if (!blocked) await new Promise((resolve) => setTimeout(resolve, 20))
+        }
+        assert(blocked)
+        await tx`select pg_sleep(greatest(0, extract(epoch from expires_at-clock_timestamp())))
+          from azcade_builder.artifact_validation_profiles where id=${validationProfileId}`
+      })
+      assert(waitingReport && (await waitingReport).status === 401)
+
       // Privileged fixture ageing, never an application transition.
       await sql`alter table azcade_builder.artifact_leases disable trigger guard_artifact_leases`
-      await sql`update azcade_builder.artifact_leases set created_at=clock_timestamp()-interval '10 minutes',expires_at=clock_timestamp()-interval '5 minutes' where id=${next.leaseId}`
+      await sql`update azcade_builder.artifact_leases set created_at=statement_timestamp()-interval '10 minutes',expires_at=statement_timestamp()-interval '5 minutes' where id=${next.leaseId}`
       await sql`alter table azcade_builder.artifact_leases enable trigger guard_artifact_leases`
       assert(
         (await request('leases/' + next.leaseId + '/result', {
@@ -129,7 +182,6 @@ Deno.test({
       )
 
       assert((await request(path, r)).status === 409)
-      const nextPath = 'leases/' + next.leaseId + '/result'
       const nextReport = { ...r, generation: 2 }
       await sql`update azcade_builder.artifact_workers set revoked_at=clock_timestamp() where id=${worker}`
       assert((await request(nextPath, nextReport)).status === 401)
