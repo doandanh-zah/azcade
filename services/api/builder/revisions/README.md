@@ -69,13 +69,20 @@ decisions. Category display names come from the existing catalog; assets come
 only from active global/owner approval rows, locked during metadata replacement.
 No registry records, art, approval or publication are manufactured.
 
-Artifact projection remains a separate P4 dependency: a non-null artifact
-reference fails closed until the artifact store persists the complete nullable
-APK identity and supplies its projection. Draft-only CRUD before upload
-activation is supported. The integration fixture seeds submitted snapshots and
-actual decision records to test storage behavior; it does not establish APK
-validation or review-workflow acceptance. No HTTP routes are activated by this
-repository.
+Owned revision detail/history and artifact polling project only the attached
+artifact and server-observed nullable APK identity, bounded by its reserved cap.
+Missing references or inconsistent passed identity fail closed. Polling returns
+202 pending, 200 passed/failed (including quarantine), and 404 before
+allocation. It performs no writes and supplies no revision ETag. Refresh the
+individual revision for its strong version ETag after asynchronous represented
+changes. Terminal completion/version advancement remains a separate
+implementation. Failure messages use a fixed allowlist including the accepted
+security policy; the existing schema cannot yet persist the security code,
+pending its owning migration. No storage keys, declared identity or capabilities
+are projected. Draft-only CRUD before upload activation is supported. The
+integration fixture seeds submitted snapshots and actual decision records to
+test storage behavior; it does not establish APK validation or review-workflow
+acceptance. No HTTP routes are activated by this repository.
 
 Run the opt-in integration test only against an expendable loopback database: it
 drops the private builder schema, applies real migrations and uses synthetic
@@ -110,8 +117,9 @@ with Vary Origin and expose ETag and Retry-After. Streamed JSON is bounded at
 65,536 raw UTF-8 bytes.
 
 Upload, submit, review writes and publication remain disabled. Initial drafts
-have null artifacts; non-null artifact projection still fails closed pending P4.
-This change does not establish hosted deployment or APK acceptance.
+have null artifacts; attached artifacts use the same owner-authorized projection
+as revision detail/history. This change does not establish hosted deployment or
+APK acceptance.
 
 Run the native HTTP acceptance test against a fresh expendable loopback database
 using the same SSD PostgreSQL setup above. It drops the private builder schema,

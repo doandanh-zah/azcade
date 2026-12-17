@@ -168,6 +168,7 @@ export function createRevisionRepository(
       apk: 'APK format validation failed.',
       signature: 'APK signature validation failed.',
       toolchain: 'APK verification unavailable.',
+      security: 'APK security validation failed.',
     }
     const status = a.status === 'quarantined' ? 'failed' : a.status
     const length = a.verified_bytes === null ? null : Number(a.verified_bytes)
@@ -182,6 +183,7 @@ export function createRevisionRepository(
       !['pending', 'passed', 'failed'].includes(status) ||
       (length !== null && (!Number.isSafeInteger(length) || length <= 0 ||
         length > Number(a.cap_bytes))) ||
+      ((length === null) !== (a.verified_sha256 === null)) ||
       !hash(a.verified_sha256) || !hash(a.signing_certificate_sha256) ||
       !text(a.package_name) || !text(a.version_name) ||
       (version !== null && (!Number.isSafeInteger(version) || version <= 0)) ||
