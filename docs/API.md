@@ -192,10 +192,14 @@ The named azcade-dev hosted acceptance profile is an explicit development-only
 exception to manual configuration. It applies only to the pinned provider project
 URL, never production or an unknown project/mode. Explicit settings, including
 auth disabled, take precedence. Public defaults select devnet and the project
-HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade-builder.vercel.app`,
-`BUILDER_SIWS_URI=https://azcade-builder.vercel.app/` and exact browser origin
-`https://azcade-builder.vercel.app`, as approved in #131 and documented in
-[ENVIRONMENTS.md](ENVIRONMENTS.md). Database credentials remain provider environment values.
+HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`,
+`BUILDER_SIWS_URI=https://azcade.zahdoan.space/` and exact browser origin
+`https://azcade.zahdoan.space`, as requested in #213/#215. The former
+`https://azcade-builder.vercel.app`
+origin is rejected, with no allow-origin header. Changing this issuer requires
+fresh wallet login: old-context tokens fail even with the unchanged signing key.
+Builder IDs and existing game, revision and receipt ownership are preserved.
+Database credentials remain provider environment values.
 A missing independent builder key may be derived with HKDF-SHA256 from a verified
 private provider secret environment value, with project/builder-purpose separation.
 Public/anon or malformed roots fail closed. Provider-root rotation invalidates
@@ -564,7 +568,7 @@ unexpired lease per worker and job. Claims/reports serialize in the database;
 expired or retryable work can be reclaimed with a new generation. No renewal or
 automatic mutation/release of foundation artifacts is provided.
 
-Prepare rechecks the same identity, generation, expiry and credential. Its URL is
+Prepare rechecks the same identity, generation, expiry and credential. Its internal `sha256` is the reserved expected digest for worker comparison, not verified public Artifact identity. The worker must hash the immutable download itself. Its URL is
 an HTTPS signed download capability for the server-selected private final object,
 valid for at most 60 seconds and never beyond the lease. It contains no provider
 service credential. No input may choose a bucket, key, URL, artifact, worker or
@@ -590,3 +594,27 @@ implemented here. Later probe input must bind an operator job ID and requested
 B <= 52,428,800 bytes; evidence must record actual private bucket configuration
 and B-byte/B+1-byte acceptance before effective-cap approval. Public FE wire and
 all byte/grant quotas above remain unchanged.
+
+### Isolated operator capacity acceptance (#184)
+
+Only on the pinned azcade-dev project, `POST /internal/artifacts/capacity-probes/:id/run`
+accepts exactly `{}` and a registered probe-scope `Bearer avw_...` capability.
+The opaque UUID selects an operator-provisioned immutable job; no query parameters,
+bucket, key, URL, B or worker identity are accepted from the request. Browser
+Origin requests are forbidden. No browser CORS is granted. The normal `/api`
+function base applies. Bodies are bounded to 65,536 UTF-8 bytes.
+
+A completed invocation returns 200 numeric evidence `{outcome,observedCap,statusB,
+bytesB,statusOver,bytesOver}` with outcome `verified`, `failed` or `unknown`.
+This is test evidence, never upload activation. Invalid input is 400, invalid
+credentials 401, browser Origin 403, conflicting one-shot claims 409, excessive
+body 413 and unavailable infrastructure 503, using the existing error envelope.
+Unknown internal paths/methods return 404. Network uncertainty requires operator
+reconciliation of the same job, never automatic retry or a new capability.
+No credentials, signed provider URLs or provider messages appear in responses.
+
+Operator capacity evidence preserves actual `statusOver`. New records also include
+`effectiveStatusOver` and `errorCodeOver` (nullable number and fixed code).
+HTTP 400 counts as size rejection only with a documented effective 413,
+EntityTooLarge envelope and provider-confirmed absence. Generic 400 is never
+capacity proof. Immutable legacy six-field evidence is retained unchanged.

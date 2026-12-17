@@ -7,6 +7,46 @@ export class StorageFailure extends Error {
     super(`Private storage ${outcome}`)
   }
 }
+/** Only documented codes/status pairs, never provider messages. */
+export async function storageError(response: Response) {
+  const reader = response.body?.getReader()
+  let text = '', length = 0
+  const decoder = new TextDecoder('utf-8', { fatal: true })
+  try {
+    if (!reader || ![400, 404, 413].includes(response.status)) return null
+    while (true) {
+      const part = await reader.read()
+      if (part.done) break
+      length += part.value.length
+      if (length > 4096) return null
+      text += decoder.decode(part.value, { stream: true })
+    }
+    const r = JSON.parse(text + decoder.decode())
+    if (!r || typeof r !== 'object' || Array.isArray(r)) return null
+    if (
+      r.statusCode !== undefined &&
+      ![404, 413, '404', '413'].includes(r.statusCode)
+    ) return null
+    const effective = r.statusCode === undefined
+      ? response.status
+      : Number(r.statusCode)
+    if (
+      [400, 413].includes(response.status) && effective === 413 &&
+      (r.code === 'EntityTooLarge' ||
+        (r.code === undefined && r.error === 'Payload too large'))
+    ) return { effectiveStatus: 413, code: 'EntityTooLarge' as const }
+    if (
+      [400, 404].includes(response.status) && effective === 404 &&
+      (r.code === 'NoSuchKey' ||
+        (r.code === undefined && r.error === 'not_found'))
+    ) return { effectiveStatus: 404, code: 'NoSuchKey' as const }
+    return null
+  } catch {
+    return null
+  } finally {
+    await reader?.cancel()
+  }
+}
 function requireValue(value: unknown): asserts value {
   if (!value) throw new StorageFailure('invalid')
 }
@@ -92,12 +132,16 @@ export function createPrivateStorage(
     )
     return `${bucket}/${value}`
   }
-  async function request(path: string, method: string, body?: unknown) {
+  async function request(
+    path: string,
+    method: string,
+    body?: unknown,
+  ): Promise<unknown> {
     const controller = new AbortController()
     let timer: ReturnType<typeof setTimeout> | undefined
     const uncertain = method !== 'GET' && method !== 'HEAD'
     try {
-      const operation = async () => {
+      const operation = async (): Promise<unknown> => {
         const response = await transport(`${base}${path}`, {
           method,
           headers,
@@ -107,8 +151,22 @@ export function createPrivateStorage(
           signal: controller.signal,
         })
         if (!response.ok) {
-          await response.body?.cancel()
-          if (method === 'HEAD' && response.status === 404) return null
+          if (method === 'HEAD') {
+            await response.body?.cancel()
+            if (response.status === 404) return null
+            if (response.status === 400) {
+              return await request(
+                path.replace('/object/', '/object/info/'),
+                'GET',
+              )
+            }
+          } else {
+            const error = await storageError(response)
+            if (
+              method === 'GET' && path.startsWith('/object/info/') &&
+              error?.code === 'NoSuchKey'
+            ) return null
+          }
           throw new StorageFailure(
             uncertain &&
               (response.status >= 500 || response.status === 408 ||
@@ -240,10 +298,17 @@ export function createPrivateStorage(
     )
   }
   return {
-    async validateBucket() {
+    async validateBucket(expectedCapBytes = capBytes) {
+      requireValue(
+        Number.isSafeInteger(expectedCapBytes) && expectedCapBytes > 0 &&
+          expectedCapBytes <= 52428800 && expectedCapBytes === capBytes,
+      )
       const data = record(await request(`/bucket/${bucket}`, 'GET'))
       requireValue(
         data.id === bucket && data.public === false &&
+          (typeof data.file_size_limit === 'number' ||
+            (typeof data.file_size_limit === 'string' &&
+              /^[1-9][0-9]*$/.test(data.file_size_limit))) &&
           Number(data.file_size_limit) === capBytes &&
           Array.isArray(data.allowed_mime_types) &&
           data.allowed_mime_types.length === 1 &&

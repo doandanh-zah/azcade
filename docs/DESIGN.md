@@ -15,7 +15,7 @@ This file describes **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #4
 
 ## Theme
 
-One dark theme. There is no light mode: do not build a theme switch or light tokens. The Figma color collection `AZCADE color` has a single mode.
+The mobile app has one dark theme. There is no mobile light mode: do not build a theme switch or light tokens. The Figma color collection `AZCADE color` has a single mode.
 
 | Layer | Tokens | Use |
 |---|---|---|
@@ -197,3 +197,27 @@ Rule: if a screen could be mistaken for one of these products at a glance, it is
 - Touch targets at least 44 x 44 dp.
 - Never use color alone: status always has an icon and text, palette swatches under 3:1 get an outline.
 - `type.ui.micro` (11 dp) is the smallest text, for map attribution and legal only.
+
+
+## Clean Studio v2 web scope (#221, #223)
+
+Zah approved the Clean Studio v2 implementation handoff for [07 Web Redesign v2](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2750-2). New web implementation uses only that page; older web pages remain reference history. This approval covers the supplied web palette and the existing AZCADE font families. It does not activate admin, social auth, APK upload, publication or transactions.
+
+The separate `web` token namespace records the supplied handoff values, not a newly verified Figma variable export. The original mobile groups, export counts and checksum remain unchanged. Figma connection was unavailable during this token preparation; layout and assets require actual design-context reads before implementation.
+
+| Web role | Token |
+|---|---|
+| Page, surface, separator | `web.color.background`, `surface`, `border` |
+| Primary, secondary, muted text | `web.color.text.primary`, `secondary`, `muted` |
+| Black primary action, white label | `web.color.action.primary`, `onPrimary` |
+| Pixel mark and danger/error accent | `web.color.accent`, `danger` |
+| Dark admin header/sidebar and text | `web.color.admin.header`, `sidebar`, `text` |
+| Existing font families | `web.type.display`, `ui`, `mono` |
+| Supplied 1px separator and 7px status dot | `web.dimension.hairline`, `statusDot` |
+
+The web red/error allowance is scoped to Clean Studio only. Mobile paint red remains reserved for paint moments and mobile errors stay orange. Web primary actions use black, never the red accent. Red errors always include readable explanatory text; muted text and red are not approved as small body text on white without a contrast-safe treatment. Decorative separators do not substitute for sufficient input boundaries or focus indicators. Do not invent missing layout dimensions, status colors or typography sizes; resolve them from the approved page before adding tokens.
+
+
+### Store draft preview polish (#235)
+
+Zah explicitly requested visible theme colors and a live store appearance preview. Palette choices use the six server theme keys and scoped web aliases to the existing approved game base/card/bar colors. The original mobile mirror is unchanged. The preview uses owned metadata and approved artwork only, updates locally without saving or publishing, and preserves form focus. Missing artwork remains a placeholder. Listing geometry follows frame 2750:457: sidebar 260, columns gap 48, preview 300 with 18 padding and 264 by 165 art. On narrow screens the preview precedes form fields so it is discoverable.

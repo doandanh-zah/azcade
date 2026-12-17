@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { base58, builderOrigin, createBuilderWalletController, discoverBuilderWallets } from './builder-wallet.mjs';
+import { base58, builderOrigin, isBuilderOrigin, createBuilderWalletController, discoverBuilderWallets } from './builder-wallet.mjs';
 
 const address = '11111111111111111111111111111111';
-function fixture({ change = '', rate = null } = {}) {
+function fixture({ change = '', rate = null, origin = builderOrigin, challengeOrigin = origin } = {}) {
   let clock = Date.parse('2026-12-16T00:00:00Z'), listener, signed, verified = false, revoked = 0;
   const account = { address, chains: ['solana:devnet'], features: ['solana:signMessage'] };
-  const message = `azcade-builder.vercel.app wants you to sign in with your Solana account:\n${address}\n\nSign in to AZCADE Builder.\n\nURI: ${builderOrigin}/\nVersion: 1\nChain ID: solana:devnet\nNonce: example\nIssued At: 2026-12-16T00:00:00.000Z`;
+  const message = `${new URL(challengeOrigin).host} wants you to sign in with your Solana account:\n${address}\n\nSign in to AZCADE Builder.\n\nURI: ${challengeOrigin}/\nVersion: 1\nChain ID: solana:devnet\nNonce: example\nIssued At: 2026-12-16T00:00:00.000Z`;
   const wallet = { features: {
     'standard:connect': { connect: async () => ({ accounts: [account] }) },
     'standard:events': { on: (_, callback) => { listener = callback; return () => { listener = null; }; } },
@@ -17,7 +17,7 @@ function fixture({ change = '', rate = null } = {}) {
     } },
   } };
   const calls = [];
-  const controller = createBuilderWalletController({ origin: builderOrigin, now: () => clock, fetch: async (url, options) => {
+  const controller = createBuilderWalletController({ origin, now: () => clock, fetch: async (url, options) => {
     calls.push({ url, options });
     if (rate) return new Response('{}', { status: 429, headers: { 'Retry-After': rate } });
     if (url.endsWith('/challenge')) return Response.json({ message: change === 'context' ? message.replace('Chain ID: solana:devnet', 'Chain ID: solana:mainnet') : message, nonce: 'example', expiresAt: new Date(clock + 300000).toISOString() });
@@ -148,4 +148,25 @@ test('wrong builder identity from verification is rejected and revoked', async (
   await assert.rejects(f.controller.signIn(f.wallet, address), /identity mismatch/);
   assert.equal(f.controller.signedIn(), false);
   assert.equal(f.revoked, 1);
+});
+
+test('only exact custom and legacy HTTPS origins enable real auth', async () => {
+  for (const origin of [builderOrigin, 'https://azcade-builder.vercel.app']) {
+    assert.equal(isBuilderOrigin(origin), true);
+    const f = fixture({origin});
+    await f.controller.signIn(f.wallet);
+    assert.equal(f.controller.signedIn(), true);
+  }
+  for (const origin of ['http://azcade.zahdoan.space', 'https://azcade.zahdoan.space/', 'https://azcade.zahdoan.space.evil.invalid', 'https://preview.vercel.app', 'https://azcade.zahdoan.space:443']) {
+    assert.equal(isBuilderOrigin(origin), false);
+    assert.throws(() => createBuilderWalletController({origin, fetch}), /portal context/);
+  }
+});
+test('cross-origin domain and URI challenges cannot be signed on either portal', async () => {
+  for (const [origin, challengeOrigin] of [[builderOrigin, 'https://azcade-builder.vercel.app'], ['https://azcade-builder.vercel.app', builderOrigin]]) {
+    const f = fixture({origin, challengeOrigin});
+    await assert.rejects(f.controller.signIn(f.wallet), /Invalid builder challenge/);
+    assert.equal(f.signed, undefined);
+    assert.equal(f.verified, false);
+  }
 });

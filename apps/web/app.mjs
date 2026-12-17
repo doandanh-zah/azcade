@@ -1,4 +1,21 @@
-import { builderOrigin, discoverBuilderWallets, createBuilderWalletController } from "./builder-wallet.mjs";
+import {
+  renderStorePreview,
+  updateMetadataCounters,
+} from "./game-workspace.mjs";
+import {
+  renderStudio,
+  studioHeader,
+  studioLogin,
+  studioCreate,
+} from "./studio.mjs";
+import { renderAdminConsole } from "./admin-console.mjs";
+import { publicRoute, renderPublic } from "./public-pages.mjs";
+import { createDraftWorkspace } from "./draft-workspace.mjs";
+import {
+  isBuilderOrigin,
+  discoverBuilderWallets,
+  createBuilderWalletController,
+} from "./builder-wallet.mjs";
 import {
   createState,
   newDraft,
@@ -8,49 +25,87 @@ import {
   examples,
   previewStates,
   statusLabels,
-  publicationExamples, publicationState, publicationLabels, publicationMessages,
+  publicationExamples,
+  publicationState,
+  publicationLabels,
+  publicationMessages,
 } from "./state.mjs";
 import { iconPaths } from "./icons.mjs";
 const app = document.querySelector("#app");
 let state = createState();
-const realAuth = location.origin === builderOrigin;
+const realAuth = isBuilderOrigin(location.origin);
 const registry = realAuth ? discoverBuilderWallets(window) : null;
-const controller = realAuth ? createBuilderWalletController({ origin: location.origin, fetch: window.fetch.bind(window) }) : null;
-let identity = null, authPending = false, authMessage = "";
-const blocked = () => authPending || (realAuth && Date.now() < controller.retryAt());
-const signLabel = () => authPending ? "Waiting for wallet..." : realAuth ? "Sign in with Phantom" : "Preview MOCK dashboard";
-const signButton = () => button("signin", signLabel(), "primary", blocked() ? 'disabled aria-busy="true"' : "");
+const controller = realAuth
+  ? createBuilderWalletController({
+      origin: location.origin,
+      fetch: window.fetch.bind(window),
+    })
+  : null;
+const drafts = realAuth
+  ? createDraftWorkspace({ api: controller.crud, changed: () => render() })
+  : null;
+let expiresAt = null;
+let identity = null,
+  authPending = false,
+  authMessage = "";
+const blocked = () =>
+  authPending || (realAuth && Date.now() < controller.retryAt());
+const signLabel = () => (authPending ? "Waiting for wallet..." : "Login");
+const signButton = () =>
+  button(
+    "signin",
+    signLabel(),
+    "primary",
+    blocked() ? 'disabled aria-busy="true"' : "",
+  );
 async function authenticate(action) {
   if (authPending || (action === "signin" && blocked())) return;
-  authPending = true; authMessage = "";
-  if (action === "logout") identity = null;
+  authPending = true;
+  authMessage = "";
+  if (action === "logout") {
+    identity = null;
+    drafts.clear();
+  }
   location.hash = "#/dashboard";
   render();
   try {
     if (action === "logout") {
       const result = await controller.logout();
-      authMessage = result?.data?.revoked === true ? "Signed out. Your builder session was revoked." : "Signed out.";
+      authMessage =
+        result?.data?.revoked === true
+          ? "Signed out. Your builder session was revoked."
+          : "Signed out.";
     } else {
-      const wallet = registry.get().find(item => item.name === "Phantom");
+      const wallet = registry.get().find((item) => item.name === "Phantom");
       if (!wallet) throw new Error("missing-wallet");
       const result = await controller.signIn(wallet);
       if (!controller.signedIn()) throw new Error("session-changed");
       identity = result.builder;
-      authMessage = "Signed in. Submissions are not available yet.";
+      expiresAt = result.expiresAt;
+      authMessage = "Signed in.";
+      await drafts.list();
+      history.replaceState(null, "", "#/studio");
     }
   } catch (error) {
     identity = null;
-    authMessage = action === "logout" ? "Disconnected locally. Server logout could not be confirmed; the session may remain valid until expiry." :
-      Date.now() < controller.retryAt() ? "Too many requests. Wait before trying again." :
-      error.message === "missing-wallet" ? "Install or enable Phantom, then try again." :
-      "Sign-in was not completed. Check your wallet and try again.";
+    authMessage =
+      action === "logout"
+        ? "Disconnected locally. Server logout could not be confirmed; the session may remain valid until expiry."
+        : Date.now() < controller.retryAt()
+          ? "Too many requests. Wait before trying again."
+          : error.message === "missing-wallet"
+            ? "Install or enable Phantom, then try again."
+            : "Sign-in was not completed. Check your wallet and try again.";
   } finally {
-    authPending = false; render(); announce(authMessage);
+    authPending = false;
+    render();
+    announce(authMessage);
   }
 }
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
-  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Sign in to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Connect Phantom and sign the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
+  if (connected) return drafts.render(identity?.wallet || "");
+  return `<div class="workspace">${sideNav("dashboard")}<main id="main" class="dashboard-content" tabindex="-1"><div class="page-heading"><h1>My games</h1></div><div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>${connected ? "Builder connected" : "Login to your dashboard"}</h2><p>${connected ? "Submissions are not available yet." : "Login with Phantom by approving the builder sign-in message. No transaction or SGT is required."}</p>${connected ? link("quickstart", "Read the quickstart", "secondary") : signButton()}<p role="status">${escape(authMessage)}</p></div></main></div>`;
 }
 const escape = (value) =>
   String(value).replace(
@@ -76,7 +131,7 @@ const wordmark = () =>
     "brand",
   );
 function header() {
-  return `<header class="site-header"><div class="header-inner">${wordmark()}<nav aria-label="Main navigation">${link("quickstart", "Quickstart")}${link("quickstart", "Docs")}${link("dashboard", "Dashboard")}${realAuth ? (identity && controller.signedIn() ? button("logout", escape(identity.wallet.slice(0,4) + "..." + identity.wallet.slice(-4)), "wallet", authPending ? "disabled" : 'aria-label="Sign out of builder session"') : signButton()) : state.signedIn ? button("logout", `${icon("wallet")}<span>7Gm4…Qx9P</span>`, "wallet", 'aria-label="Disconnect mock wallet"') : signButton()}</nav></div></header>`;
+  return `<header class="site-header"><div class="header-inner">${wordmark()}<nav aria-label="Main navigation">${link("quickstart", "Quickstart")}${link("quickstart", "Docs")}${link("dashboard", "Dashboard")}${realAuth ? (identity && controller.signedIn() ? button("logout", escape(identity.wallet.slice(0, 4) + "..." + identity.wallet.slice(-4)), "wallet", authPending ? "disabled" : 'aria-label="Sign out of builder session"') : signButton()) : state.signedIn ? button("logout", `${icon("wallet")}<span>7Gm4…Qx9P</span>`, "wallet", 'aria-label="Disconnect mock wallet"') : signButton()}</nav></div></header>`;
 }
 function codeBlock(key, label) {
   return `<div class="code-block"><div class="code-header"><span>${label}</span>${button("copy", `${icon("doc")}<span>Copy</span>`, "copy", `data-example="${key}" aria-label="Copy ${label} placeholder"`)}</div><pre><code>${escape(examples[key])}</code></pre></div>`;
@@ -201,7 +256,7 @@ function dashboard() {
   const signedOut = !state.signedIn || state.preview === "signed-out";
   let body;
   if (signedOut)
-    body = `<div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>Sign in to your dashboard</h2><p>Connect your wallet to manage your games and submissions.</p>${signButton()}<p class="caption muted">MOCK sign-in. No wallet connection or signature.</p></div>`;
+    body = `<div class="card state-card"><span class="large-icon">${icon("wallet")}</span><h2>Login to your dashboard</h2><p>Login to manage your games and submissions.</p>${signButton()}<p class="caption muted">MOCK sign-in. No wallet connection or signature.</p></div>`;
   else if (state.preview === "error")
     body = `<div class="card state-card">${icon("alert", "warning")}<h2>Could not load your games</h2><p>Try again in a moment.</p>${button("retry", "Try again", "primary")}</div>`;
   else if (state.preview === "loading")
@@ -251,15 +306,120 @@ function submission(id) {
       "",
     )}</ul><p class="caption muted">Checklist items are [TBD] until review rules are set with backend #5. Field map: submission checklist [TBD API].</p></section><aside class="submission-aside"><section class="card"><h3>Reviewer note</h3><p>${game.status === "changes" ? "Add the required store listing assets, then resubmit. Final requirements are [TBD]." : game.status === "review" ? "Your game is in review. This is a MOCK submission, nothing was uploaded." : game.status === "draft" ? "Prepare your build and listing. Submit for review to preview the next state. Nothing will be uploaded." : "This game is live in the MOCK catalog. Real publication requires review and dApp Store approval."}</p></section><section class="card"><h3>Paint generated this season</h3><strong class="big-number">${number(game.paint)}</strong><p class="caption muted">MOCK. Paint per game [TBD API].</p></section><section class="card"><h3>Payouts</h3><p>Later. Season Pass dev pool shares use verified round paint. Achievement paint is excluded.</p></section></aside></div><p class="caption muted field-map">MOCK submission. No APK or personal data is uploaded.</p></main></div>`;
 }
+function adminRoute(hash) {
+  const clean = (hash || "").split("?")[0];
+  if (clean === "#/admin" || clean === "#/admin/") return "login";
+  if (clean.startsWith("#/admin/")) return clean.slice("#/admin/".length);
+  return null;
+}
 function render() {
-  const route = parseRoute(location.hash, [...state.games, ...publicationExamples]);
+  const adminPage = adminRoute(location.hash);
+  const publicPage = adminPage === null ? publicRoute(location.hash) : null;
+  document.body.classList.toggle("cs-page", Boolean(publicPage));
+  document.body.classList.toggle("pilot-page", false);
+  if (adminPage !== null) {
+    app.innerHTML = renderAdminConsole(adminPage);
+    document.title = "Admin Console · AZCADE";
+    return;
+  }
+  if (publicPage) {
+    app.innerHTML = renderPublic(publicPage.page, publicPage.section);
+    document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
+    if (publicPage.page === "guide" && publicPage.section)
+      requestAnimationFrame(() =>
+        document
+          .getElementById(`guide-${publicPage.section}`)
+          ?.scrollIntoView(),
+      );
+    return;
+  }
+  const studioView = location.hash.replace(/^#\//, "") || "studio";
+  if (
+    [
+      "dashboard",
+      "studio",
+      "login",
+      "new",
+      "account",
+      "assets",
+      "analytics",
+      "states",
+      "loading",
+    ].includes(studioView) ||
+    (realAuth && location.hash.startsWith("#/game/"))
+  ) {
+    const connected = realAuth
+      ? identity && controller.signedIn()
+      : state.signedIn;
+    const snapshot = realAuth ? drafts.snapshot() : {};
+    const mockIdentity = { wallet: "MOCK-preview" };
+    let body;
+    const inGameWorkspace =
+      realAuth &&
+      connected &&
+      location.hash.startsWith("#/game/") &&
+      Boolean(snapshot.game) &&
+      !snapshot.creating;
+    if (!connected)
+      body = studioLogin({ busy: blocked(), message: authMessage });
+    else if (inGameWorkspace) body = drafts.render(identity?.wallet || "");
+    else if (studioView === "new") {
+      const pending = realAuth && drafts.presentation().pending;
+      const statusText = pending
+        ? snapshot.message ||
+          "An earlier write is unconfirmed. Retry that same attempt before making another change."
+        : snapshot.message;
+      const notice = statusText
+        ? `<div class="st-notice"><p role="status">${escape(statusText)}</p>${pending ? `<button type="button" class="st-button" data-workspace-action="retry"${snapshot.busy ? " disabled" : ""}>Retry same save</button>` : ""}</div>`
+        : "";
+      body = studioCreate({
+        name: snapshot.createName || "",
+        busy: Boolean(snapshot.busy || pending),
+        notice,
+      });
+    } else
+      body = renderStudio({
+        view: studioView,
+        rows: realAuth ? drafts.ownedRows() : [],
+        busy: Boolean(snapshot.busy),
+        message: snapshot.message || authMessage,
+        identity: identity || mockIdentity,
+        expiresAt,
+        options: snapshot.options,
+      });
+    if (
+      realAuth &&
+      connected &&
+      drafts.presentation().pending &&
+      studioView !== "new" &&
+      !inGameWorkspace
+    )
+      body =
+        '<section role="status"><p>A previous write is unconfirmed. Your input is preserved.</p><button class="st-button" data-workspace-action="retry">Retry same save</button></section>' +
+        body;
+    app.innerHTML =
+      studioHeader(connected ? identity || mockIdentity : null) +
+      (!realAuth
+        ? '<p role="status">MOCK preview. No wallet or API is connected.</p>'
+        : "") +
+      body;
+    document.title = "Builder Studio · AZCADE";
+    return;
+  }
+  const route =
+    realAuth && location.hash.startsWith("#/game/")
+      ? { page: "dashboard" }
+      : parseRoute(location.hash, [...state.games, ...publicationExamples]);
   const pages = {
     landing,
     quickstart,
     dashboard,
     submission: () => submission(route.id),
   };
-  document.body.classList.toggle("pilot-page", Boolean(route.id?.startsWith("pilot-")));
+  document.body.classList.toggle(
+    "pilot-page",
+    Boolean(route.id?.startsWith("pilot-")),
+  );
   app.innerHTML = header() + pages[route.page]();
   document.title = `${route.page === "landing" ? "AZCADE" : route.page === "quickstart" ? "Quickstart" : route.page === "dashboard" ? "My games" : "Submission"} · AZCADE for builders`;
   if (route.page === "quickstart" && route.anchor)
@@ -270,11 +430,96 @@ function render() {
 function announce(message) {
   document.querySelector("#announcement").textContent = message;
 }
+app.addEventListener("submit", async (event) => {
+  const form = event.target.closest("[data-workspace-form]");
+  if (!realAuth || !form) return;
+  event.preventDefault();
+  const values = Object.fromEntries(new FormData(form));
+  if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
+  else await drafts.save(values);
+  history.replaceState(null, "", drafts.destination());
+  render();
+});
+app.addEventListener("input", (event) => {
+  const form = event.target.closest('[data-workspace-form="create"]');
+  if (form) {
+    if (realAuth) drafts.captureName(form.elements.name.value);
+    const name = form.elements.name.value.normalize("NFC").trim();
+    form.querySelector('[type="submit"]').disabled =
+      !name || [...name].length > 80;
+    form.querySelector(".gw-helper").textContent =
+      `${[...name].length} / 80 • Required`;
+    return;
+  }
+  const metaForm = event.target.closest('[data-workspace-form="metadata"]');
+  if (metaForm && realAuth) {
+    drafts.capture(Object.fromEntries(new FormData(metaForm)));
+    updateMetadataCounters(metaForm);
+    const current = drafts.snapshot();
+    const preview = metaForm.querySelector(".gw-preview-card");
+    if (preview && current.revision)
+      preview.outerHTML = renderStorePreview(
+        current.revision.metadata,
+        current.options?.categories ?? [],
+      );
+    for (const choice of metaForm.querySelectorAll("[data-theme-choice]"))
+      choice.setAttribute(
+        "aria-pressed",
+        String(
+          choice.dataset.themeChoice === current.revision?.metadata.themeKey,
+        ),
+      );
+
+    const indicator = metaForm.querySelector(".gw-subtitle .gw-dot");
+    if (indicator) {
+      indicator.className = "gw-dot gw-dot-warning";
+      indicator.textContent = "Unsaved";
+    }
+  }
+});
 app.addEventListener("click", async (event) => {
+  const themeChoice = event.target.closest("[data-theme-choice]");
+  if (themeChoice?.dataset?.themeChoice && !themeChoice.disabled) {
+    const select = themeChoice
+      .closest("form")
+      ?.querySelector('select[name="themeKey"]');
+    if (select && !select.disabled) {
+      select.value = themeChoice.dataset.themeChoice;
+      select.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    return;
+  }
+
+  if (realAuth) {
+    const retry = event.target.closest("[data-owned-retry]");
+    if (retry?.dataset.ownedRetry) {
+      await drafts.retryGame(retry.dataset.ownedRetry);
+      return;
+    }
+    const owned = event.target.closest("[data-owned-game]");
+    if (owned?.dataset.ownedGame) {
+      await drafts.open(owned.dataset.ownedGame);
+      history.replaceState(null, "", drafts.destination());
+      render();
+      return;
+    }
+    const workspace = event.target.closest("[data-workspace-action]");
+    if (workspace?.dataset.workspaceAction) {
+      const form = app.querySelector('[data-workspace-form="metadata"]');
+      if (form) drafts.capture(Object.fromEntries(new FormData(form)));
+      await drafts.action(workspace.dataset.workspaceAction);
+      history.replaceState(null, "", drafts.destination());
+      render();
+      return;
+    }
+  }
   const target = event.target.closest("[data-action]");
   if (!target) return;
   const action = target.dataset.action;
-  if (realAuth && ["signin", "logout"].includes(action)) { await authenticate(action); return; }
+  if (realAuth && ["signin", "logout"].includes(action)) {
+    await authenticate(action);
+    return;
+  }
   if (realAuth && ["new", "submit", "retry"].includes(action)) return;
   if (action === "copy") {
     try {
@@ -295,7 +540,8 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "signin") {
     state = { ...state, signedIn: true, preview: "normal" };
-    if (parseRoute(location.hash, publicationExamples).page !== "submission") location.hash = "#/dashboard";
+    if (parseRoute(location.hash, publicationExamples).page !== "submission")
+      location.hash = "#/dashboard";
     render();
     announce("Signed in to MOCK dashboard. No wallet was connected.");
   }
@@ -329,7 +575,22 @@ app.addEventListener("change", (event) => {
     document.querySelector("#preview")?.focus();
   }
 });
-window.addEventListener("hashchange", () => {
+window.addEventListener("hashchange", async () => {
+  if (adminRoute(location.hash) === null && realAuth && controller.signedIn()) {
+    const match =
+      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|pricing|builds|sdk|review|publication|settings)$/.exec(
+        location.hash,
+      );
+    if (match) {
+      await drafts.open(
+        decodeURIComponent(match[1]),
+        decodeURIComponent(match[2]),
+      );
+      drafts.action(match[3]);
+    } else if (["#/dashboard", "#/studio"].includes(location.hash))
+      await drafts.list();
+    else if (location.hash === "#/assets") await drafts.loadOptions();
+  }
   window.scrollTo(0, 0);
   render();
   document.querySelector("#main")?.focus({ preventScroll: true });
@@ -346,7 +607,11 @@ if (realAuth) {
     const expired = identity && !controller.signedIn();
     const changed = wasBlocked !== blocked();
     wasBlocked = blocked();
-    if (expired) { identity = null; authMessage = "Your session ended. Sign in again."; }
+    if (expired) {
+      drafts.clear();
+      identity = null;
+      authMessage = "Your session ended. Login again.";
+    }
     if (expired || changed) render();
   }, 1000);
 }

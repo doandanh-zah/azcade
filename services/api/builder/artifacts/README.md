@@ -116,6 +116,18 @@ deployment or activation.
 immutable private command claims issuance once, increments revision version and
 reserves full staging/copy headroom atomically. Authorization locks the session,
 policy, identity and game in that order, rechecking database time after waits.
+Every fresh grant validates the actual private bucket against the immutable
+reserved `cap_bytes` after commit. `validateBucket(expectedCapBytes)` rejects
+unsafe, out-of-policy or adapter-mismatched B before provider IO; its default
+preserves probe/copy callers. The provider must report the exact bucket ID,
+private flag, B-byte limit and singleton APK MIME. Declared bytes never
+substitute for B. Authorization is rechecked after validation and before
+signing, and again before persisting or returning authority. Provider reads and
+signing run outside SQL transactions. Validation failure retains the one-shot
+command and both charges, returns PILOT_NOT_ACTIVE and cannot retry signing.
+Successful replay performs no bucket validation, including after configuration
+drift or original expiry.
+
 Provider signing runs after commit. A concurrent replay without a sealed grant,
 a provider rejection/timeout, lost response, crash or failed persistence is an
 uncertain command: return PILOT_NOT_ACTIVE and retain all charges. It cannot
@@ -141,3 +153,159 @@ the quota acceptance baseline. Mock provider tests prove no actual provider
 capacity or upload acceptance. HTTP wiring, finalize, copy/recovery, worker
 completion and activation remain separate. Do not enable upload policy from this
 implementation.
+
+## Pending finalize command store (#180)
+
+`finalize.ts` allocates an artifact and one durable job in the authorized
+transaction, with the original 202 receipt, revision pointer/version and audit.
+It performs no provider I/O, projection or terminal completion. Unknown issuance
+cannot finalize. Same-key replay rechecks live authorization before returning
+the original result/ETag, even when a newer upload is current. A new key cannot
+allocate a second artifact for the same upload. All byte/copy charges remain.
+Completion must bind the exact artifact and current revision reference;
+finishing a superseded job must never restore its old pointer. Submitted
+snapshot guards and live publication pointers remain untouched.
+
+Run the native test with the same disposable PostgreSQL procedure as grants:
+`deno test --allow-env --allow-read=supabase/migrations
+--allow-net=127.0.0.1:<port> --config supabase/functions/api/deno.json
+services/api/builder/artifacts/finalize.test.ts`.
+It resets the private schema. Evidence includes committed concurrent replay,
+rollback after allocation, revoked session, owner isolation, unknown grants,
+retained quota and an unchanged synthetic accepted predecessor pointer. This is
+not hosted publication or copy evidence. No upload activation, byte
+verification, HTTP wiring or malware scan is provided.
+
+## Operator capacity ledger (#177)
+
+`storage_probes` provisions fixed jobs only for azcade-dev and the private
+`azcade-private-apk-dev` bucket. Operator inserts bind B and two distinct
+staging object UUIDs. Browser roles have no access. The invoker claim checks a
+registered probe-scope credential digest, database expiry/revocation, disabled
+upload policy, no unfinished/unknown probe and the global budget under the
+existing policy lock. The service role remains trusted, not an owner
+authorization boundary. Future executor must recheck credentials before provider
+operations; these invoker primitives do not lock worker credentials against
+concurrent operator rotation.
+
+A claim charges `2*(B+1)` conservatively, including a provider unexpectedly
+accepting both requests. No release or deletion exists, even after verified
+results. Artifact admission includes every retained probe charge and refuses
+unfinished/unknown probes. Never enable policy automatically from ledger
+evidence. Completed failed probes also consume bytes. Operator
+cleanup/reconciliation needs a separate reviewed command before charges can be
+released.
+
+Evidence permits only fixed outcome and numeric/null observed cap, B request
+status/bytes and B+1 request status/bytes. A verified result requires exact B
+cap, 2xx B with B observed bytes, 413 B+1 and confirmed zero oversize bytes.
+Other provider rejection formats remain unverified until explicitly supported.
+The identity/configuration and request sizes derive from the immutable job,
+timestamps from the database. No raw URL, capability, headers, provider body or
+tool output is permitted. Same evidence replays only after current credential
+authentication; different evidence conflicts. No provider executor, HTTP route,
+native PUT, cleanup, real capacity measurement or activation is implemented by
+this migration.
+
+Run the committed `supabase/tests/storage_probes.sql` fixture on a fresh native
+PostgreSQL 15 cluster as in `supabase/tests/README.md`; it rolls back. It covers
+probe scope, claim uniqueness, other pending jobs, strict evidence, replay,
+revocation/expiry, immutable charge/identity, browser permissions, global
+equality and exactly one byte over including retained artifact bytes. The
+optional `-v probe_race=1` commits synthetic setup only, for a dedicated
+disposable DB. Use two psql connections to claim the two provisioned job IDs,
+holding the first transaction one second before commit. Exactly one succeeds;
+the other conflicts. Verified locally on PostgreSQL 15.15. No actual provider
+call or credentials used. Official references:
+[file limits](https://supabase.com/docs/guides/storage/uploads/file-limits) and
+[signed upload](https://supabase.com/docs/reference/javascript/storage-from-uploadtosignedurl).
+
+The policy lock precedes the worker lookup and `clock_timestamp()` sampling.
+Also verified with two connections after the optional committed setup: hold the
+policy row `FOR UPDATE`, start a waiting claim for the second job, then revoke
+(or expire) the probe worker in the holder transaction before commit. Both
+waiting claims reject with SQLSTATE 28000, allocating no claim. This establishes
+post-lock credential freshness, not linearizable rotation after that lookup;
+future provider execution still requires fresh authorization before IO.
+
+## Inactive capacity executor (#183)
+
+`createCapacityProbe` claims an operator-provisioned job before provider IO.
+Only the pinned dev project and private bucket are supported. The one-shot claim
+permits fixed private bucket creation, never configuration updates. Existing
+buckets must match exactly. It never cleans objects, releases charges, approves
+policy or exposes HTTP. Raw worker capability is hashed before SQL and rechecked
+before provider operations and evidence write. Revocation after a check can
+still race an in-flight provider request; retained charges cover that
+uncertainty. Existing claims cannot issue new capabilities.
+
+Two sequential native raw PUT streams contain exactly B and B+1 zero bytes, with
+64 KiB chunks and 30-second upload deadline. Unknown outcomes remain charged. A
+verified result requires configured B, actual B-byte object, HTTP413 with
+EntityTooLarge for B+1, and confirmed absence of the rejected object. Other
+provider status conventions remain blocked, never silently converted to413.
+Actual object size comes from the top-level InfoRenderer size field, never
+user-controlled metadata. Sources checked:
+[InfoRenderer](https://github.com/supabase/storage/blob/master/src/storage/renderer/info.ts),
+[error codes](https://supabase.com/docs/guides/storage/debugging/error-codes).
+
+Run probe.test.ts against a fresh disposable loopback PostgreSQL15 database with
+all migrations applied and AZCADE_TEST_DATABASE_URL configured, using the native
+procedure above. Tests use a mock provider, not real capacity acceptance. HTTP
+wiring, actual provider evidence and activation remain separate tasks.
+
+## Provider error envelopes (#191)
+
+Actual transport status is preserved. Bounded error parsing recognizes only
+EntityTooLarge/413 or NoSuchKey/404 pairs, including documented legacy error
+labels with numeric statusCode. Message text alone is never evidence. HEAD400
+uses an authorized info GET before confirming absence. New probe receipts add
+nullable effectiveStatusOver/errorCodeOver; legacy six-field records remain
+immutable. Unknown outcomes retain all charges and cannot retry the same job.
+Sources:
+[codes](https://github.com/supabase/storage/blob/master/src/internal/errors/codes.ts)
+and
+[error handler](https://github.com/supabase/storage/blob/master/src/http/error-handler.ts).
+These changes provide no actual capacity measurement or activation.
+
+## Retained incomplete probe closure (#192)
+
+The privileged operator may call
+`azcade_builder.close_incomplete_storage_probe(job_uuid,
+'incomplete_provider_evidence')`
+only after a claimed probe stored its final unknown report and upload policy
+remains disabled. Browser and service roles cannot execute this invoker command
+or write its immutable closure ledger. The policy row serializes closure with
+admissions. Revocation of the original worker is a separate operator action.
+
+Closure records abandonment of incomplete evidence, never verified capacity,
+physical object absence, token revocation or cleanup. Original evidence, object
+IDs and the entire `2*(B+1)` charge remain unchanged. The old job cannot run
+again. Only a new operator-provisioned job may claim, under the same global
+budget including every retained charge. Unreported/in-flight and other unclosed
+unknown probes still block admissions. No provider operation or policy
+activation occurs here.
+
+Run `supabase/tests/storage_probe_closures.sql` in the disposable PostgreSQL
+procedure above. It rolls back synthetic fixtures and checks operator-only
+privileges, eligibility, idempotence, immutable history and charges, global
+budget equality/one byte over, and rejection of the original job after closure.
+These are SQL checks, not hosted recovery or provider acceptance.
+
+## Immutable copy prepare (#197)
+
+Inactive `copy.ts` commits one copy intent before provider COPY. Unknown results
+never repeat COPY, even while the final key is absent. Current leases can later
+observe the server-only final object and receive a lease-bounded download URL.
+Actual top-level size is recorded once; attached draft version advances once.
+Expected digest remains an upload claim until independently hashed by the
+worker. All staging/copy charges stay held. Completion, headroom conversion,
+HTTP wiring, scanner integration and activation are separate prerequisites.
+
+Native test uses a fresh disposable SSD PostgreSQL with all migrations applied:
+`deno test -A --config supabase/functions/api/deno.json services/api/builder/artifacts/copy.test.ts`.
+The fixture commits synthetic records; never run on shared/hosted databases.
+
+Official COPY route source reads `x-upsert === 'true'`; the existing adapter
+sends `x-upsert: false` (no overwrite):
+https://github.com/supabase/storage/blob/master/src/http/routes/object/copyObject.ts

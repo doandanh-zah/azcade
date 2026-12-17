@@ -51,7 +51,8 @@ separate from publication. Existing four-state demos remain available.
 
 ## Hosted browser-wallet authentication
 
-Only `https://azcade-builder.vercel.app` activates real builder authentication against
+The exact `https://azcade.zahdoan.space` and temporary legacy
+`https://azcade-builder.vercel.app` origins activate real builder authentication against
 `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`. An explicit click connects
 Phantom and signs the exact fresh SIWS challenge for the portal domain, root URI and
 `solana:devnet` context. No SGT, funded wallet, transaction or frontend secret is used.
@@ -102,3 +103,125 @@ must distinguish pending202 from terminal200 (including failed validation),
 refetch the revision ETag after asynchronous changes and keep incomplete draft
 selections null. These methods do not activate CRUD, upload, approved assets or
 provider capacity; backend deployment and the editor integration remain separate.
+
+## Approved game workspace renderer (#203)
+
+`game-workspace.mjs` renders the approved #140 rev2 game workspace and name-only
+create form. Callers provide owned game/revision/metadata-options data and handle
+`data-workspace-action` navigation and `data-workspace-form` submission.
+`draftMetadata` returns all eight replacement metadata keys while preserving art;
+it never changes the artifact. Submitted snapshots are readonly.
+The module is copied into the build but is not mounted by the stable portal yet.
+Hosted CRUD controller wiring is a separate task. Upload and submit stay disabled;
+there is no simulated mutation, artwork approval or public publication.
+Run `node --test game-workspace.test.mjs` or the standard build/check commands.
+Browser composition and hosted CRUD acceptance are not established by these tests.
+
+This foundation intentionally leaves Builds row View, successor creation and the
+artwork chooser interaction for the hosted controller task (#205). Those controls
+must be completed and composition-tested before claiming the full approved UI is
+ready. Artifact failures currently use generic fixed copy; proposed security-code
+mapping waits for its owning contract PR to merge.
+
+Theme selectors currently preserve raw server theme keys. The integration task
+(#205) must map them to the existing approved friendly labels without changing
+the submitted key.
+
+## Hosted draft CRUD (#205)
+
+The stable-origin dashboard now composes the existing in-memory builder session
+with owned game/options/revision/review reads, name-only creation and full
+eight-field draft PATCH. ETags remain opaque; successful writes refetch the
+revision. Uncertain mutations retain their original key/body/ETag for explicit
+Retry. Conflict keeps the input until explicit Reload. Owner data is cleared
+on logout/session invalidation, and no write retries automatically.
+
+The editor includes curated asset role selection, server-guarded successor
+creation and owned revision links. Artifact and review history are read-only;
+revision identifiers are never inferred from concurrency versions. Upload, submit,
+publication and Turnkey remain inactive. Controlled
+controller tests are not real browser-wallet or hosted form acceptance.
+
+## Custom builder domain (#213)
+
+The canonical portal is `https://azcade.zahdoan.space`. The exact previous
+`https://azcade-builder.vercel.app` origin remains recognized during migration.
+Both use the existing dev API and memory-only session flow; each verifies the
+challenge against its own exact domain and root URI. HTTP, preview, suffix and
+path variants are not real-auth contexts. The custom host never falls back to
+MOCK records or successful login when backend auth or CORS fails.
+
+Frontend recognition does not establish backend readiness. Backend must configure
+the approved Origin/SIWS domain/URI context before custom-domain login can work;
+DNS, HTTPS and non-admin browser acceptance remain separate checks. No redirect,
+Turnkey provider, upload or publication is enabled by this host mapping.
+
+## Clean Studio v2 game workspace (#226)
+
+`game-workspace.mjs`, `game-workspace-views.mjs`, `draft-workspace.mjs` and
+scoped `workspace.css` implement the Clean Studio v2 game workspace from Figma
+page `2750:2` across Overview, Store listing, Approved artwork picker, Pricing,
+Builds (APK) with target upload/security reference views, SDK & Events,
+Revisions & review (including pre-flight and locked in-review views),
+Publication status, and Settings & IDs.
+
+Draft saves still send the exact eight-field metadata replacement payload with
+opaque `If-Match` ETags and caller-owned idempotency keys. Pricing stays
+presentational (Free active in pilot, Paid disabled at 90/10 with currency
+`[TBD]`) and never persists a ninth field. Visible `Unsaved`, `Saving...` and
+`Saved` states, conflict (409/412) preservation with `Discard edits and reload`,
+and uncertain-write locking with `Retry same save` are enforced without
+automatic mutation retries or raw ETag/idempotency jargon in primary copy.
+Artifact status strictly follows `docs/API.md` (HTTP 202 pending, HTTP 200
+terminal passed/failed) with no invented 422/quarantined wire state. APK
+upload, review submission, publication, paid checkout and SDK/Paint remain
+honestly disabled while backend endpoints are inactive.
+
+## Clean Studio public website (#224)
+
+Public routes `/`, `#/catalog`, `#/guide`, `#/tools` and `#/reference` now use the
+approved Clean Studio page 2750:2. `#/quickstart` remains a guide alias. Reference
+and catalog filters select local illustrative content, not API requests. All sample
+games are labeled MOCK; no game download or publication is implied. Unreleased SDK
+examples are non-executable pseudocode without a working Copy action.
+
+Static assets in assets/clean-studio were downloaded from the exact Figma contexts
+2753:2, 2753:161 and 2753:293. Contexts 2750:80 and 2773:2 supply the guide and
+three-column reference. Geometry, colors and font families are scoped web tokens,
+leaving the mobile Figma mirror unchanged. Admin navigation requires the separate
+#227 module before release; builder Login and existing private CRUD are unchanged.
+
+The build emits font-family variables and bundles public module/CSS/assets.
+Run the standard build/check plus `node --test` from this folder. Native browser
+visual verification at 1440/1024/390 is recorded separately from Node tests.
+
+## Clean Studio Builder Studio (#225)
+
+The approved page 2750:2 supplies Login, Studio overview, My games, Create,
+Account, Assets/team, Analytics, System states and Loading layouts. Hash routes
+are `#/login`, `#/studio`, `#/dashboard`, `#/new`, `#/account`, `#/assets`,
+`#/analytics`, `#/states` and `#/loading`. Canonical-origin Login and owner CRUD
+use the existing transport, in-memory session and explicit mutation recovery.
+The wallet chip opens Account; only its explicit Sign out action revokes a session.
+Other origins display a MOCK preview and do not call the builder API.
+
+Owned list presentation resolves revision metadata through bounded owner reads.
+Loading/errors remain per row, retries are explicit and obey Retry-After. Current
+review and live publication are separate. Unknown storage/consent/analytics stay
+TBD. Team invitations, social Login, APK intake, payments and admin remain inactive.
+`studio.test.mjs` and `owned-games.test.mjs` supplement existing auth/controller
+regressions. Browser and real-wallet acceptance must be reported separately.
+
+## Proposed Admin Console (#227)
+
+`admin-console.mjs` and `admin.css` provide read-only MOCK design previews for the
+proposed Admin Console routes under `#/admin` and `#/admin/*` (`login`, `denied`,
+`control`, `queue`, `catalog`, `inspect`, `inspect/tide`, `changes`, `publications`,
+`withdraw`, `audit`, `builders`, `assets`, `gates`, and `sdk`). All styles are
+scoped under `.ac-*` using `--web-*` and shared design tokens so Public and Builder
+Studio shells remain unaffected.
+
+No admin session, capability, or backend admin API exists yet (backend #5
+dependency). Admin routes never read builder tokens, never call `/v1/dev`, and
+disable all privileged controls. `admin-console.test.mjs` and `app-auth.test.mjs`
+verify route isolation, disabled mutations, and full tail-route preservation.
