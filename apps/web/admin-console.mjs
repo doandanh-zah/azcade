@@ -64,7 +64,7 @@ const samples = [
   ],
   [
     "Comet Courier",
-    "Rev.2 · v1.2.0",
+    "Rev.3 · v1.3.0",
     "Passed · 38.4 MiB",
     "Approved, awaiting publication",
     "1h",
@@ -106,7 +106,7 @@ function control() {
       .reverse()
       .map(
         (sample) =>
-          `<div class="ac-operation">${game(sample)}<p>${sample[3]} · Previous live version untouched</p>${link(sample[5], sample[6])}</div>`,
+          `<div class="ac-operation">${game(sample)}<p>${sample[3]}${sample[0] === "Comet Courier" ? " · Live Rev.2 protected" : sample[0] === "Block Bloom" ? " · No active publication" : ""}</p>${link(sample[5], sample[6])}</div>`,
       )
       .join(""),
   )}<div class="ac-notice">Pilot Gates: APK Uploads OFF · Public Downloads OFF ${link("gates", "Platform & gates")}</div>`;
@@ -133,22 +133,89 @@ function inspection(gameKey = "orbit") {
   )}${section("3. Owner consent & pilot checks", "<p>MOCK ownership and written consent evidence. Real evidence remains a Backend dependency.</p>")}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled placeholder="Required for Request changes or Reject"></textarea></label>${disabled("Approve revision")}${disabled("Request changes")}${disabled("Reject revision")}${link("changes", "Preview request changes form")}</aside></div>`;
 }
 const publicationContexts = {
-  comet: {name:"Comet Courier",live:"v1.2.0",revision:"Rev.2 (v1.2.0)"},
-  bloom: {name:"Block Bloom",live:"v1.0.1",revision:"Rev.2 (v1.0.2)"},
-  rune: {name:"Rune Runner",live:"v1.0.0",revision:"Rev.1 (v1.0.0)"},
+  comet: {
+    name: "Comet Courier",
+    candidate: "Rev.3 (v1.3.0)",
+    state: "approved",
+    live: "Rev.2 (v1.2.0)",
+    art: "74e94e4ee4f2cf79.png",
+  },
+  bloom: {
+    name: "Block Bloom",
+    candidate: "Rev.2 (v1.0.2)",
+    state: "failed",
+    live: null,
+    art: "3e7d9e400ea76d01.png",
+  },
+  rune: {
+    name: "Rune Runner",
+    candidate: null,
+    live: "Rev.4 (v1.1.0)",
+    art: "f5a1b6683fdb00a6.png",
+  },
+  "bloom-history": {
+    name: "Block Bloom",
+    candidate: null,
+    live: null,
+    withdrawn: "Rev.1 (v1.0.1)",
+    art: "3e7d9e400ea76d01.png",
+  },
 };
-function publicationContext(key) { return publicationContexts[key || "comet"]; }
+function publicationContext(key) {
+  return publicationContexts[key || "comet"];
+}
+function artifactIdentity(context, revision) {
+  return properties([
+    ["Selected revision", `${context.name} · ${revision}`],
+    ["Artifact ID", "[TBD: immutable artifact ID]"],
+    ["Package & version code", "[TBD: server-extracted identity]"],
+    ["APK SHA-256", "[TBD: verified full hash]"],
+    ["Signing certificate", "[TBD: verified full hash]"],
+  ]);
+}
 function publications(key = "comet") {
   const context = publicationContext(key);
-  return `<p>MOCK publication context: <strong>${context.name}</strong>. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>${section("Approved, awaiting publication", `<p>${context.name} · ${context.revision}. The previous live version stays available until a replacement is verified.</p><div class="ac-actions">${disabled("Check publication status")}${disabled("Publish to AZCADE")}</div>`)}${section("Previous attempt failed", "<p>The previous live version was never removed.</p>" + `<div class="ac-actions">${disabled("Retry publication")}</div>`)}${section("Currently live, danger zone", `<p>${context.name} · ${context.live}. Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p><div class="ac-actions">${link("withdraw/" + key, "Preview withdrawal confirmation")}</div>`)}`;
+  let body = `<p>MOCK publication context: <strong>${context.name}</strong>. Approval, AZCADE publication and Solana dApp Store approval remain separate.</p>`;
+  if (context.candidate) {
+    const approved = context.state === "approved";
+    body += section(
+      approved ? "Approved, awaiting publication" : "Publication failed",
+      artifactIdentity(context, context.candidate) +
+        `<p>${context.live ? "The previous live version stays available until a replacement is verified." : "No active catalog publication. The failed candidate is not available for downloads."}</p><div class="ac-actions">${disabled("Check publication status")}${disabled(approved ? "Publish to AZCADE" : "Retry publication")}</div>`,
+    );
+  }
+  if (context.live) {
+    body += section(
+      "Currently live, danger zone",
+      artifactIdentity(context, context.live) +
+        `<p>MOCK active catalog pointer. Withdrawal preserves revision and audit history. No withdrawal request can be sent from this preview.</p><div class="ac-actions">${link("withdraw/" + key, "Preview withdrawal confirmation")}</div>`,
+    );
+  }
+  if (context.withdrawn) {
+    body += section(
+      "Withdrawn publication history",
+      artifactIdentity(context, context.withdrawn) +
+        `<p>No active catalog pointer or new downloads. This history is not an active withdrawal target.</p>${link("publications/bloom", "View failed replacement candidate")}`,
+    );
+  } else if (key === "bloom") {
+    body += section("Publication history", `<p>The earlier Rev.1 (v1.0.1) was withdrawn.</p>${link("publications/bloom-history", "View withdrawn revision history")}`);
+  }
+  return body;
 }
 function confirmation(withdraw = false, key = "comet") {
   const context = publicationContext(key);
-  return `<div class="ac-confirm"><h2>${withdraw ? `Withdraw ${context.name} (${context.live})?` : "Send revision feedback"}</h2>${withdraw ? `<p>MOCK target: ${context.name}, ${context.live}.</p><ul><li>Removes the active public catalog pointer only after the authorized server operation succeeds.</li><li>Stops new download URLs; existing 60-second URLs expire naturally.</li><li>Cancels any unresolved replacement attempt.</li><li>Retains all revision artifacts and audit history.</li></ul>` : "<p>The submitted revision remains immutable. The builder prepares a new revision after receiving feedback.</p>"}<label>${withdraw ? "Required audit reason" : "Required feedback"}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw ? "Confirm withdrawal" : "Send request changes")}${link(withdraw ? "publications/" + key : "inspect", "Cancel and return")}</div>`;
+  if (withdraw && !context.live)
+    return `<div class="ac-confirm"><h2>No active publication to withdraw</h2><p>${context.name} has no active catalog pointer in this MOCK context.</p>${link("publications/" + key, "Return to publication context")}</div>`;
+  return `<div class="ac-confirm"><h2>${withdraw ? `Withdraw ${context.name} (${context.live})?` : "Send revision feedback"}</h2>${withdraw ? artifactIdentity(context, context.live) + `<ul><li>Removes the active public catalog pointer only after the authorized server operation succeeds.</li><li>Stops new download URLs; existing 60-second URLs expire naturally.</li><li>Cancels any unresolved replacement attempt.</li><li>Retains all revision artifacts and audit history.</li></ul>` : "<p>The submitted revision remains immutable. The builder prepares a new revision after receiving feedback.</p>"}<label>${withdraw ? "Required audit reason" : "Required feedback"}<textarea disabled placeholder="Backend integration required"></textarea></label>${disabled(withdraw ? "Confirm withdrawal" : "Send request changes")}${link(withdraw ? "publications/" + key : "inspect", "Cancel and return")}</div>`;
 }
 function catalog() {
-  return `<p>MOCK catalog entries. Only an authoritative published pointer establishes a live game.</p>${[samples[2], ["Rune Runner", "Rev.1 · v1.0.0", "Passed", "MOCK live", "[TBD]", "publications", "Manage publication", "f5a1b6683fdb00a6.png"], samples[3]].map((sample) => `<div class="ac-operation">${game(sample)}<p>${sample[0] === "Block Bloom" ? "Withdrawn, unavailable for new downloads" : "MOCK live version"}</p>${link("publications/" + (sample[0] === "Comet Courier" ? "comet" : sample[0] === "Block Bloom" ? "bloom" : "rune"), "Manage publication")}</div>`).join("")}${link("audit", "Open audit log")}`;
+  return `<p>MOCK catalog entries. Only an authoritative published pointer establishes a live game.</p>${["comet", "rune", "bloom-history"].map((key) => {
+    const context = publicationContext(key);
+    const revision = context.live || context.withdrawn;
+    return `<div class="ac-operation">${game([context.name, revision, null, null, null, null, null, context.art])}<p>${context.withdrawn ? "Withdrawn, unavailable for new downloads" : "MOCK live version"}</p>${link("publications/" + key, context.withdrawn ? "View withdrawn history" : "Manage publication")}</div>`;
+  }).join("")}${link("audit", "Open audit log")}`;
 }
+
 function audit() {
   const records = [
     [
@@ -161,11 +228,11 @@ function audit() {
       "Publisher",
       "Block Bloom · Rev.2",
       "Publication failed",
-      "Destination check timed out; live untouched",
+      "Destination check timed out; no new live pointer",
     ],
     [
       "Reviewer",
-      "Comet Courier · Rev.2",
+      "Comet Courier · Rev.3",
       "Approve revision",
       "Metadata, artwork and APK passed checks",
     ],
