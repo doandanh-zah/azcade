@@ -292,6 +292,55 @@ capacity measurement, approval, upload activation or public distribution is
 established by this configuration. See the
 [API tools README](../services/api/tools/README.md) for the operator procedure.
 
+## Stage 1 admin authentication configuration
+
+The [admin authentication contract](API.md#independent-admin-authentication-and-capabilities)
+defines a dormant, dev-only server configuration. Set `ADMIN_AUTH_ENABLED` to
+`false` by default, including when unset. Future activation requires the exact
+value `true`, explicit server-selected `AZCADE_ENV=dev` and
+`SOLANA_CLUSTER=devnet`, and the prerequisites below. A hosted project match
+supplies no admin defaults and grants no permission to enable the routes.
+
+| Server-selected setting | Required value or source |
+|---|---|
+| Browser origin | `https://azcade.zahdoan.space` (exact origin, no trailing slash) |
+| SIWS domain | `azcade.zahdoan.space` |
+| SIWS URI and JWT issuer | `https://azcade.zahdoan.space/admin` (no trailing slash) |
+| JWT audience | `azcade-admin` |
+| SIWS chain context | `solana:devnet` |
+| `ADMIN_SESSION_SECRET` | Dedicated server-only HS256 signing key with at least 32 cryptographically random bytes |
+
+Use the exact browser origin for admin CORS. The server fixes the identity
+context and never selects it from a request, redirect, preview origin or builder
+settings. Admin sign-in verifies wallet control without an SGT lookup or Solana
+transaction. Keep the key out of client configuration, source and logs. Supply
+it explicitly and independently of builder and player keys. Do not derive it
+from provider credentials or use the isolated hosted builder profile as a
+fallback. Builder and player sessions are invalid on admin routes.
+
+Before enabling admin auth, wire a private, service-only durable store for
+admin identities, current roles, challenges and sessions. Use separate admin
+challenge and session tables and a dedicated nonce namespace. The store must
+support atomic challenge consumption after proof and current role checks,
+session token hashes, and durable revocation. Wire a durable limiter that can
+enforce the contract's separate challenge and verify budgets, each scoped to
+both a trusted client IP and the wallet. Establish the trusted proxy boundary
+for the deployment before accepting IP metadata. Connect both durable
+dependencies explicitly. Do not inherit builder credentials or implicitly
+select provider defaults, an in-memory store or a local limiter.
+
+Provision and revoke `Reviewer` and `Publisher` roles only through audited
+privileged operator records. A client request, a token claim or a configured
+wallet default cannot grant a role. Current server records determine
+capabilities, and role removals take effect on subsequent checks, including
+mutation commits and idempotent replays.
+
+Fail closed for unknown deployments or identity contexts, malformed settings,
+a missing key, or missing or unavailable store, limiter or trusted client
+identity. Refuse activation when prerequisites are absent. Return the
+contract's sanitized `500 INTERNAL` for database or auth uncertainty after
+activation. The disabled configuration needs no live secret or dependency.
+
 ## API base URL
 
 ```
