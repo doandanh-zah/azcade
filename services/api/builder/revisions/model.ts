@@ -13,7 +13,7 @@ export type DraftMetadata = {
 export type Failure = { code: string; message: string }
 export type Artifact = {
   id: string
-  byteLength: number
+  byteLength: number | null
   sha256: string | null
   packageName: string | null
   versionName: string | null

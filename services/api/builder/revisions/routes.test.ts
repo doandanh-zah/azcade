@@ -149,6 +149,7 @@ Deno.test({
           `games/${game.id}/revisions`,
           path,
           path + '/review',
+          path + '/artifact',
         ]
       ) {
         assert((await raw(read, tokens[1])).status === 403)
@@ -320,8 +321,133 @@ Deno.test({
       } finally {
         await restarted.close()
       }
+      // Persist storage fixtures directly: this does not exercise upload or completion.
+      const intake =
+        (await a.createGame({ name: 'Artifact fixture' }, 'artifact')).data
+      const artifactPath =
+        `games/${intake.game.id}/revisions/${intake.revision.id}`
+      assert((await raw(artifactPath + '/artifact', tokens[0])).status === 404)
+      let version = 1
+      for (
+        const state of [
+          'pending',
+          'observed',
+          'failed',
+          'quarantined',
+          'passed',
+        ]
+      ) {
+        const uploadId = crypto.randomUUID(), artifactId = crypto.randomUUID()
+        const observed = state === 'observed' || state === 'passed'
+        const failed = state === 'failed' || state === 'quarantined'
+        const passed = state === 'passed'
+        await sql`insert into azcade_builder.artifact_uploads
+          (id,owner_id,game_id,revision_id,cap_bytes,declared_bytes,declared_sha256,
+           staging_key,final_key,expires_at,staging_charge,copy_charge)
+          values (${uploadId},${intake.game.ownerId},${intake.game.id},${intake.revision.id},
+          100,37,${'a'.repeat(64)},${'staging/' + uploadId},${
+          'final/' + uploadId
+        },
+          clock_timestamp()+interval '1 hour',100,100)`
+        await sql`insert into azcade_builder.artifacts
+          (id,upload_id,game_id,revision_id,status,verified_bytes,verified_sha256,
+           package_name,version_name,version_code,signing_certificate_sha256,failure_code,failure_message)
+          values (${artifactId},${uploadId},${intake.game.id},${intake.revision.id},
+          ${state === 'observed' ? 'pending' : state},${observed ? 100 : null},
+          ${observed ? 'b'.repeat(64) : null},${
+          passed ? 'invalid.example.fixture' : null
+        },
+          ${passed ? '1.0' : null},${passed ? 1 : null},${
+          passed ? 'c'.repeat(64) : null
+        },
+          ${failed ? 'apk' : null},${
+          failed ? 'APK format validation failed.' : null
+        })`
+        await sql`update azcade_builder.revisions set artifact_reference=${artifactId},version=version+1
+          where id=${intake.revision.id}`
+        version++
+        const poll = await raw(
+          artifactPath + '/artifact',
+          tokens[0],
+          'GET',
+          undefined,
+          { 'If-Match': 'irrelevant' },
+        )
+        assert(
+          poll.status ===
+            (state === 'pending' || state === 'observed' ? 202 : 200),
+        )
+        assert(poll.headers.get('etag') === null)
+        assert(
+          poll.headers.get('access-control-allow-origin') ===
+            env.BUILDER_PORTAL_ORIGIN,
+        )
+        const projected = JSON.parse(poll.data)
+        assert(
+          projected.id === artifactId &&
+            projected.byteLength === (observed ? 100 : null),
+        )
+        assert(projected.sha256 === (observed ? 'b'.repeat(64) : null))
+        assert(
+          projected.validationStatus ===
+            (failed ? 'failed' : passed ? 'passed' : 'pending'),
+        )
+        assert(
+          canonicalJSON(projected.failure) === canonicalJSON(
+            failed
+              ? { code: 'apk', message: 'APK format validation failed.' }
+              : null,
+          ),
+        )
+        assert(
+          Object.keys(projected).sort().join(',') ===
+            'byteLength,failure,id,packageName,sha256,signingCertificateSha256,validationStatus,versionCode,versionName',
+        )
+        const read = await raw(artifactPath, tokens[0])
+        assert(
+          read.headers.get('etag') ===
+            `"revision:${intake.revision.id}:${version}"`,
+        )
+        assert(
+          canonicalJSON(JSON.parse(read.data).artifact) ===
+            canonicalJSON(projected),
+        )
+        assert(
+          canonicalJSON(
+            (await a.game(intake.game.id)).data.revision.artifact,
+          ) === canonicalJSON(projected),
+        )
+        assert(
+          canonicalJSON(
+            (await a.revisions(intake.game.id)).data[0].artifact,
+          ) === canonicalJSON(projected),
+        )
+        assert(
+          (await raw(artifactPath + '/artifact', tokens[1])).status === 403,
+        )
+        const [unchanged] =
+          await sql`select version from azcade_builder.revisions where id=${intake.revision.id}`
+        assert(Number(unchanged.version) === version)
+      }
+      // Simulate legacy/corrupt persisted passed identity, bypassing only fixture guards.
+      await sql`alter table azcade_builder.artifacts drop constraint artifact_complete_passed_identity`
+      await sql`alter table azcade_builder.artifacts disable trigger guard_artifacts`
+      await sql`update azcade_builder.artifacts set package_name=null where id=(
+        select artifact_reference from azcade_builder.revisions where id=${intake.revision.id})`
+      await sql`alter table azcade_builder.artifacts enable trigger guard_artifacts`
+      assert((await raw(artifactPath + '/artifact', tokens[0])).status === 500)
+      assert((await raw(artifactPath, tokens[0])).status === 500)
+      assert((await raw(`games/${intake.game.id}`, tokens[0])).status === 500)
+      assert(
+        (await raw(`games/${intake.game.id}/revisions`, tokens[0])).status ===
+          500,
+      )
+      // An attached reference must resolve to this exact game and revision.
+      await sql`update azcade_builder.revisions set artifact_reference=${crypto.randomUUID()},version=version+1 where id=${intake.revision.id}`
+      assert((await raw(artifactPath + '/artifact', tokens[0])).status === 500)
       await a.logout()
       assert((await raw('games', tokens[0])).status === 401)
+      assert((await raw(artifactPath + '/artifact', tokens[0])).status === 401)
       // CRUD does not consume the ten-operation SIWS limiter (4 sign-in calls + logout).
       assert((await b.games()).status === 200)
       await sql`alter table azcade_builder.revisions rename column latest_decision_id to unavailable_decision`
