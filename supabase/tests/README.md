@@ -495,3 +495,19 @@ identity independently of the hosted upload FK and 50 MiB constraints. A later
 atomic transition must attach a pending Artifact/job and gate leasing on
 trusted sealed observation. This ledger slice leaves revision, Artifact, jobs
 and live pointers untouched.
+
+## Private Artifact transport binding (#280)
+
+Apply all migrations and run `artifact_identity.sql` in the disposable
+SSD PostgreSQL cluster. Hosted Artifacts keep their exact upload/game/revision
+binding and 50 MiB ceiling. A private SSD Artifact uses its matching intent
+instead of an upload. Its job must use the same transport. No normal runtime
+role can create the SSD branch. Hosted claim and report never consume SSD jobs.
+The fixture inserts synthetic pending rows as the database owner to verify the
+fence and checks that both the existing hosted service insert shape and hosted
+claim/report still work.
+
+This schema has no local allocator, Artifact attachment, observed byte length,
+observer authority or lease path. Existing owner readback continues to use
+the hosted transport. Activate no local path until the trusted observation,
+readback and worker binding are implemented separately.
