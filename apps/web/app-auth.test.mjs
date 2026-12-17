@@ -1,4 +1,7 @@
-import { renderStorePreview } from "./game-workspace.mjs";
+import {
+  renderStorePreview,
+  updateMetadataCounters,
+} from "./game-workspace.mjs";
 import {
   renderStudio,
   studioHeader,
@@ -95,6 +98,7 @@ function portal({
       return Object.entries(form.values || {});
     },
     renderStorePreview,
+    updateMetadataCounters,
     renderStudio,
     studioHeader,
     studioLogin,

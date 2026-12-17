@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderGameWorkspace,renderCreateGame,draftMetadata,renderStorePreview} from './game-workspace.mjs';
+import {renderGameWorkspace,renderCreateGame,draftMetadata,renderStorePreview,updateMetadataCounters} from './game-workspace.mjs';
 const metadata={name:'Synthetic game',description:'Synthetic description',maker:null,category:null,themeKey:null,icon:null,keyArt:null,screenshots:[]};
 const revision={id:'revision',version:1,metadata,artifact:null,submittedAt:null,review:{state:'draft',feedback:[]}};
 const render=(changes={},extra={})=>renderGameWorkspace({game:{slug:'synthetic'},revision:{...revision,...changes},...extra});
@@ -150,4 +150,18 @@ test("store preview reflects each draft value, escapes input and never substitut
     renderStorePreview({ ...metadata, themeKey: '"><script>' }),
     /<script>/,
   );
+});
+
+test('live metadata counters use normalized codepoints and update only hints, retaining fields and caret',()=>{
+ const fields={name:{value:'MOCK Preview Live',selectionStart:7},maker:{value:'  Cafe\u0301  ',selectionStart:4},description:{value:'  A😀B  ',selectionStart:3}};
+ const counters=Object.fromEntries(Object.keys(fields).map(name=>[name,{textContent:'stale'}]));
+ const form={elements:fields,querySelector:selector=>counters[selector.match(/="([^"]+)"/)[1]]};
+ updateMetadataCounters(form);
+ assert.equal(counters.name.textContent,'17 / 80 characters · Required');
+ assert.equal(counters.maker.textContent,'4 / 80 characters');
+ assert.equal(counters.description.textContent,'3 / 4,000 characters · Required for review');
+ assert.equal(form.elements,fields); assert.equal(fields.name.selectionStart,7);
+ assert.equal(fields.description.value,'  A😀B  ');
+ fields.name.value=''; updateMetadataCounters(form);
+ assert.equal(counters.name.textContent,'0 / 80 characters · Required');
 });

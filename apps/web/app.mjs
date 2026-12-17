@@ -1,4 +1,7 @@
-import { renderStorePreview } from "./game-workspace.mjs";
+import {
+  renderStorePreview,
+  updateMetadataCounters,
+} from "./game-workspace.mjs";
 import {
   renderStudio,
   studioHeader,
@@ -451,6 +454,7 @@ app.addEventListener("input", (event) => {
   const metaForm = event.target.closest('[data-workspace-form="metadata"]');
   if (metaForm && realAuth) {
     drafts.capture(Object.fromEntries(new FormData(metaForm)));
+    updateMetadataCounters(metaForm);
     const current = drafts.snapshot();
     const preview = metaForm.querySelector(".gw-preview-card");
     if (preview && current.revision)

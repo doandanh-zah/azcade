@@ -98,6 +98,20 @@ function renderImage(value, alt, className = "gw-preview-art") {
   return '<div class="gw-art-placeholder">Artwork preview</div>';
 }
 
+export function updateMetadataCounters(form) {
+  for (const [name, limit, suffix] of [
+    ["name", "80", " · Required"],
+    ["maker", "80", ""],
+    ["description", "4,000", " · Required for review"],
+  ]) {
+    const field = form.elements?.[name];
+    const counter = form.querySelector(`[data-metadata-counter="${name}"]`);
+    if (field && counter) {
+      counter.textContent = `${[...normalize(field.value)].length} / ${limit} characters${suffix}`;
+    }
+  }
+}
+
 export function renderStorePreview(metadata, categories = []) {
   const categoryName =
     categories.find((c) => c.id === metadata.category)?.name ??
@@ -329,10 +343,10 @@ function renderListing({
       <div class="gw-columns">
         <div>
           <div class="gw-field-row">
-            <label class="gw-field">Game name<input name="name" value="${escape(metadata.name)}"${readonly ? " readonly" : ""}><span class="gw-helper">${[...normalize(metadata.name)].length} / 80 characters · Required</span></label>
-            <label class="gw-field">Maker (optional)<input name="maker" value="${escape(metadata.maker ?? "")}"${readonly ? " readonly" : ""}><span class="gw-helper">${[...normalize(metadata.maker ?? "")].length} / 80 characters</span></label>
+            <label class="gw-field">Game name<input name="name" value="${escape(metadata.name)}"${readonly ? " readonly" : ""}><span class="gw-helper" data-metadata-counter="name">${[...normalize(metadata.name)].length} / 80 characters · Required</span></label>
+            <label class="gw-field">Maker (optional)<input name="maker" value="${escape(metadata.maker ?? "")}"${readonly ? " readonly" : ""}><span class="gw-helper" data-metadata-counter="maker">${[...normalize(metadata.maker ?? "")].length} / 80 characters</span></label>
           </div>
-          <label class="gw-field">Description<textarea name="description"${readonly ? " readonly" : ""}>${escape(metadata.description)}</textarea><span class="gw-helper">${[...normalize(metadata.description)].length} / 4,000 characters · Required for review</span></label>
+          <label class="gw-field">Description<textarea name="description"${readonly ? " readonly" : ""}>${escape(metadata.description)}</textarea><span class="gw-helper" data-metadata-counter="description">${[...normalize(metadata.description)].length} / 4,000 characters · Required for review</span></label>
           <div class="gw-field-row">
             ${renderChoices("category", "Category", options.categories, metadata.category, readonly, "12 AZCADE categories")}
             ${renderChoices("themeKey", "Store color theme", themeChoices, metadata.themeKey, readonly, "6 approved palettes")}
