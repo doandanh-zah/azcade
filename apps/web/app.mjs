@@ -102,6 +102,27 @@ async function authenticate(action) {
     announce(authMessage);
   }
 }
+// Route reads share a queue with workspace operations so browser history cannot
+// drop a destination while the workspace is busy.
+let routeVersion = 0;
+let routeWork = Promise.resolve();
+function navigateWorkspace(work) {
+  const version = ++routeVersion;
+  routeWork = routeWork.catch(() => {}).then(async () => {
+    if (version === routeVersion)
+      await work(() => version === routeVersion);
+  });
+  return routeWork;
+}
+function syncWorkspaceDestination() {
+  const snapshot = drafts.snapshot();
+  const destination = snapshot.game && snapshot.revision
+    ? drafts.destination().replace(/[^/]+$/, snapshot.section)
+    : drafts.destination();
+  if (destination !== location.hash)
+    history.pushState(null, "", destination);
+  render();
+}
 function hostedDashboard() {
   const connected = identity && controller.signedIn();
   if (connected) return drafts.render(identity?.wallet || "");
@@ -435,10 +456,11 @@ app.addEventListener("submit", async (event) => {
   if (!realAuth || !form) return;
   event.preventDefault();
   const values = Object.fromEntries(new FormData(form));
-  if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
-  else await drafts.save(values);
-  history.replaceState(null, "", drafts.destination());
-  render();
+  await navigateWorkspace(async (current) => {
+    if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
+    else await drafts.save(values);
+    if (current()) syncWorkspaceDestination();
+  });
 });
 app.addEventListener("input", (event) => {
   const form = event.target.closest('[data-workspace-form="create"]');
@@ -498,18 +520,20 @@ app.addEventListener("click", async (event) => {
     }
     const owned = event.target.closest("[data-owned-game]");
     if (owned?.dataset.ownedGame) {
-      await drafts.open(owned.dataset.ownedGame);
-      history.replaceState(null, "", drafts.destination());
-      render();
+      await navigateWorkspace(async (current) => {
+        await drafts.open(owned.dataset.ownedGame);
+        if (current()) syncWorkspaceDestination();
+      });
       return;
     }
     const workspace = event.target.closest("[data-workspace-action]");
     if (workspace?.dataset.workspaceAction) {
       const form = app.querySelector('[data-workspace-form="metadata"]');
       if (form) drafts.capture(Object.fromEntries(new FormData(form)));
-      await drafts.action(workspace.dataset.workspaceAction);
-      history.replaceState(null, "", drafts.destination());
-      render();
+      await navigateWorkspace(async (current) => {
+        await drafts.action(workspace.dataset.workspaceAction);
+        if (current()) syncWorkspaceDestination();
+      });
       return;
     }
   }
@@ -575,25 +599,42 @@ app.addEventListener("change", (event) => {
     document.querySelector("#preview")?.focus();
   }
 });
-window.addEventListener("hashchange", async () => {
-  if (adminRoute(location.hash) === null && realAuth && controller.signedIn()) {
-    const match =
-      /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|pricing|builds|sdk|review|publication|settings)$/.exec(
-        location.hash,
-      );
-    if (match) {
-      await drafts.open(
-        decodeURIComponent(match[1]),
-        decodeURIComponent(match[2]),
-      );
-      drafts.action(match[3]);
-    } else if (["#/dashboard", "#/studio"].includes(location.hash))
-      await drafts.list();
-    else if (location.hash === "#/assets") await drafts.loadOptions();
+window.addEventListener("hashchange", () => {
+  const destination = location.hash;
+  const needsRead = realAuth && controller.signedIn() &&
+    adminRoute(destination) === null &&
+    (destination.startsWith("#/game/") ||
+      ["#/dashboard", "#/studio", "#/assets"].includes(destination));
+  if (!needsRead) {
+    routeVersion++;
+    window.scrollTo(0, 0);
+    render();
+    document.querySelector("#main")?.focus({ preventScroll: true });
+    return Promise.resolve();
   }
-  window.scrollTo(0, 0);
-  render();
-  document.querySelector("#main")?.focus({ preventScroll: true });
+  return navigateWorkspace(async (current) => {
+    if (adminRoute(destination) === null && realAuth && controller.signedIn()) {
+      const match =
+        /^#\/game\/([^/]+)\/([^/]+)\/(overview|listing|artwork|pricing|builds|builds-upload|builds-security|sdk|review|preflight|publication|settings)$/.exec(
+          destination,
+        );
+      if (match) {
+        const gameId = decodeURIComponent(match[1]);
+        const revisionId = decodeURIComponent(match[2]);
+        const snapshot = drafts.snapshot();
+        if (snapshot.game?.id !== gameId || snapshot.revision?.id !== revisionId)
+          await drafts.open(gameId, revisionId);
+        if (current() && drafts.snapshot().section !== match[3])
+          await drafts.action(match[3]);
+      } else if (["#/dashboard", "#/studio"].includes(destination))
+        await drafts.list();
+      else if (destination === "#/assets") await drafts.loadOptions();
+    }
+    if (!current()) return;
+    window.scrollTo(0, 0);
+    render();
+    document.querySelector("#main")?.focus({ preventScroll: true });
+  });
 });
 document.querySelector(".skip").addEventListener("click", (event) => {
   event.preventDefault();
