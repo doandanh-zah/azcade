@@ -216,3 +216,8 @@ The separate `web` token namespace records the supplied handoff values, not a ne
 | Supplied 1px separator and 7px status dot | `web.dimension.hairline`, `statusDot` |
 
 The web red/error allowance is scoped to Clean Studio only. Mobile paint red remains reserved for paint moments and mobile errors stay orange. Web primary actions use black, never the red accent. Red errors always include readable explanatory text; muted text and red are not approved as small body text on white without a contrast-safe treatment. Decorative separators do not substitute for sufficient input boundaries or focus indicators. Do not invent missing layout dimensions, status colors or typography sizes; resolve them from the approved page before adding tokens.
+
+
+### Store draft preview polish (#235)
+
+Zah explicitly requested visible theme colors and a live store appearance preview. Palette choices use the six server theme keys and scoped web aliases to the existing approved game base/card/bar colors. The original mobile mirror is unchanged. The preview uses owned metadata and approved artwork only, updates locally without saving or publishing, and preserves form focus. Missing artwork remains a placeholder. Listing geometry follows frame 2750:457: sidebar 260, columns gap 48, preview 300 with 18 padding and 264 by 165 art. On narrow screens the preview precedes form fields so it is discoverable.

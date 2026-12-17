@@ -560,3 +560,22 @@
     gap: var(--web-dimension-n4);
   }
 }
+
+/* Login follows the approved 20px vertical rhythm, without changing Create. */
+.st-login:not(.st-create) > section {
+  display: grid;
+  gap: var(--web-dimension-n20);
+}
+.st-login:not(.st-create) > section > h1,
+.st-login:not(.st-create) > section > p {
+  margin: 0;
+}
+.st-login:not(.st-create) > section > p:empty {
+  display: none;
+}
+.st-login:not(.st-create) .st-social {
+  margin-top: 0;
+}
+.st-login:not(.st-create) .st-social > p {
+  margin-bottom: var(--web-dimension-n20);
+}
