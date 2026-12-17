@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {renderGameWorkspace,renderCreateGame,draftMetadata,renderStorePreview,updateMetadataCounters} from './game-workspace.mjs';
 const metadata={name:'Synthetic game',description:'Synthetic description',maker:null,category:null,themeKey:null,icon:null,keyArt:null,screenshots:[]};
 const revision={id:'revision',version:1,metadata,artifact:null,submittedAt:null,review:{state:'draft',feedback:[]}};
-const render=(changes={},extra={})=>renderGameWorkspace({game:{slug:'synthetic'},revision:{...revision,...changes},...extra});
+const render=(changes={},extra={})=>renderGameWorkspace({game:{id:'game',slug:'synthetic'},revision:{...revision,...changes},...extra});
 test('untrusted content cannot introduce markup or attributes',()=>{
   const html=render({metadata:{...metadata,name:'"><script>alert(1)</script>',description:'</textarea><img onerror=alert(1)>'}},{section:'listing',message:'<script>bad</script>'});
   assert.doesNotMatch(html,/<script>|<img onerror/); assert.match(html,/&lt;\/textarea&gt;/);
@@ -27,9 +27,9 @@ test('incomplete owner registry stays empty and cannot invent publication or upl
   assert.match(render({}, {section:'review'}),/data-workspace-action="submit" disabled/);
   assert.doesNotMatch(render(),/MOCK|Revision 1 • Validated/);
 });
-test('early failed null size remains unavailable and failure uses generic copy',()=>{
+test('early failed null size remains unavailable and security uses fixed copy',()=>{
   const html=render({artifact:{byteLength:null,validationStatus:'failed',failure:{code:'security',message:'unsafe internal log'}}},{section:'builds'});
-  assert.match(html,/>Bytes<\/dt><dd>\[TBD\]/); assert.match(html,/APK validation failed\./); assert.doesNotMatch(html,/unsafe internal log/);
+  assert.match(html,/>Bytes<\/dt><dd>\[TBD\]/); assert.match(html,/APK security validation failed\./); assert.doesNotMatch(html,/unsafe internal log/);
 });
 test('create name bounds use normalized codepoints and field remains name-only',()=>{
   assert.match(renderCreateGame(),/type="submit" disabled/);
@@ -39,7 +39,7 @@ test('create name bounds use normalized codepoints and field remains name-only',
 });
 
 test('revision concurrency version is not displayed as a release ordinal',()=>{
- const html=render({version:47},{publishedRevision:{...revision,id:'published-id',version:91}});
+ const html=render({version:47},{game:{id:'game',publishedRevisionId:'published-id'},publishedRevision:{...revision,gameId:'game',id:'published-id',version:91,publication:{state:'live',revisionId:'published-id'}}});
  assert.match(html,/Revision revision/);assert.match(html,/Revision published-id/);
  assert.doesNotMatch(html,/Revision 47|Revision 91/);
 });
@@ -78,7 +78,7 @@ test('in-review snapshot renders locked timeline and publication keeps live poin
  const locked=render({submittedAt:'2026-12-15T19:04:00Z',review:{state:'inReview',feedback:[]}},{section:'review'});
  assert.match(locked,/is in AZCADE review/);
  assert.match(locked,/Locked immutable snapshot/);
- const pub=render({review:{state:'draft',feedback:[]},publication:null},{section:'publication',publishedRevision:{...revision,id:'live-rev-2',publication:{state:'live'}}});
+ const pub=render({review:{state:'draft',feedback:[]},publication:null},{section:'publication',game:{id:'game',publishedRevisionId:'live-rev-2'},publishedRevision:{...revision,gameId:'game',id:'live-rev-2',publication:{state:'live',revisionId:'live-rev-2'}}});
  assert.match(pub,/Currently live on AZCADE: Revision live-rev-2/);
  assert.match(pub,/Publication state: Not started/);
 });
@@ -164,4 +164,52 @@ test('live metadata counters use normalized codepoints and update only hints, re
  assert.equal(fields.description.value,'  A😀B  ');
  fields.name.value=''; updateMetadataCounters(form);
  assert.equal(counters.name.textContent,'0 / 80 characters · Required');
+});
+
+const liveRevision = {...revision, id:'live', gameId:'game', publication:{id:'live-attempt',state:'live',revisionId:'live'}};
+const liveGame = {id:'game',slug:'synthetic',publishedRevisionId:'live'};
+test('only matching active pointer and publication can claim a protected live revision',()=>{
+ for (const section of ['overview','builds','publication','preflight']) {
+  for (const changed of [{publication:{state:'withdrawn',revisionId:'live'}},{publication:{state:'live',revisionId:'other'}},{gameId:'other'}]) {
+   const html=render({}, {section,game:liveGame,publishedRevision:{...liveRevision,...changed}});
+   assert.doesNotMatch(html,/Currently live on AZCADE: Revision live|Protected live build: Revision live/);
+  }
+  const missingPointer=render({}, {section,publishedRevision:liveRevision});
+  assert.doesNotMatch(missingPointer,/Currently live on AZCADE: Revision live|Protected live build: Revision live/);
+ }
+});
+test('pending and failed replacement keep verified old live separate from current attempt',()=>{
+ for(const state of ['publishing','failed','withdrawn','live']) {
+  const html=render({review:{state:'approved',feedback:[]},publication:{id:'replacement-attempt',state,revisionId:'revision'}},{section:'publication',game:liveGame,publishedRevision:liveRevision});
+  assert.match(html,/Currently live on AZCADE: Revision live/);
+  assert.match(html,new RegExp('Publication state: '+state));
+  assert.match(html,/Attempt: replacement-attempt/);
+  assert.doesNotMatch(html,/Currently live on AZCADE: Revision revision/);
+ }
+ const mismatch=render({review:{state:'approved',feedback:[]},publication:{id:'wrong',state:'live',revisionId:'other'}},{section:'publication'});
+ assert.match(mismatch,/Unavailable, revision mismatch/);
+ assert.doesNotMatch(mismatch,/\(Current\)/);
+});
+test('review readiness reflects validation and feedback stays escaped',()=>{
+ assert.match(render({artifact:{validationStatus:'passed'}}),/Review not submitted/);
+ for(const artifact of [null,{validationStatus:'pending'},{validationStatus:'failed'}]) {
+  const html=render({submittedAt:'2026-01-01',review:{state:'inReview',feedback:[]},artifact},{section:'review'});
+  assert.match(html,/APK validation not confirmed/);
+  assert.doesNotMatch(html,/>2\. APK validated</);
+ }
+ for(const state of ['rejected','changesRequested','approved']) {
+  const html=render({submittedAt:'2026-01-01',review:{state,feedback:[{id:'feedback',message:'<script>private</script>'}]}},{section:'review'});
+  assert.match(html,/&lt;script&gt;private&lt;\/script&gt;/);
+  assert.doesNotMatch(html,/<script>/);
+ }
+});
+
+test('pending byte observation and unknown statuses never invent identity or messages',()=>{
+ for(const validationStatus of ['pending','unexpected internal state']) {
+  const html=render({artifact:{validationStatus,byteLength:null,packageName:null,sha256:null,failure:{message:'raw scanner log'}}},{section:'builds'});
+  assert.match(html,/>Bytes<\/dt><dd>\[TBD\]/);
+  assert.doesNotMatch(html,/raw scanner log|unexpected internal state/);
+ }
+ const historical=render({review:{state:'approved',feedback:[]},publication:{id:'old',state:'live',revisionId:'revision'}},{section:'publication'});
+ assert.doesNotMatch(historical,/Live on AZCADE<[^]*?\(Current\)/);
 });

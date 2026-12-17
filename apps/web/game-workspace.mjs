@@ -237,7 +237,7 @@ function renderOverview({
       </div>
       <div class="gw-row">
         <div class="gw-row-main"><p class="gw-row-title">Submit for AZCADE review</p><p class="gw-row-desc">${readonly ? "This submitted revision is read only." : "Requires validated APK. Submitting locks this revision as immutable."}</p></div>
-        <div class="gw-row-side">${dot(reviewState === "draft" ? "Waiting for APK" : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
+        <div class="gw-row-side">${dot(reviewState === "draft" ? (artifact?.validationStatus === "passed" ? "Review not submitted" : "Waiting for APK") : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
       </div>
     </div>
     <div class="gw-callout">
@@ -387,7 +387,7 @@ function renderInReviewLocked({ revision }) {
     </div>
     <div class="gw-list">
       <div class="gw-info-row"><div>${dot("1. Draft created & saved", "success")}</div><p class="gw-row-desc">Store listing and approved artwork locked</p></div>
-      <div class="gw-info-row"><div>${dot("2. APK validated", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
+      <div class="gw-info-row"><div>${dot(revision.artifact?.validationStatus === "passed" ? "2. APK validated" : "2. APK validation not confirmed", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
       <div class="gw-info-row"><div>${dot("3. In AZCADE review (Current)", "info")}</div><p class="gw-row-desc">Waiting for AZCADE reviewer decision. Editing is locked until review finishes.</p></div>
       <div class="gw-info-row"><div>${dot("4. AZCADE catalog publication", "neutral")}</div><p class="gw-row-desc">Separate step after review approval. Not started yet.</p></div>
     </div>`;
@@ -527,6 +527,12 @@ export function renderGameWorkspace({
         ? section
         : "overview";
   const activeNav = SUB_VIEWS[activeView] ?? activeView;
+  const live = publishedRevision;
+  publishedRevision = game.id && live?.gameId === game.id &&
+    game.publishedRevisionId === live.id &&
+    live.publication?.state === "live" &&
+    live.publication.revisionId === live.id
+    ? live : null;
   const metadata = revision.metadata;
   const readonly =
     revision.submittedAt !== null || revision.review.state !== "draft";

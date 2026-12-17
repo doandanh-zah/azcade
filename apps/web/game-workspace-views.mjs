@@ -28,7 +28,7 @@ export function artifactStatusInfo(artifact) {
     return { label: "Validation passed (HTTP 200)", tone: "success" };
   if (artifact.validationStatus === "failed")
     return { label: "Validation failed (HTTP 200)", tone: "danger" };
-  return { label: String(artifact.validationStatus), tone: "neutral" };
+  return { label: "Validation status unavailable", tone: "neutral" };
 }
 
 export function renderPricing() {
@@ -122,7 +122,7 @@ export function renderBuilds({ revision, publishedRevision, readonly }) {
         : `<div class="gw-callout"><div><p class="gw-callout-title">No APK attached to this revision</p><p class="gw-callout-desc">Uploads are not available yet. You can still edit and save your store listing draft.</p></div></div>`
     }
     ${artifact?.validationStatus === "pending" ? `<div class="gw-banner" role="status"><p>APK validation is pending (HTTP 202). Refresh after the server Retry-After window.</p></div>` : ""}
-    ${artifact?.validationStatus === "failed" ? `<div class="gw-banner gw-banner-danger" role="status"><p>APK validation failed. Currently live builds remain unaffected.</p></div>` : ""}
+    ${artifact?.validationStatus === "failed" ? `<div class="gw-banner gw-banner-danger" role="status"><p>${artifact.failure?.code === "security" ? "APK security validation failed." : "APK validation failed."} Currently live builds remain unaffected.</p></div>` : ""}
     <div class="gw-table-wrap">
       <table class="gw-table">
         <thead><tr><th>Revision</th><th>Build</th><th>Validation</th><th>Action</th></tr></thead>
@@ -282,7 +282,9 @@ export function renderSdk() {
 
 export function renderPublication({ revision, publishedRevision }) {
   const liveState = publishedRevision?.publication?.state === "live";
-  const currentPub = revision.publication?.state ?? null;
+  const attempt = revision.publication;
+  const matchesRevision = attempt?.revisionId === revision.id;
+  const currentPub = matchesRevision ? attempt.state : null;
   const states = [
     [
       "live",
@@ -327,10 +329,10 @@ export function renderPublication({ revision, publishedRevision }) {
     <div class="gw-callout">
       <div>
         <p class="gw-callout-title">${liveState || publishedRevision ? dot(`Currently live on AZCADE: Revision ${publishedRevision.id}`, "success") : dot("No live catalog version", "neutral")}</p>
-        <p class="gw-callout-desc">Selected revision (${escape(revision.id)}) review state: ${escape(revision.review.state)}. Publication state: ${escape(currentPub ?? "Not started")}.</p>
+        <p class="gw-callout-desc">Selected revision (${escape(revision.id)}) review state: ${escape(revision.review.state)}. Publication state: ${escape(attempt && !matchesRevision ? "Unavailable, revision mismatch" : currentPub ?? "Not started")}.${matchesRevision ? ` Attempt: ${escape(attempt.id)}.` : ""}</p>
       </div>
     </div>
-    <p class="gw-eyebrow">Publication lifecycle states</p>
+    <p class="gw-eyebrow">Publication lifecycle reference</p>
     <div class="gw-list">
       ${states
         .map(([key, title, tone, desc]) => {
@@ -338,8 +340,8 @@ export function renderPublication({ revision, publishedRevision }) {
             (key === "live" && Boolean(publishedRevision)) ||
             (key === "approved" &&
               revision.review.state === "approved" &&
-              !currentPub) ||
-            currentPub === key;
+              !attempt) ||
+            (currentPub === key && (key !== "live" || publishedRevision?.id === revision.id));
           return `<div class="gw-info-row"><div>${dot(title, tone)}</div><p class="gw-row-desc">${escape(desc)}${active ? " (Current)" : ""}</p></div>`;
         })
         .join("")}
