@@ -1,0 +1,33 @@
+[package]
+name = "azcade"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+publish = false
+
+[lib]
+crate-type = ["cdylib", "lib"]
+
+[features]
+default = []
+idl-build = ["anchor-lang/idl-build"]
+no-entrypoint = []
+cpi = ["no-entrypoint"]
+no-idl = []
+no-log-ix-name = []
+anchor-debug = []
+custom-heap = []
+custom-panic = []
+
+[dependencies]
+anchor-lang = "=1.0.2"
+
+[profile.release]
+overflow-checks = true
+
+[workspace]
+resolver = "3"
+
+# The host toolchain does not know the SBF target used by Anchor macros.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(target_os, values("solana"))'] }
