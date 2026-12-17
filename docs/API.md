@@ -352,8 +352,15 @@ After asynchronous changes, GET the revision for its new ETag; artifact GET
 supplies no revision precondition. Poll artifact/publication at 2 seconds,
 exponentially back off to 10 seconds, and stop automatic polling after 2 minutes
 or leaving the view. Pending remains pending, with manual resume by GET. Honor
-valid `Retry-After` (delta seconds or HTTP date) on 429/503 as the minimum delay,
-even beyond the poll window. Never auto-finalize, submit or generate new keys.
+valid `Retry-After` (delta seconds or HTTP date) wherever returned by polling,
+including 202/200 and 429/503 responses, as the minimum delay,
+even beyond the poll window. For the exact approved browser origin, all Stage 1
+builder/admin responses (including auth challenge/verify and allowed-origin
+errors) must include `Access-Control-Expose-Headers: ETag, Retry-After` with
+the matching allow-origin header. This includes artifact/publication polling
+and rate-limited responses, regardless of whether an ETag is present. Sending
+Retry-After without exposing it does not satisfy the browser contract. Never
+auto-finalize, submit or generate new keys.
 
 | Outcome | Client recovery |
 |---|---|
@@ -369,6 +376,310 @@ even beyond the poll window. Never auto-finalize, submit or generate new keys.
 | Network/500 uncertainty | GET current state, replay identical request/key if needed; never assume failure or create a second operation |
 
 Additional proposal errors keep the existing envelope: 409 `CONFLICT` for stale/invalid transitions, 413 `ARTIFACT_TOO_LARGE`, 422 `ARTIFACT_REJECTED` for failed APK validation and 503 `PILOT_NOT_ACTIVE` for missing activation policy. Existing 400/401/403/404/429/500 apply. Return 202 for ongoing validation/publication, not a definitive failure. Feedback must be escaped by FE and cannot contain credentials or artifact access tokens.
+
+### Admin integration proposal (#242, not enabled)
+
+This section specifies future Stage 1 admin HTTP behavior for FE agreement.
+It does not activate the read-only `apps/web/admin-console.mjs` preview. All
+paths use the existing `/api` deployment prefix. No role editor, asset upload,
+platform-switch mutation, SDK verification or season operation is added here.
+
+#### Independent admin authentication and capabilities
+
+Canonical dev browser origin is exactly `https://azcade.zahdoan.space`, domain
+`azcade.zahdoan.space`, admin URI and JWT issuer
+`https://azcade.zahdoan.space/admin`, audience `azcade-admin`, fixed SIWS chain
+context `solana:devnet`. These values are server-selected; no redirects or
+caller-selected origin, URI, environment, roles or audience. The admin URI is
+an identity namespace, not a requirement to change the FE hash router. SIWS
+statement is exactly `Sign in to AZCADE Admin. This does not authorize distribution.`
+Use separate admin challenge/session tables, nonce namespace and random signing
+secret, never the builder/player key or their hosted key derivation. Same browser
+origin does not mean interchangeable identity. No SGT lookup or transaction.
+Before implementation, environment guidance must define the dedicated key,
+explicit enable flag (default off), canonical context and durable store wiring.
+Unknown deployment/context or absent rate limiter/store fails closed.
+
+| Route | Exact request and success response |
+|---|---|
+| `POST /v1/admin/auth/challenge` | `{wallet}` -> 200 `{message,nonce,expiresAt}` |
+| `POST /v1/admin/auth/verify` | `{wallet,message,signature}` -> 200 `{token,expiresAt,admin:AdminIdentity}` |
+| `GET /v1/admin/me` | No body -> 200 `AdminIdentity` |
+| `POST /v1/admin/auth/logout` | `{}` -> 200 `{revoked:true}` |
+
+`AdminIdentity` is exactly `{id,wallet,roles,capabilities}`; id is an opaque UUID,
+roles is a unique sorted subset of `Publisher`, `Reviewer`. Capabilities is the
+unique lexicographically sorted union below, derived from current server records:
+
+| Current role | Capabilities |
+|---|---|
+| Reviewer | `admin:read`, `artifact:download`, `audit:read`, `review:write` |
+| Publisher | `admin:read`, `artifact:download`, `audit:read`, `distribution:write`, `publication:write` |
+
+Provision/revoke roles only through audited privileged operator records, never a
+browser request or a configured automatic maintainer-wallet default. Empty roles
+cannot sign in (403). Every request and mutation commit rechecks current roles,
+active admin identity, session revocation and relevant capability; removed roles
+take effect immediately, including during idempotent replay. `me` is discovery,
+not an authorization cache. A Reviewer cannot publish; a Publisher cannot review
+unless also assigned Reviewer. No self-service provisioning/recovery endpoint.
+
+Challenges last five minutes, use 32 random bytes encoded as 64 lowercase hex
+characters, and bind exact issued bytes, wallet, context and timestamps. Ed25519
+signature is base58 encoding of exactly 64 bytes. Wallet is canonical base58 of
+32 bytes. Message is UTF-8, at most 2048 bytes; signature at most 88 ASCII bytes.
+Verification consumes the challenge atomically only after valid proof and current
+role checks. Replayed/expired/invalid proof returns 401. No proof logging. Apply
+5 challenge and 5 verify requests per minute per IP and wallet (both budgets).
+Sessions last one hour, HS256 with at least 32 random key bytes, server session
+UUID and token SHA-256 in durable storage. Check issuer/audience/signature/time
+and revocation on every request. Keep token in instance memory only, no cookies,
+refresh token, localStorage or URL. Logout requires a valid admin-issued token;
+repeat logout of the same revoked session returns success until token expiry.
+Builder/player tokens always return 401 here, including logout. Valid admin
+without required capability returns 403. DB/auth uncertainty returns sanitized
+500 `INTERNAL`, never a permissive fallback. Allow CORS only for the exact origin,
+set `Access-Control-Expose-Headers: ETag, Retry-After`, allow
+Authorization/Content-Type/Idempotency-Key/If-Match, and do not use credentialed
+cookies. For that exact canonical origin, include the allow-origin and expose
+headers on every admin response, success or error, including unauthenticated
+challenge/verify, their 429 responses, authorization failures and polling reads.
+Absent or disallowed origins receive no allow-origin header; never reflect them.
+Add `Cache-Control: no-store` to all admin responses.
+
+#### Bounded queue, inspection and audit reads
+
+All reads require `admin:read`; audit also requires `audit:read`. IDs in paths,
+filters and bodies are canonical lowercase UUIDs unless explicitly stated.
+Timestamps are UTC RFC3339 strings. Reject unknown query/body keys, duplicate
+query keys, invalid enum/UUID, noninteger limits and oversized inputs with 400.
+Admin JSON bodies are limited to 8192 UTF-8 bytes (413 on excess); general error
+envelope remains `{error:{code,message}}`, with sanitized fixed messages.
+Read budget is 60 requests/minute per session and 300/minute per admin identity;
+mutations 10/minute per identity. Exhaustion is 429 with integer `Retry-After`
+seconds; challenge/verify budgets above are separate. No cross-role count leaks.
+
+Pagination is `{items,nextCursor}` with default limit 20, integer range 1..50,
+null nextCursor at end, no total count. Cursor is an opaque authenticated token
+of at most 512 ASCII bytes, bound to subject, normalized filters, sort and a
+snapshot cutoff, expiring after ten minutes. Invalid/expired/mismatched cursor
+returns 400; restart the query. Stable descending timestamp then UUID order,
+keyset pagination. The cutoff excludes later inserts; mutable projections may
+change and must be refreshed before actions. This is not a historical snapshot.
+
+| Route | Query / exact item or response |
+|---|---|
+| `GET /v1/admin/submissions` | `view` enum below (default needsReview), optional `q`, `limit`, `cursor`; items `AdminSubmission` ordered by submittedAt then revisionId |
+| `GET /v1/admin/games/:id/revisions/:revisionId` | No query; `{game,revision,livePublication,distribution}` plus existing revision ETag; `GameRecord`, `Revision`, nullable `Publication`, nullable `DistributionRecord` |
+| `GET /v1/admin/games/:id/revisions/:revisionId/review` | No query; existing `{review,decisions}` shape, no private actor fields |
+| `POST /v1/admin/games/:id/revisions/:revisionId/artifact/downloads` | `{artifactId,sha256}`; 200 `{artifactId,revisionId,sha256,byteLength,downloadUrl,expiresAt}` |
+| `GET /v1/admin/audit` | Optional `gameId`, `revisionId`, `action`, `limit`, `cursor`; items `AdminAudit`, ordered by createdAt then id |
+
+`AdminSubmission` is exactly `{gameId,revisionId,name,icon,submittedAt,artifact,
+review,publication,livePublication}`. Artifact is the existing nullable Artifact
+shape, review is Review, publication/livePublication are nullable Publication.
+`icon` is `UrlImage | null`: exactly `{kind:"url",url:string}` for the revision's
+currently approved, available serving icon. URL is absolute HTTPS, at most 2048
+UTF-8 bytes, in the approved serving-asset registry. Never return private paths,
+staging URLs or a substitute
+from another revision. Missing, unavailable or revoked approval yields null;
+return the row and its real states, never omit it or fabricate art. FE shows an
+explicit artwork-unavailable placeholder for null and must not infer permission
+or publication eligibility from an icon URL. Recheck current asset approval on
+every queue read; a stale displayed icon never authorizes a later action. Queue
+projects the icon directly, without requiring an inspection fetch per row.
+
+Each row is a submitted immutable revision, not an inferred game state. Allowed
+views are `needsReview`, `readyToPublish`, `publishing`, `failed`, `live`, `withdrawn`.
+`needsReview` means inReview; `readyToPublish` means approved with no attempt;
+`publishing` means the revision has the current unresolved publication attempt,
+including uncertain worker outcomes; `failed` means latest attempt definitively
+failed; `live` means current active pointer; `withdrawn` means latest attempt
+withdrawn. Different revisions of one game can appear in different views.
+In `publishing`, publication is required nonnull with state `publishing` and
+its durable current attempt `id`; publication.revisionId must match row revisionId. It remains
+discoverable after reload, lost client state or a fresh admin login until the
+attempt's outcome is known. The same row carries livePublication for the old
+active revision when a replacement is publishing, or null when none is live.
+The old revision also remains discoverable in `live`. These are distinct IDs,
+not two attempts for the replacement. Recover via
+`GET /v1/admin/games/:id/publications/:publicationId` using row gameId and
+publication.id; GET is available with `admin:read`. A queue row is no mutation
+precondition; fetch the targeted revision/publication for its current ETag.
+Do not retry/create a new attempt while this attempt is publishing or uncertain;
+only definitive failure permits an explicit new attempt under the existing rules.
+`q` is trimmed 1..100 Unicode characters, case-insensitive literal substring
+of submitted name or extracted package name, never a regex or wallet search.
+Example empty queue response (a wire example, not a live service result):
+`{"items":[],"nextCursor":null}`. Example dual-role capability discovery below
+uses an illustrative UUID and wallet placeholder, never a real identity:
+
+```json
+{
+  "id": "00000000-0000-4000-8000-000000000001",
+  "wallet": "[canonical base58 public key]",
+  "roles": ["Publisher", "Reviewer"],
+  "capabilities": ["admin:read", "artifact:download", "audit:read", "distribution:write", "publication:write", "review:write"]
+}
+```
+
+No fabricated counters/wait times; FE derives waiting from submittedAt. No global
+control-center metrics endpoint is included in this increment.
+
+Inspection may also target an allocated draft to diagnose pending validation;
+submitted metadata/bytes remain immutable while status projections advance.
+A missing game/revision or wrong game-revision relationship returns 404. Private
+download requires `artifact:download`, a submitted revision with passed validation,
+exact artifact/hash match, current review authorization and private storage mapping.
+No pending/quarantined artifact download and no arbitrary object/URL input.
+Mismatch returns 409; missing artifact 404; unavailable policy 503 PILOT_NOT_ACTIVE.
+Issue an audited signed HTTPS URL for the exact immutable object, lifetime at most
+60 seconds, at most 5 requests/minute per identity. Require Idempotency-Key; replay
+returns the original expiry/URL, even if expired. An explicit new request needs a
+new key. Revocation stops new grants, not issued URLs or downloaded copies. Never
+forward AZCADE credentials to storage. Private inspection grants no public consent
+and never authorizes installing/executing an APK.
+
+`AdminAudit` is exactly `{id,createdAt,actorId,capability,gameId,revisionId,
+publicationId,action,result,reason}`. ActorId is opaque admin UUID or null for a
+system transition; capability nullable for system events; resource IDs nullable
+when inapplicable. Result is `accepted`, `succeeded`, `failed` or `denied`.
+Action enum is `roleProvision`, `roleRevoke`, `review`, `privateDownload`,
+`distributionRecord`, `distributionRevoke`, `publish`, `publicationResult`,
+`withdraw`. Reason is a sanitized nullable string, maximum 2000 characters.
+Do not expose wallets, emails, IPs, tokens, SIWS proofs, storage paths/URLs,
+scanner output or original legal documents. Audit writes are append-only and
+atomic with decisions/pointers/grants, including failed attempts and recovery;
+idempotent replay must not append duplicate accepted operations. Durable denial
+events use only known authorized references, not attacker-supplied private data.
+Audit and consent evidence follow a separately reviewed access/retention policy,
+not a claim of indefinite legally required retention. No automatic deletion of
+submitted artifacts/audit is introduced; existing cleanup policy is unchanged.
+
+#### Submission, decisions and publication recovery
+
+Use the existing submit/review/publication/withdraw routes above without alias
+commands. Submit is builder-only, with revision If-Match and Idempotency-Key.
+Require active owned draft, all submit-valid metadata/options and approved assets,
+final immutable passed artifact with complete server identity, continuity and
+capacity/security policy acceptance. Atomically snapshot submittedAt, move to
+inReview and increment revision version. Duplicate retry yields the same result.
+No direct resubmit mutation: requestChanges/reject allows a successor through
+`POST /v1/dev/games/:id/revisions` with baseRevisionId, then upload/validate/submit
+under a new revision. Preserve predecessor, decisions and prior live pointer.
+
+Review requires `review:write`, inReview and existing revision precondition.
+Request `{outcome,feedback}` uses a feedback array of 0..10 plain-text strings,
+each trimmed 1..2000 Unicode characters. requestChanges/reject require at least
+one message; approve permits an empty array. Server creates Feedback IDs/times;
+never accept client actor/decision IDs. Existing Review response and immutable
+ReviewDecision history remain unchanged. Approval is of exact revision/hash,
+not publication permission. Race/stale transition is 409, no duplicate decision.
+
+Publish/retry/withdraw require `publication:write`. POST publication keeps `{}`,
+revision If-Match and Idempotency-Key; bind operation to authenticated subject,
+game, revision, artifact/hash, approval decision and distribution record. Only an
+approved revision with current passed artifact, approved assets, active exact FREE
+authorization and approved destination/policy can begin. Missing activation or
+rights policy returns 503 PILOT_NOT_ACTIVE; invalid state returns 409. Only one
+unresolved attempt per game. Poll existing publication GET after uncertainty;
+never create a new key/attempt while publishing or unknown. Definitively failed
+attempt permits explicit POST on the same revision with refreshed revision ETag
+and a new key, creating a new Publication ID, preserving prior attempts in audit.
+
+Workers reconcile the durable attempt ID and verify destination maps to exact
+artifact/hash/revision before completing it. Recheck approval, roles/authorization,
+consent/assets and cancellation in the same transaction as the public-pointer
+switch. Record destination `{kind:"azcadeApk",artifactId,publishedRevisionId}`
+only after verification. Definitive failure never changes an old live pointer;
+uncertainty stays publishing. Withdraw keeps `{reason}`, trimmed 1..2000 characters,
+publication If-Match and Idempotency-Key, targeting only current active publication.
+Atomically clear pointer, cancel unresolved replacements and append audit; a late
+worker cannot restore it. Old live remains available through replacement failure,
+subject to its own continuing authorization. Revoked rights cannot be preserved
+merely to maintain availability. Existing signed URLs expire naturally.
+
+#### Operator-verifiable FREE distribution record
+
+Before any public listing/download, an operator must verify owner identity and
+applicable rights, explicit written authorization to distribute this exact APK
+for FREE through the AZCADE catalog, and approval for every serving artwork asset.
+Neither wallet signature, upload, approval nor catalog-first scope proves consent.
+No legal sufficiency is asserted here. Missing actual signed APK, approved artwork
+or applicable owner authorization is an external prerequisite, never mock evidence.
+
+`DistributionRecord` is exactly `{id,gameId,revisionId,artifactId,sha256,ownerId,
+route,priceAuthorization,evidenceRef,assetApprovalIds,verifiedBy,verifiedAt,
+revokedAt,revocationReason}`. Route is `azcadeCatalog`, priceAuthorization is
+exactly `FREE`; all resource/actor/evidence refs are opaque UUIDs, hash is verified
+lowercase SHA-256. assetApprovalIds is a unique array of 3..10 approval UUIDs
+covering icon, keyArt and all screenshots, bound to immutable served bytes.
+verifiedAt is server timestamp, revokedAt/revocationReason initially null.
+Private evidenceRef resolves only in an access-controlled operator evidence store,
+never a client URL or public DTO. verifiedBy is the recording operator identity;
+the evidence records verified owner authority, explicit FREE scope, exact revision/
+hash, rights coverage, restrictions and authorization date. Any unresolved rights,
+paid terms or mismatch blocks admission. New revision/hash requires a new record.
+
+Publisher operator command proposal: `POST /v1/admin/games/:id/revisions/:revisionId/distribution-records`
+takes exactly `{artifactId,sha256,evidenceRef,assetApprovalIds,priceAuthorization:"FREE"}`,
+with revision If-Match and Idempotency-Key, returns 201 DistributionRecord. The
+server verifies pre-reviewed evidence and approvals, derives owner/actor/time and
+route; a submitted reference alone cannot grant authorization. No raw legal text
+or evidence upload is accepted. Record creation requires passed submitted bytes
+and increments revision projection version. GET inspection returns the current
+record or null. Records are immutable; no overwrite/edit endpoint.
+`POST /v1/admin/games/:id/revisions/:revisionId/distribution-records/:recordId/revoke`
+takes `{reason}` (trimmed 1..2000 characters), revision If-Match and Idempotency-Key,
+returns 200 DistributionRecord with server revocation timestamp/reason. Atomically
+invalidate eligibility, cancel affected pending attempts, withdraw any affected
+active pointer and record audit. Existing asset-approval revocation must have the
+same fail-closed effect; asset registry mutation is separately scoped. Approval
+of a record never switches public delivery on. Applicable third-party policy and
+written Solana Mobile confirmation requirements in PRODUCT remain in force.
+
+#### Source inventory and ordered implementation slices
+
+Inventory at base PR #250 (`5bd9cfa`), preserving #179 pending-byte policy,
+nullable Artifact fields and the accepted #198 validation-profile proposal.
+This is not hosted acceptance evidence:
+
+| Surface | Source / deployment distinction |
+|---|---|
+| Builder SIWS, logout, metadata-options, owned game/draft/history/review/artifact reads, draft PATCH | Wired in `services/api/app.ts`, builder auth/bootstrap and revisions/routes; hosted login has prior acceptance noted above, no new live probe here |
+| Upload/finalize commands, copy/validator grants and reports | #250 wires inactive upload/finalize command routes; hosted activation/real upload is not established by source. Private foundations are not proof of trusted terminal Artifact completion or deployed scan policy |
+| Submit, admin auth/reads/decisions, publication, distribution record, public catalog/download | Proposed contract, no routes wired by createApp at this base; no deployed acceptance established |
+| Clean Studio admin | Read-only MOCK, no session/transport; counters, assets, builders, gates and SDK screens do not establish backend support |
+
+Implementation list for maintainer review, not issues created or gates passed:
+
+1. Admin auth foundation: dedicated durable challenges/sessions and operator roles,
+   environment-doc wiring, strict context/CORS, revocation/rate limits. Depends on
+   this contract approval and FE agreement; prove cross-token denial and replay.
+2. Admin queue/inspection/audit reads and private download grants: depends on 1,
+   service-only schema/RLS and durable audit; test filters/cursors, redaction,
+   bounds, relationship checks and expired/revoked grants. Cover publishing recovery
+   after fresh login while another revision stays live, nullable revoked icons,
+   and exact-origin ETag/Retry-After exposure on auth errors and polling. No APK execution.
+3. Submit/review/resubmit transitions: depends on 1/2 and separate trusted terminal
+   artifact/profile completion (#156/#198), real approved asset registry and
+   byte-policy acceptance. Test immutable snapshots, ETags and concurrent retries.
+4. Distribution operator records/revocation: depends on 1/2 and private evidence/
+   asset approval records; implement exact FREE scope and revocation transactions.
+   Actual owner evidence is an external input, not generated by implementation.
+5. Publication/reconciliation/withdrawal and audit: depends on 3/4; test uncertain
+   retries, definitive failures, role/consent revocation, late worker cancellation,
+   verified destination and preservation of authorized previous live versions.
+6. Catalog reads/download resolver: depends on 5 and explicit distribution/storage
+   activation approval; test stale pointers, eligibility, URL expiry and absence
+   of private fields. Remains disabled while external permissions are unresolved.
+7. FE integration and acceptance: depends on 1..6, approved FE designs, real signed
+   APK/artwork/consent, validator and storage boundary evidence. Separate browser/
+   Seeker acceptance, restart/race/revocation checks and operator activation review.
+
+Each slice needs its own small issue/brief, worker and independent reviewer; split
+schema and adapter work further if size requires it. None grants Paint, payments,
+Turnkey custody, dApp Store publication or public distribution activation.
 
 ### Artifact policy and delivery proposal
 
