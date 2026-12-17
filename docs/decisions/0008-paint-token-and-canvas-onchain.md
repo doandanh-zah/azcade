@@ -9,7 +9,13 @@ Date: 2026-12-15
 
 ## Decision
 
-Propose the [v3 layouts and instructions](../ONCHAIN.md) for isolated adapter tests. On 2026-12-15 the maintainer proposed moving mint, burn and pixel writes together to Solana with sponsored fees. This changes the ER commitment in PRODUCT, TECH_STACK and ENVIRONMENTS. Keep real execution blocked until the change is approved, coordinated and verified on devnet. Require frontend agreement and maintainer approval for this proposal. No deployed accounts to migrate.
+Propose the [v3 layouts and instructions](../ONCHAIN.md) for isolated adapter tests. On 2026-12-15 the maintainer proposed moving mint, burn and pixel writes together to Solana with sponsored fees. This changes the ER commitment in PRODUCT, TECH_STACK and ENVIRONMENTS. Keep real execution blocked until the change is approved, coordinated and verified on devnet. No deployed accounts to migrate.
+
+### Approval scope (2026-12-18)
+
+The [frontend agreement](https://github.com/doandanh-zah/azcade/issues/4#issuecomment-7735691693) covers the proposed user experience and retains its activation conditions. [#79 approval](https://github.com/doandanh-zah/azcade/pull/79#issuecomment-7735900964) covers planning and adapter work only. Custody, the reverse wallet binding, sponsorship, PDA seeds and account layouts remain proposed.
+
+After [#290](https://github.com/doandanh-zah/azcade/issues/290) merges, [#12](https://github.com/doandanh-zah/azcade/issues/12) alone may scaffold Anchor and run local build and smoke tests on the external SSD before Gate 2. The [implementation gate](../ONCHAIN.md) still blocks other program work. This exception authorizes no runtime instructions, mint creation, deployments or transactions.
 
 - Use one NonTransferable mint with a program PDA mint authority and the verified wallet's Token-2022 associated token account (ATA). The wallet authorizes spray burns. Keep the SGT mint as player key. Bind one wallet to one SGT with a reverse PDA to prevent different players spending a shared ATA. Require approval of that restriction before onboarding. Preserve allowance usage across seasons. The ATA alone determines balance.
 - Use one sponsored Solana base-layer transaction per grant or same-chunk spray, including Token-2022 CPI. Keep season gating, stats, players, moderation and the entire canvas on the same ledger. Burn and write atomically. A failure can still cost the sponsor a network fee.
