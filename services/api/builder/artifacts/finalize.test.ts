@@ -36,6 +36,8 @@ Deno.test({
     }, 'sb_secret_' + 'x'.repeat(32))
     const storage = {
       ...codec,
+      // Mock bucket verification too; this fixture must never contact a provider.
+      validateBucket: () => Promise.resolve(),
       uploadGrant(id: string) {
         if (mode === 'unknown') throw new StorageFailure('unknown')
         const exp = Math.floor(Date.now() / 1000) + 7200

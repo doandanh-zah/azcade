@@ -309,3 +309,29 @@ The fixture commits synthetic records; never run on shared/hosted databases.
 Official COPY route source reads `x-upsert === 'true'`; the existing adapter
 sends `x-upsert: false` (no overwrite):
 https://github.com/supabase/storage/blob/master/src/http/routes/object/copyObject.ts
+
+## Optional upload HTTP adapter (#247)
+
+`createApp` accepts a fourth, optional `ArtifactHttpOptions` injection
+containing existing cryptographic builder auth and durable grant/finalize
+repositories. Routes are installed before revision wildcard middleware so
+missing revision runtime cannot accidentally disable these commands or
+authenticate them twice. Omitted or disabled artifact options return 503,
+including when draft CRUD is configured. No bootstrap, environment defaults or
+upload activation is added.
+
+The adapter exposes only the documented reserve and pending finalize POSTs,
+strict UUID/JSON validation, a streamed 65,536 byte request budget, exact origin
+CORS, ETag and idempotency handling. Repository transactions remain responsible
+for live session/ownership checks and replay before stale preconditions.
+Finalize only creates pending validation work, never validates bytes or
+completes a job.
+
+Run `routes.test.ts` using the disposable SSD PostgreSQL procedure above. It
+applies all migrations and uses real SIWS plus two owners through native Hono
+HTTP, with mocked provider issuance and native encrypted grant persistence.
+Coverage includes disabled/default composition, preflight, owner isolation,
+revoked sessions, preconditions, strict bodies, uncertain issuance/persistence,
+replay after version advances, pending polling, single job allocation and an
+unchanged synthetic predecessor pointer. This is no actual provider, hosted
+upload, scan, publication or capacity evidence. The 50 MiB cap is unchanged.
