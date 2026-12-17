@@ -26,7 +26,7 @@ anchor-lang = "=1.0.2"
 overflow-checks = true
 
 [workspace]
-resolver = "3"
+resolver = "2"
 
 # The host toolchain does not know the SBF target used by Anchor macros.
 [lints.rust]
