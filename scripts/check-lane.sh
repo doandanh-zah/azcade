@@ -18,7 +18,7 @@ owner_of() {
     services/*|supabase/*|sdk/*|docs/API.md) echo backend ;;
     apps/*|docs/DESIGN.md|docs/design/*) echo frontend ;;
     .github/*|scripts/*|.githooks/*) echo chore ;;
-    docs/TECH_STACK.md|docs/decisions/*) echo shared ;;
+    docs/TECH_STACK.md|docs/decisions/*|docs/TODO.md) echo shared ;;
     *) echo docs ;;
   esac
 }
