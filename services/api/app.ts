@@ -2,6 +2,7 @@ import {
   type ArtifactHttpOptions,
   installArtifactRoutes,
 } from './builder/artifacts/routes.ts'
+import { installR2Routes, type R2HttpOptions } from './builder/r2/routes.ts'
 import {
   installRevisionRoutes,
   type RevisionHttpOptions,
@@ -53,11 +54,13 @@ export function createApp(
   builder?: BuilderHttpOptions,
   revisions?: RevisionHttpOptions,
   artifacts?: ArtifactHttpOptions,
+  r2?: R2HttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
   installArtifactRoutes(app, artifacts)
   installRevisionRoutes(app, revisions)
+  installR2Routes(app, r2)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),

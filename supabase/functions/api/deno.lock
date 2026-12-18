@@ -1,10 +1,14 @@
 {
   "version": "5",
   "specifiers": {
+    "npm:aws4fetch@1.0.20": "1.0.20",
     "npm:hono@5.0.3": "5.0.3",
     "npm:postgres@4.3.0": "4.3.0"
   },
   "npm": {
+    "aws4fetch@1.0.20": {
+      "integrity": "sha512-/djoAN709iY65ETD6LKCtyyEI04XIBP5xVvfmNxsEP0uJB5tyaGBztSryRr4HqMStr9R06PisQE7m9zDTXKu6g=="
+    },
     "hono@5.0.3": {
       "integrity": "sha512-2xMH6gh8+aX9cAOtx+IflNZIwEHP5tvs7ENACWW07kyAIAdSqKl3XkfcTvZLfIgmAuPvhOSVcCW6toMOMpHANw=="
     },
@@ -14,6 +18,7 @@
   },
   "workspace": {
     "dependencies": [
+      "npm:aws4fetch@1.0.20",
       "npm:hono@5.0.3",
       "npm:postgres@4.3.0"
     ]

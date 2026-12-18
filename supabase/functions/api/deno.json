@@ -1,5 +1,6 @@
 {
   "imports": {
+    "aws4fetch": "npm:aws4fetch@1.0.20",
     "hono": "npm:hono@5.0.3",
     "postgres": "npm:postgres@4.3.0"
   },
