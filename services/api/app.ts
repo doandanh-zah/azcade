@@ -7,6 +7,10 @@ import {
   installRevisionRoutes,
   type RevisionHttpOptions,
 } from './builder/revisions/routes.ts'
+import {
+  type CatalogHttpOptions,
+  installCatalogRoutes,
+} from './catalog/routes.ts'
 import { Hono } from 'hono'
 import {
   type BuilderHttpOptions,
@@ -55,12 +59,14 @@ export function createApp(
   revisions?: RevisionHttpOptions,
   artifacts?: ArtifactHttpOptions,
   r2?: R2HttpOptions,
+  catalog?: CatalogHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
   installArtifactRoutes(app, artifacts)
   installRevisionRoutes(app, revisions)
   installR2Routes(app, r2)
+  installCatalogRoutes(app, catalog)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),
