@@ -1,4 +1,8 @@
 import {
+  type AdminReviewHttpOptions,
+  installAdminReviewRoutes,
+} from './admin/review/routes.ts'
+import {
   installPlayerAuthRoutes,
   type PlayerAuthHttpOptions,
 } from './auth/routes.ts'
@@ -65,6 +69,7 @@ export function createApp(
   r2?: R2HttpOptions,
   catalog?: CatalogHttpOptions,
   playerAuth?: PlayerAuthHttpOptions,
+  adminReview?: AdminReviewHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
@@ -73,6 +78,7 @@ export function createApp(
   installR2Routes(app, r2)
   installCatalogRoutes(app, catalog)
   if (playerAuth) installPlayerAuthRoutes(app, playerAuth)
+  installAdminReviewRoutes(app, adminReview)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),
