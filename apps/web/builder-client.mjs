@@ -1,4 +1,8 @@
 // Explicit transport only. The mock portal does not import this module.
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const SHA256_PATTERN = /^[0-9a-f]{64}$/;
+export const MAX_R2_APK_BYTES = 512 * 1024 * 1024;
+
 export class BuilderClientError extends Error {
   constructor(kind, status = null, payload = null, retryAfter = null) {
     super(`Builder request: ${kind}`);
@@ -37,7 +41,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
     if (session && session.expiresAt <= now()) clear();
     return session;
   }
-  async function request(path, { method = 'GET', body, authenticated = true, key, etag, revocation = false } = {}) {
+  async function request(path, { prefix = 'v1/dev', method = 'GET', body, authenticated = true, key, etag, revocation = false } = {}) {
     // Callers cannot supply URLs or arbitrary paths carrying the bearer token.
     const captured = current();
     if (authenticated && !captured) throw new BuilderClientError('signed-out');
@@ -50,7 +54,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
     let response;
     let payload;
     try {
-      response = await send(new URL(`v1/dev/${path}`, base).href, {
+      response = await send(new URL(`${prefix}/${path}`, base).href, {
         method, headers, body: body === undefined ? undefined : JSON.stringify(body),
         redirect: 'error', credentials: 'omit', cache: 'no-store',
       });
@@ -81,6 +85,24 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
   };
   return Object.freeze({
     signedIn: () => Boolean(current()),
+    setSessionToken(token, { expiresAt } = {}) {
+      if (typeof token !== 'string' || !token || /\s/.test(token)) {
+        throw new TypeError('Valid bearer token required');
+      }
+      let expiry = Infinity;
+      if (expiresAt !== undefined && expiresAt !== null) {
+        expiry = typeof expiresAt === 'number' ? expiresAt : Date.parse(expiresAt);
+        if (!Number.isFinite(expiry) || expiry <= now()) {
+          throw new BuilderClientError('invalid-session');
+        }
+      }
+      clear();
+      session = { token, expiresAt: expiry };
+      return { expiresAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : null };
+    },
+    clearSession() {
+      clear();
+    },
     challenge: (wallet) => request('auth/challenge', { method: 'POST', body: { wallet }, authenticated: false }),
     async verify(proof) {
       clear();
@@ -101,6 +123,28 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       const operation = current() ? request('auth/logout', { method: 'POST', revocation: true }) : Promise.resolve(null);
       clear();
       return await operation;
+    },
+    presignR2ApkUpload({ gameId, revisionId, byteLength, sha256 } = {}) {
+      if (typeof gameId !== 'string' || !UUID_PATTERN.test(gameId) ||
+          typeof revisionId !== 'string' || !UUID_PATTERN.test(revisionId) ||
+          !Number.isSafeInteger(byteLength) || byteLength < 1 || byteLength > MAX_R2_APK_BYTES ||
+          typeof sha256 !== 'string' || !SHA256_PATTERN.test(sha256)) {
+        throw new TypeError('Invalid R2 presign upload parameters');
+      }
+      return request('uploads/presign', {
+        prefix: 'v1/builder/r2',
+        method: 'POST',
+        body: { gameId, revisionId, byteLength, sha256 },
+      });
+    },
+    confirmR2ApkUpload(artifactId) {
+      if (typeof artifactId !== 'string' || !UUID_PATTERN.test(artifactId)) {
+        throw new TypeError('Valid artifact UUID required');
+      }
+      return request(`uploads/${component(artifactId)}/confirm`, {
+        prefix: 'v1/builder/r2',
+        method: 'POST',
+      });
     },
     metadataOptions: () => request('metadata-options'),
     games: () => request('games'),

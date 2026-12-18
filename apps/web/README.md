@@ -268,3 +268,28 @@ on reload, so durable recovery across reload remains a separate integration
 prerequisite. Current backend upload/validator readiness and real
 browser/private-provider acceptance are still required before #206 may activate this
 transport. Run `node --test apk-upload.test.mjs`.
+
+## Cloudflare R2 Presigned PUT and Privy JWT Bearer transport (#338)
+
+Per Decision 0011 (`docs/decisions/0011-r2-privy-web-azc-and-phase1-scope.md`),
+`builder-client.mjs` and `apk-upload.mjs` now support the merged M1-BE-01 R2 upload
+routes and M1-BE-02 Privy JWT Bearer authentication on the Web Builder Portal:
+
+- `builder-client.mjs` exposes `setSessionToken(token, { expiresAt })` and
+  `clearSession()` to inject a Privy access token directly as
+  `Authorization: Bearer <token>` without a separate token exchange, preserving
+  `401 UNAUTHORIZED` (clears session), `403 FORBIDDEN` and `503 AUTH_UNAVAILABLE`
+  error envelopes. Existing Phantom SIWS methods remain unchanged.
+- `builder-client.mjs` adds `presignR2ApkUpload({ gameId, revisionId, byteLength, sha256 })`
+  (`POST /v1/builder/r2/uploads/presign`) and `confirmR2ApkUpload(artifactId)`
+  (`POST /v1/builder/r2/uploads/:id/confirm`), enforcing UUID, 64-hex lowercase
+  SHA-256 and 512 MiB (`536,870,912` bytes) bounds before sending requests.
+- `apk-upload.mjs` raises `MAX_APK_BYTES` from 50 MiB to 512 MiB and exports
+  `createR2ApkUpload` (default `enabled: false`) for the `prepare` -> `presign` ->
+  raw `PUT` -> `confirm` lifecycle. Client-side SHA-256 is computed before presign;
+  raw `PUT` runs with `credentials: 'omit'`, `redirect: 'error'` and strictly
+  allowlisted provider headers (`Content-Type`, `Content-Length`,
+  `x-amz-checksum-sha256`), never sending AZCADE auth headers or auto-retrying
+  mutations. In-memory state clears on `clear(ownerId)` or `401`.
+- Privy login UI composition remains pending the Privy App ID and stays inactive.
+  Run `node --test builder-client.test.mjs apk-upload.test.mjs`.
