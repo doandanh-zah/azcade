@@ -101,7 +101,8 @@ select pg_temp.assert_true(count(*)=2 and bool_and(relrowsecurity)) from pg_clas
 select pg_temp.assert_true(not exists(select from pg_proc
  where pronamespace='azcade_builder'::regnamespace and prosecdef and oid <> all(array_remove(array[
   to_regprocedure('azcade_builder.lease_artifact(uuid,text)')::oid,
-  to_regprocedure('azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)')::oid],null))));
+  to_regprocedure('azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)')::oid,
+  to_regprocedure('azcade_builder.resolve_privy_identity(text)')::oid],null))));
 set local role anon;
 select pg_temp.expect_failure('select * from azcade_builder.review_decisions','42501');
 select pg_temp.expect_failure('insert into azcade_builder.feedback default values','42501');

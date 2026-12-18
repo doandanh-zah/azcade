@@ -57,7 +57,8 @@ do $$ declare r text; t text; begin
  if exists(select from pg_class c join pg_namespace n on n.oid=c.relnamespace where n.nspname='azcade_builder' and c.relkind='r' and not c.relrowsecurity) then raise exception 'missing RLS'; end if;
  if exists(select from pg_proc p join pg_namespace n on n.oid=p.pronamespace where n.nspname='azcade_builder' and p.prosecdef and p.oid <> all(array_remove(array[
   to_regprocedure('azcade_builder.lease_artifact(uuid,text)')::oid,
-  to_regprocedure('azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)')::oid],null))) then raise exception 'unexpected definer'; end if;
+  to_regprocedure('azcade_builder.report_artifact(uuid,text,uuid,bigint,jsonb)')::oid,
+  to_regprocedure('azcade_builder.resolve_privy_identity(text)')::oid],null))) then raise exception 'unexpected definer'; end if;
 end $$;
 set local role anon;
 do $$ begin
