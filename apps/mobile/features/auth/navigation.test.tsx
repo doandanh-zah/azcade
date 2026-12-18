@@ -1,35 +1,94 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
+import { cleanup, fireEvent, render } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import Entry from '@/app/index'
 import Home from '@/app/home'
-import { getClient, setClient } from '@/features/data/client'
+import Entry from '@/app/index'
+import { setAuthToken } from '@/features/data/auth-token'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { ClientError } from '@/features/data/client-error'
-import { createMockClient } from '@/features/data/mock/mock-client'
-import { SessionProvider } from './session'
-import { mockPlayerCreated } from './sign-in'
+import type { Player } from '@/features/data/types'
 import { setDeviceGamesEnabled } from './device-games'
+import { SessionProvider } from './session'
+import { type AuthApiClient, setAuthApiClient } from './sign-in'
 
-const { replace, params } = vi.hoisted(() => ({ replace: vi.fn(), params: { wallet: 'normal' } }))
+const WALLET_OK = 'SeekerWa11et11111111111111111111111111111111'
+const WALLET_NO_SGT = 'NoSgtWa11et111111111111111111111111111111111'
+
+const { replace, walletConnect, walletSignMessages, walletDisconnect } = vi.hoisted(() => ({
+  replace: vi.fn(),
+  walletConnect: vi.fn(),
+  walletSignMessages: vi.fn(),
+  walletDisconnect: vi.fn(),
+}))
+
 vi.mock('expo-router', () => ({
-  useLocalSearchParams: () => params,
+  useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
   usePathname: () => '/home',
-  useSitemap: () => ({ children: [{ href: '/home' }, { href: '/library' }] }),
-  router: { replace },
+  useSitemap: () => ({
+    children: [{ href: '/home' }, { href: '/library' }, { href: '/profile' }, { href: '/search' }],
+  }),
+  router: { replace, push: vi.fn() },
   Redirect: ({ href }: { href: string }) => (href === '/home' ? <Home /> : null),
+}))
+vi.mock('@/components/seeker-wallet-provider', () => ({
+  useSeekerWallet: () => ({
+    connect: walletConnect,
+    signMessages: walletSignMessages,
+    disconnect: walletDisconnect,
+  }),
 }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('@react-native-clipboard/clipboard', () => ({ default: {} }))
 
-beforeEach(() => setClient(createMockClient({ latencyMs: 0 })))
+function makePlayer(wallet: string): Player {
+  return {
+    sgtMint: 'SgtMint1111111111111111111111111111111111111',
+    wallet,
+    seekerVerified: true,
+    displayName: 'Player',
+    paint: { balance: 0, earnedToday: 0, dailyCap: 100 },
+    rank: null,
+    pixelsSprayed: 0,
+    hasSeasonPass: false,
+  }
+}
+
+function makeAuthClient(hasPlayerAccount: boolean): AuthApiClient {
+  return {
+    requestChallenge: vi.fn(async (wallet: string) => ({
+      message: `Sign in ${wallet}`,
+      nonce: 'a'.repeat(32),
+      expiresAt: '2026-12-20T00:05:00.000Z',
+    })),
+    verifySignature: vi.fn(async ({ wallet }) => {
+      if (wallet === WALLET_NO_SGT) throw new ClientError('NO_SGT', 'Seeker Genesis Token required')
+      return {
+        token: 'session-token',
+        player: { sgtMint: 'SgtMint1111111111111111111111111111111111111', wallet, hasPlayerAccount },
+      }
+    }),
+    getMe: vi.fn(async () => makePlayer(WALLET_OK)),
+  }
+}
+
+beforeEach(() => {
+  walletConnect.mockResolvedValue({ address: WALLET_OK, label: 'Seeker' })
+  walletSignMessages.mockResolvedValue(new Uint8Array(64).fill(1))
+  walletDisconnect.mockResolvedValue(undefined)
+  const emptyCatalogFetch = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: emptyCatalogFetch }))
+  setAuthApiClient(makeAuthClient(false))
+})
+
 afterEach(async () => {
   await cleanup()
   await AsyncStorage.clear()
   setClient(undefined)
-  params.wallet = 'normal'
+  setAuthApiClient(undefined)
+  setAuthToken(null)
   vi.clearAllMocks()
 })
 
@@ -43,62 +102,60 @@ async function launch() {
   )
   expect(screen.queryByText('Library')).toBeNull()
   expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Connect wallet' })).toBeNull()
-  async function press(name: string) {
-    await fireEvent.press(screen.getByRole('button', { name }))
-    if (['Login', 'Try another wallet', 'Confirm login'].includes(name)) {
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 800))
-      })
-    }
-  }
-  return { screen, press }
+  return screen
 }
 
 it.each(['Allow', 'Not now'])(
-  'opens first-visit Home after %s, then switches tabs',
+  'completes SIWS + SGT sign-in, opens Home after %s, and renders Lean v1 tabs',
   async (choice) => {
-    const { screen, press } = await launch()
+    const screen = await launch()
     expect(screen.getByTestId('signin-map').props.resizeMode).toBe('contain')
-    for (const name of ['Login', 'Confirm login', 'Create my player']) await press(name)
-    expect(screen.queryByTestId('signin-map')).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+    await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+    await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
     expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
-    await press(choice)
-    expect(screen.queryByTestId('device-games-phone')).toBeNull()
-    await screen.findByText('Built for Seeker')
-    expect(screen.queryByText('Continue playing')).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: choice }))
+    await screen.findByText('No games yet')
+    expect(screen.queryByText('Canvas')).toBeNull()
+    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.getByText('Library')).toBeTruthy()
+    expect(screen.getByText('Profile')).toBeTruthy()
     expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')
     await fireEvent.press(screen.getByText('Library'))
     expect(replace).toHaveBeenLastCalledWith('/library')
   },
-  10000,
 )
 
-it('blocks the ineligible wallet until the player signs with a different eligible wallet', async () => {
-  params.wallet = 'noSeeker'
-  const { screen, press } = await launch()
-  await press('Login')
-  expect(screen.getByText('mock...-sgt')).toBeTruthy()
-  await press('Confirm login')
-  expect(screen.getByText('Seeker required')).toBeTruthy()
-  expect(screen.queryByText('Create my player')).toBeNull()
-  expect(screen.queryByText('Library')).toBeNull()
-  await press('Try another wallet')
-  expect(screen.getByText('mock...-you')).toBeTruthy()
-  await press('Confirm login')
-  expect(screen.getByText('Create my player')).toBeTruthy()
-}, 10000)
+it('blocks a wallet without SGT until an eligible Seeker wallet signs in', async () => {
+  walletConnect
+    .mockResolvedValueOnce({ address: WALLET_NO_SGT, label: 'Other' })
+    .mockResolvedValueOnce({ address: WALLET_OK, label: 'Seeker' })
 
-it('handles NO_SGT on connect before allowing a verified returning player into Home', async () => {
-  await AsyncStorage.setItem(mockPlayerCreated, 'true')
-  await setDeviceGamesEnabled(false)
-  vi.spyOn(getClient(), 'getPlayer').mockRejectedValueOnce(new ClientError('NO_SGT', 'No Seeker'))
-  const { screen, press } = await launch()
-  await press('Login')
-  expect(screen.getByText('Seeker required')).toBeTruthy()
+  const screen = await launch()
+  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  expect(await screen.findByText('NoSg...1111')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findByText('Seeker required')).toBeTruthy()
   expect(screen.queryByText('Library')).toBeNull()
-  await press('Try another wallet')
-  await press('Confirm login')
-  await screen.findByText('Continue playing')
-  expect(screen.queryByText('Allow')).toBeNull()
-}, 10000)
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Try another wallet' }))
+  expect(await screen.findByText('Seek...1111')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findByRole('button', { name: 'Continue to lobby' })).toBeTruthy()
+})
+
+it('fails closed when the auth API is unavailable instead of falling back to mock sign-in', async () => {
+  setAuthApiClient({
+    requestChallenge: vi.fn(async () => {
+      throw new ClientError('NOT_FOUND', 'Auth route not mounted.')
+    }),
+    verifySignature: vi.fn(),
+    getMe: vi.fn(),
+  })
+  await setDeviceGamesEnabled(false)
+  const screen = await launch()
+  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findByText('Could not sign in')).toBeTruthy()
+  expect(screen.queryByText('Library')).toBeNull()
+})

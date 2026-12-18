@@ -72,8 +72,8 @@ export interface Category {
   gameCount: number
 }
 
-/** Art is local MOCK art until the API serves URLs. */
-export type ImageRef = { kind: 'mock'; key: string } | { kind: 'url'; url: string }
+/** Remote artwork URL served by the API. */
+export type ImageRef = { kind: 'url'; url: string }
 
 export type PriceCurrency = 'USDC' | 'SOL' // [TBD: USDC or SOL] (decision 0007)
 export type PaidPrice = { kind: 'paid'; currency: PriceCurrency; amount: BaseUnits }

@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
-import { MockBadge } from '@/components/ui/chip'
 import { Text } from '@/components/ui/text'
 import { AchievementToast, Toast, type ToastKind } from '@/components/ui/toast'
 import { getClient } from '../data/client'
@@ -140,7 +139,6 @@ export function useRound(game: Game) {
             <Text variant="ui.bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
               {game.name}
             </Text>
-            <MockBadge />
           </View>
         )}
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: s[5] }}>

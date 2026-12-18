@@ -2,14 +2,43 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { afterEach, expect, it, vi } from 'vitest'
-import { imageSource } from './catalog'
-import { RoundNotice } from './round'
-import { mockArt } from './mock-art'
 import GameRoute from '@/app/game'
 import Home from '@/app/home'
 import { AchievementToast } from '@/components/ui/toast'
-import { setClient } from '../data/client'
-import { createMockClient } from '../data/mock/mock-client'
+import { createApiClient, DEFAULT_API_BASE, setClient } from '../data/client'
+import type { CatalogGame } from '../data/stage1-catalog'
+import { imageSource } from './catalog'
+import { RoundNotice } from './round'
+
+const HASH_A = 'a'.repeat(64)
+const HASH_B = 'b'.repeat(64)
+
+function makeCatalogGame(id = 'comet-courier', name = 'Comet Courier'): CatalogGame {
+  return {
+    id,
+    name,
+    maker: 'Orbit Studio',
+    category: 'action',
+    themeKey: 'cometCourier',
+    icon: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/icon.png` },
+    keyArt: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/key.png` },
+    screenshots: [
+      { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/shot1.png` },
+      { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/shot2.png` },
+    ],
+    description: 'Deliver payloads across low orbit.',
+    publishedRevisionId: 'rev-1',
+    launch: {
+      packageName: `com.azcade.${id.replace(/-/g, '')}`,
+      versionName: '1.0.0',
+      versionCode: 1,
+      sha256: HASH_A,
+      signingCertificateSha256: HASH_B,
+      destination: { kind: 'azcadeApk', artifactId: `art-${id}`, publishedRevisionId: 'rev-1' },
+    },
+    rewardEligibility: { eligible: false },
+  }
+}
 
 const params = vi.hoisted(() => ({ slug: 'comet-courier', visit: 'returning' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -18,7 +47,7 @@ vi.mock('expo-router', () => ({
   router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => params,
-  useSitemap: () => ({ children: [{ href: '/device-game' }, { href: '/achievements' }] }),
+  useSitemap: () => ({ children: [{ href: '/search' }, { href: '/categories' }, { href: '/library' }] }),
 }))
 
 afterEach(async () => {
@@ -29,37 +58,59 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-it('opens installed game detail and keeps local games out of the earn loop', async () => {
-  const client = createMockClient({ latencyMs: 0 })
-  setClient(client)
-  const cache = new QueryClient()
+it('renders published catalog games on Home and hides Canvas and Purchase entry points', async () => {
+  const catalog = [makeCatalogGame('comet-courier', 'Comet Courier'), makeCatalogGame('block-bloom', 'Block Bloom')]
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
   const screen = await render(
-    <QueryClientProvider client={cache}>
+    <QueryClientProvider client={new QueryClient()}>
       <Home />
     </QueryClientProvider>,
   )
-  await fireEvent.press(await screen.findByLabelText('Comet Courier'))
+  await screen.findByText('Built for Seeker')
+  expect(screen.queryByText('Canvas live')).toBeNull()
+  expect(screen.queryByText('Open canvas')).toBeNull()
+  expect(screen.queryByText('Top paid')).toBeNull()
+  expect(screen.getByLabelText('Search')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('View Comet Courier'))
   expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'comet-courier' } })
-  expect(screen.queryByLabelText('Paper Sky')).toBeNull()
-  await client.deviceGames.setEnabled(true)
-  await cache.invalidateQueries({ queryKey: ['device-games'] })
-  await fireEvent.press(await screen.findByLabelText('Paper Sky'))
-  expect(router.push).toHaveBeenLastCalledWith({ pathname: '/device-game', params: { slug: 'mock.device.papersky' } })
 })
 
-it('refreshes the player after completing a mock game and unlocking an achievement', async () => {
-  const client = createMockClient({ latencyMs: 0 })
-  setClient(client)
-  const cache = new QueryClient()
+it('shows an honest error state on Home when the catalog API returns 404', async () => {
+  const fetchMock = vi.fn<typeof fetch>(
+    async () => new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 }),
+  )
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
   const screen = await render(
-    <QueryClientProvider client={cache}>
+    <QueryClientProvider client={new QueryClient()}>
+      <Home />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Could not load')).toBeTruthy()
+  expect(screen.queryByText('Comet Courier')).toBeNull()
+})
+
+it('renders Game detail from stage1 catalog with no Buy or mock price controls', async () => {
+  const game = makeCatalogGame('comet-courier', 'Comet Courier')
+  const fetchMock = vi.fn<typeof fetch>(async (url) => {
+    const target = String(url)
+    if (target.endsWith('/v1/catalog/games/comet-courier')) return new Response(JSON.stringify(game), { status: 200 })
+    if (target.endsWith('/v1/catalog/games')) return new Response(JSON.stringify([game]), { status: 200 })
+    return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 })
+  })
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
       <GameRoute />
     </QueryClientProvider>,
   )
-  await fireEvent.press(await screen.findByText('Play'))
-  await fireEvent.press(await screen.findByText('Finish round'))
-  await screen.findByText('+10 paint', {}, { timeout: 4000 })
-  expect(cache.getQueryData(['player'])).toMatchObject({ paint: { balance: 255, earnedToday: 55, dailyCap: 100 } })
+  expect(await screen.findByText('Comet Courier')).toBeTruthy()
+  expect(screen.getByText('Install coming soon')).toBeTruthy()
+  expect(screen.queryByText('Buy')).toBeNull()
+  expect(screen.queryByText(/Price is MOCK/)).toBeNull()
 })
 
 it('displays the cap explanation below the title instead of squeezing it into a reward chip', async () => {
@@ -76,62 +127,6 @@ it('displays the cap explanation below the title instead of squeezing it into a 
   )
   expect(screen.getByText(message)).toBeTruthy()
   expect(screen.queryByText('Cap reached')).toBeNull()
-})
-
-it('hides preinstalled games on the first visit, including opted-in local games', async () => {
-  const client = createMockClient({ latencyMs: 0 })
-  await client.deviceGames.setEnabled(true)
-  setClient(client)
-  const cache = new QueryClient()
-  cache.setQueryData(['played-games'], [])
-  const screen = await render(
-    <QueryClientProvider client={cache}>
-      <Home />
-    </QueryClientProvider>,
-  )
-  await screen.findByText('Built for Seeker')
-  expect(screen.queryByText('Continue playing')).toBeNull()
-  expect(screen.queryByLabelText('Paper Sky')).toBeNull()
-})
-
-it('returns Home during a delayed poll and leaves the next game free of the old notice', async () => {
-  const client = createMockClient({ latencyMs: 0, roundResult: 'pending' })
-  setClient(client)
-  const cache = new QueryClient()
-  params.visit = 'first'
-  const submit = vi.spyOn(client, 'submitRoundResult')
-  const poll = vi
-    .spyOn(client, 'getRoundResult')
-    .mockImplementationOnce(async (sessionId) => ({ status: 'pending', sessionId }))
-  const home = (
-    <QueryClientProvider client={cache}>
-      <Home />
-    </QueryClientProvider>
-  )
-  const game = (
-    <QueryClientProvider client={cache}>
-      <GameRoute />
-    </QueryClientProvider>
-  )
-  const screen = await render(home)
-  await screen.findByText('Built for Seeker')
-  expect(screen.queryByText('Continue playing')).toBeNull()
-  await screen.rerender(game)
-  await fireEvent.press(await screen.findByText('Play'))
-  await fireEvent.press(await screen.findByText('Finish round'))
-  await screen.findByText('Paint pending')
-  await fireEvent.press(screen.getByLabelText('Back'))
-  expect(router.back).toHaveBeenCalledOnce()
-  await screen.rerender(home)
-  await screen.findByText('+10 paint')
-  await screen.findByLabelText('Paint balance 255')
-  expect(screen.getByText('Continue playing')).toBeTruthy()
-  expect(submit).toHaveBeenCalledOnce()
-  expect(poll).toHaveBeenCalledTimes(2)
-  params.slug = 'block-bloom'
-  await screen.rerender(game)
-  await screen.findByText('Block Bloom')
-  expect(screen.queryByText('+10 paint')).toBeNull()
 })
 
 it('expires a result after five seconds without navigation', async () => {
@@ -166,33 +161,9 @@ it('expires a result after five seconds without navigation', async () => {
   }
 })
 
-it('keeps an empty achievement list closed', async () => {
-  const client = createMockClient({ latencyMs: 0 })
-  vi.spyOn(client, 'getAchievements').mockResolvedValue([])
-  setClient(client)
-  const screen = await render(
-    <QueryClientProvider client={new QueryClient()}>
-      <GameRoute />
-    </QueryClientProvider>,
-  )
-  await fireEvent.press(await screen.findByText('See all'))
-  expect(router.push).not.toHaveBeenCalled()
-})
-
-it('bundles both approved screenshots, game art and device icons and preserves remote image URLs', async () => {
-  const client = createMockClient({ latencyMs: 0 })
-  await client.deviceGames.setEnabled(true)
-  for (const { icon } of (await client.deviceGames.list()).games) {
-    expect(icon.kind === 'mock' && mockArt[icon.key] !== undefined).toBe(true)
-  }
-  for (const game of await client.getGames()) {
-    expect(game.screenshots).toHaveLength(2)
-    for (const ref of [game.icon, game.keyArt, ...game.screenshots]) {
-      expect(ref.kind === 'mock' && mockArt[ref.key] !== undefined).toBe(true)
-    }
-  }
+it('resolves remote URL artwork only', () => {
   expect(imageSource({ kind: 'url', url: 'https://example.org/art.png' })).toEqual({
     uri: 'https://example.org/art.png',
   })
-  expect(imageSource({ kind: 'mock', key: 'unknown' })).toBeUndefined()
+  expect(imageSource(undefined)).toBeUndefined()
 })

@@ -5,7 +5,7 @@ import { Modal, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { BalanceCard } from '@/components/ui/balance-card'
 import { Button, ButtonPair, IconButton } from '@/components/ui/button'
-import { MockBadge, StatusChip } from '@/components/ui/chip'
+import { StatusChip } from '@/components/ui/chip'
 import { LargeTitleHeader, Sheet } from '@/components/ui/chrome'
 import { Icon } from '@/components/ui/icon'
 import { SettingsRow } from '@/components/ui/settings-row'
@@ -13,12 +13,12 @@ import { Text } from '@/components/ui/text'
 import { useSession } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
-import { colors, radius, spacing } from '@/theme'
+import { cardMetrics, colors, radius, spacing } from '@/theme'
 import { displayAmount } from './purchase'
 
 export const styles = StyleSheet.create({
   page: { flex: 1 },
-  content: { gap: spacing[5], padding: spacing[5] },
+  content: { gap: spacing[5], padding: spacing[5], paddingBottom: cardMetrics.tabItemHeight + spacing[10] },
   card: { backgroundColor: colors.surface.default, borderRadius: radius.card, padding: spacing[5], gap: spacing[3] },
   row: { flexDirection: 'row', gap: spacing[3], alignItems: 'center' },
   bottom: { flexGrow: 1, justifyContent: 'flex-end', backgroundColor: colors.scrim.modal },
@@ -28,21 +28,24 @@ export function Page({
   title,
   children,
   sheet,
+  tabRoot = false,
   back = router.back,
   locked = false,
-}: PropsWithChildren<{ title: string; sheet?: boolean; locked?: boolean; back?: () => void }>) {
+}: PropsWithChildren<{ title: string; sheet?: boolean; tabRoot?: boolean; locked?: boolean; back?: () => void }>) {
   const [compact, setCompact] = useState(false)
   const header = (
     <LargeTitleHeader
       title={title}
       compact={compact || locked || title === 'Open source licenses' || (sheet && title !== 'Profile')}
       trailing={
-        <IconButton
-          icon={sheet ? 'close' : 'back'}
-          accessibilityLabel={sheet ? 'Close' : 'Back'}
-          disabled={locked}
-          onPress={back}
-        />
+        tabRoot ? undefined : (
+          <IconButton
+            icon={sheet ? 'close' : 'back'}
+            accessibilityLabel={sheet ? 'Close' : 'Back'}
+            disabled={locked}
+            onPress={back}
+          />
+        )
       }
     />
   )
@@ -108,7 +111,6 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
       )}
       <BalanceCard
         address={user.wallet}
-        chip={<MockBadge />}
         rows={[
           {
             key: 'sol',

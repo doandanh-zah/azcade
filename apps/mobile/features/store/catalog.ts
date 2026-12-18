@@ -1,11 +1,9 @@
 import type { ImageSource } from 'expo-image'
-import { Image } from 'react-native'
-import { mockArt } from './mock-art'
 import { type Href, router, useSitemap } from 'expo-router'
 import type { Game, ImageRef, PaidPrice } from '../data/types'
 import { colors } from '@/theme'
 
-// Only push screens present in this build while the sibling tabs land.
+// Only push screens present in this build.
 export function useStoreLink() {
   const routes = useSitemap()?.children
   return (path: string, slug?: string) => {
@@ -15,10 +13,8 @@ export function useStoreLink() {
 }
 
 export function imageSource(image?: ImageRef): ImageSource | undefined {
-  if (!image) return
-  if (image.kind === 'url') return { uri: image.url }
-  const asset = mockArt[image.key]
-  return asset === undefined ? undefined : Image.resolveAssetSource(asset)
+  if (!image || image.kind !== 'url') return
+  return { uri: image.url }
 }
 
 export function gameArt(game: Game) {

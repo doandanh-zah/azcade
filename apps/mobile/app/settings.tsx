@@ -73,7 +73,6 @@ export default function Settings() {
       <Text variant="ui.sectionTitle">About</Text>
       <SettingsRow title="Version" icon="info" kind="info" value={Constants.expoConfig?.version ?? TBD} />
       <SettingsRow title="Open source licenses" icon="doc" kind="nav" onPress={() => showLicenses(true)} />
-      <SettingsRow title="Map data" icon="globe" kind="info" value="[TBD provider]" />
       <SettingsRow title="Terms" icon="doc" kind="info" value={TBD} />
       <SettingsRow title="Privacy" icon="shield" kind="info" value={TBD} />
       {licenses && (

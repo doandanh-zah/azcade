@@ -32,13 +32,10 @@ export default function RootLayout() {
 
 function LobbyStack() {
   const { signedIn } = useSession()
-  const routes = useSitemap()?.children.filter(
-    (route) => !route.isGenerated && !route.isInternal && route.href !== '/' && route.href !== '/dev/gallery',
-  )
+  const routes = useSitemap()?.children.filter((route) => !route.isGenerated && !route.isInternal && route.href !== '/')
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.base.bg } }}>
       <Stack.Screen name="index" />
-      <Stack.Screen name="dev/gallery" />
       <Stack.Protected guard={signedIn}>
         {routes?.map((route) => (
           <Stack.Screen key={route.contextKey} name={route.filename.replace(/\.[jt]sx?$/, '')} />

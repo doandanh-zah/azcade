@@ -2,17 +2,16 @@ import Clipboard from '@react-native-clipboard/clipboard'
 import { useState } from 'react'
 import { Image, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Button, IconButton } from '@/components/ui/button'
-import { MockBadge, StatusChip } from '@/components/ui/chip'
+import { StatusChip } from '@/components/ui/chip'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
-import { getClient } from '@/features/data/client'
+import { setAuthToken } from '@/features/data/auth-token'
 import { colors, metrics, radius, spacing as s } from '@/theme'
-import { type SignInStep, type WalletScenario, ineligibleWallet, signInFailure, verifySeeker } from './sign-in'
+import { classifyWalletError, completeSiwsSignIn, type SignInStep } from './sign-in'
 
-// Frames 1a to 1j. Delays simulate switching to the wallet, never a real signature.
-const pause = () => new Promise((resolve) => setTimeout(resolve, 700))
-const actions = {
+const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> = {
   idle: ['Login', 'You need a Seeker with its Seeker Genesis Token. One Seeker is one player.'],
   connecting: ['Approve in wallet', 'Your wallet app is open. Come back here when you approve.'],
   cancelled: ['Try again', 'No problem. Connect again when you are ready.'],
@@ -25,9 +24,9 @@ const actions = {
   signing: ['Approve in wallet', 'Your wallet app is open with the sign-in message.'],
   checking: ['Checking your Seeker', 'This takes a few seconds.'],
   create: [
-    'Create my player',
-    'One last approval creates your player account on Devnet. AZCADE pays the fee and the rent.',
-    'Create your player',
+    'Continue to lobby',
+    'Your Seeker Genesis Token is verified. Enter AZCADE to browse and play Seeker games.',
+    'Seeker verified',
   ],
   noSeeker: [
     'Try another wallet',
@@ -110,45 +109,64 @@ function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
   )
 }
 
-export function SignIn({
-  scenario,
-  enter,
-}: {
-  scenario: WalletScenario
-  enter: (mode: 'create' | 'returning') => Promise<void>
-}) {
+export function SignIn({ enter }: { enter: (mode: 'create' | 'returning') => Promise<void> }) {
+  const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
+  const [errorMessage, setErrorMessage] = useState('Check your connection and try again.')
   const [busy, setBusy] = useState(false)
+
   async function advance() {
     if (busy) return
     setBusy(true)
     try {
-      if (step === 'create') await enter('create')
-      else if (step === 'connected') {
-        setStep('signing')
-        await pause()
+      if (step === 'create') {
+        await enter('create')
+      } else if (step === 'connected') {
         setStep('checking')
-        const result = await verifySeeker(wallet)
-        if (result === 'returning') await enter(result)
-        else setStep(result)
+        const result = await completeSiwsSignIn({
+          wallet,
+          signMessages: seekerWallet.signMessages,
+          onSigning: () => setStep('signing'),
+          onChecking: () => setStep('checking'),
+        })
+        if (result.status === 'authenticated') {
+          setAuthToken(result.token)
+          if (result.mode === 'returning') await enter('returning')
+          else setStep('create')
+        } else if (result.status === 'noSeeker') {
+          setAuthToken(null)
+          setStep('noSeeker')
+        } else if (result.status === 'cancelled') {
+          setStep('cancelled')
+        } else {
+          setAuthToken(null)
+          setErrorMessage(result.message)
+          setStep('error')
+        }
       } else {
+        setAuthToken(null)
         setWallet('')
         setStep('connecting')
-        await pause()
-        if (step === 'idle' && (scenario === 'cancelled' || scenario === 'unavailable')) setStep(scenario)
-        else {
-          const player = await getClient().getPlayer()
-          setWallet(step === 'idle' && scenario === 'noSeeker' ? ineligibleWallet : player.wallet)
+        try {
+          const account = await seekerWallet.connect()
+          setWallet(account.address)
           setStep('connected')
+        } catch (walletError) {
+          const kind = classifyWalletError(walletError)
+          if (kind === 'error') setErrorMessage('Could not connect to your wallet. Try again.')
+          setStep(kind)
         }
       }
-    } catch (error) {
-      setStep(signInFailure(error))
+    } catch {
+      setAuthToken(null)
+      setErrorMessage('Check your connection and try again.')
+      setStep('error')
     } finally {
       setBusy(false)
     }
   }
+
   if (step === 'error')
     return (
       <SafeAreaView style={styles.error}>
@@ -158,12 +176,13 @@ export function SignIn({
             Could not sign in
           </Text>
           <Text variant="ui.body" color={colors.text.muted}>
-            Check your connection and try again.
+            {errorMessage}
           </Text>
           <Button fullWidth label="Try again" onPress={advance} />
         </View>
       </SafeAreaView>
     )
+
   const [label, hint, title] = actions[step]
   return (
     <SafeAreaView style={{ flex: 1 }}>
@@ -184,10 +203,9 @@ export function SignIn({
         <View style={{ gap: s[3] }}>
           <Text variant="display.md">Many games. One world.</Text>
           <Text variant="ui.body" color={colors.text.muted}>
-            Play verified rounds, earn paint, and spray any of 32 colors on one shared onchain canvas.
+            Discover and install Seeker games verified with your Seeker Genesis Token.
           </Text>
         </View>
-        {/* Figma 860:3528 includes the river label, pixel art and rounded clip. */}
         {!wallet && (
           <Image
             testID="signin-map"
@@ -213,10 +231,11 @@ export function SignIn({
                 onPress={() => Clipboard.setString(wallet)}
               />
             </View>
-            <View style={styles.row}>
-              <MockBadge />
-              {step === 'create' && <StatusChip kind="success" label="Seeker verified" />}
-            </View>
+            {step === 'create' && (
+              <View style={styles.row}>
+                <StatusChip kind="success" label="Seeker verified" />
+              </View>
+            )}
           </>
         )}
         <View style={{ flex: 1 }} />

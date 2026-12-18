@@ -1,36 +1,107 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { getClient, setClient } from '@/features/data/client'
-import { ClientError } from '@/features/data/client-error'
-import { createMockClient } from '@/features/data/mock/mock-client'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { restoreDeviceGames, setDeviceGamesEnabled } from './device-games'
-import { ineligibleWallet, verifySeeker } from './sign-in'
+import { classifyWalletError, completeSiwsSignIn, createAuthApiClient, setAuthApiClient } from './sign-in'
 
-beforeEach(() => setClient(createMockClient({ latencyMs: 0 })))
+const WALLET = '11111111111111111111111111111111'
+const SGT = '22222222222222222222222222222222'
+const SIG_BYTES = new Uint8Array(64).fill(7)
+
+const jsonRes = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
+
+beforeEach(() => {
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() }))
+})
+
 afterEach(async () => {
   setClient(undefined)
+  setAuthApiClient(undefined)
+  vi.restoreAllMocks()
   await AsyncStorage.clear()
 })
 
-it('allows player creation only after a Seeker check', async () => {
-  const { wallet } = await getClient().getPlayer()
-  expect(await verifySeeker(wallet)).toBe('create')
-  expect(await verifySeeker('mock-changed')).toBe('error')
-  expect(await verifySeeker(ineligibleWallet)).toBe('noSeeker')
-  vi.spyOn(getClient(), 'getPlayer')
-    .mockRejectedValueOnce(new ClientError('NO_SGT', 'No Seeker'))
-    .mockRejectedValueOnce(new ClientError('NETWORK', 'Offline'))
-  expect(await verifySeeker(wallet)).toBe('noSeeker')
-  expect(await verifySeeker(wallet)).toBe('error')
+it('completes real SIWS challenge, verify and /v1/me flow for a verified Seeker', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in to AZCADE', nonce: 'a'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({ token: 'jwt-token', player: { sgtMint: SGT, wallet: WALLET, hasPlayerAccount: false } }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        sgtMint: SGT,
+        wallet: WALLET,
+        seekerVerified: true,
+        displayName: 'Seeker',
+        paint: { balance: 0, earnedToday: 0, dailyCap: 100 },
+        rank: null,
+        pixelsSprayed: 0,
+        hasSeasonPass: false,
+      }),
+    )
+
+  const authClient = createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: fetchMock })
+  const signMessages = vi.fn(async () => SIG_BYTES)
+  const result = await completeSiwsSignIn({ wallet: WALLET, signMessages, authClient })
+
+  expect(result).toMatchObject({ status: 'authenticated', token: 'jwt-token', mode: 'create' })
+  expect(signMessages).toHaveBeenCalledTimes(1)
+  expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+    `${DEFAULT_API_BASE}/v1/auth/challenge`,
+    `${DEFAULT_API_BASE}/v1/auth/verify`,
+    `${DEFAULT_API_BASE}/v1/me`,
+  ])
+})
+
+it('fails closed on NO_SGT, API 404, or network failure without falling back to mock success', async () => {
+  const noSgtFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in', nonce: 'a'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(jsonRes({ error: { code: 'NO_SGT', message: 'Seeker Genesis Token required' } }, 403))
+
+  const noSgt = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: noSgtFetch }),
+  })
+  expect(noSgt).toEqual({ status: 'noSeeker' })
+
+  const notMountedFetch = vi.fn<typeof fetch>().mockResolvedValueOnce(jsonRes({ error: { code: 'NOT_FOUND' } }, 404))
+  const notMounted = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: notMountedFetch }),
+  })
+  expect(notMounted.status).toBe('error')
+
+  const offlineFetch = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('offline'))
+  const offline = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: offlineFetch }),
+  })
+  expect(offline.status).toBe('error')
+})
+
+it('classifies wallet cancellation and missing MWA wallet errors', () => {
+  expect(classifyWalletError(new Error('User cancelled request'))).toBe('cancelled')
+  expect(classifyWalletError(new Error('No installed wallet app found'))).toBe('unavailable')
+  expect(classifyWalletError(new Error('Unexpected failure'))).toBe('error')
 })
 
 it.each([true, false])('remembers the local device games choice %s across launches', async (enabled) => {
   expect(await restoreDeviceGames()).toBeNull()
   expect(await getClient().deviceGames.list()).toEqual({ enabled: false, games: [] })
   await setDeviceGamesEnabled(enabled)
-  setClient(createMockClient({ latencyMs: 0 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() }))
   expect(await restoreDeviceGames()).toBe(enabled)
-  expect((await getClient().deviceGames.list()).enabled).toBe(enabled)
+  expect(await getClient().deviceGames.list()).toEqual({ enabled, games: [] })
 })
 
 it('clears previous consent even when saving Not now fails', async () => {
