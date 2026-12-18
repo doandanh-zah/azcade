@@ -1,4 +1,8 @@
 import {
+  installPlayerAuthRoutes,
+  type PlayerAuthHttpOptions,
+} from './auth/routes.ts'
+import {
   type ArtifactHttpOptions,
   installArtifactRoutes,
 } from './builder/artifacts/routes.ts'
@@ -60,6 +64,7 @@ export function createApp(
   artifacts?: ArtifactHttpOptions,
   r2?: R2HttpOptions,
   catalog?: CatalogHttpOptions,
+  playerAuth?: PlayerAuthHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
@@ -67,6 +72,7 @@ export function createApp(
   installRevisionRoutes(app, revisions)
   installR2Routes(app, r2)
   installCatalogRoutes(app, catalog)
+  if (playerAuth) installPlayerAuthRoutes(app, playerAuth)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),
