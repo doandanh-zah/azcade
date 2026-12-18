@@ -1,5 +1,5 @@
 import { getBase58Decoder } from '@solana/kit'
-import { getApiBaseUrl, normalizeApiBaseUrl } from '@/features/data/client'
+import { getApiBaseUrl, normalizeApiBaseUrl, parsePlayerResponse } from '@/features/data/client'
 import { ClientError, isClientError } from '@/features/data/client-error'
 import type { ClientErrorCode, Player } from '@/features/data/types'
 
@@ -40,7 +40,7 @@ export type SiwsSignInOutcome =
   | { status: 'authenticated'; token: string; mode: 'create' | 'returning'; player: Player }
   | { status: 'noSeeker' }
   | { status: 'cancelled' }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; code?: ClientErrorCode }
 
 const AUTH_ERROR_CODES = new Set<string>([
   'BAD_REQUEST',
@@ -48,6 +48,7 @@ const AUTH_ERROR_CODES = new Set<string>([
   'NO_SGT',
   'FORBIDDEN',
   'NOT_FOUND',
+  'WALLET_BINDING_CONFLICT',
   'RATE_LIMITED',
   'INTERNAL',
   'NETWORK',
@@ -75,6 +76,7 @@ async function mapAuthHttpError(res: Response): Promise<ClientError> {
     else if (res.status === 401) code = 'UNAUTHORIZED'
     else if (res.status === 403) code = 'FORBIDDEN'
     else if (res.status === 404) code = 'NOT_FOUND'
+    else if (res.status === 409) code = 'WALLET_BINDING_CONFLICT'
     else if (res.status === 429) code = 'RATE_LIMITED'
     else code = 'INTERNAL'
   }
@@ -155,15 +157,7 @@ export function createAuthApiClient(options: { baseUrl: string; fetch?: typeof f
     async getMe(token) {
       if (!isNonEmptyString(token)) throw new ClientError('UNAUTHORIZED', 'Session token is required.')
       const payload = await requestJson('v1/me', 'GET', { token })
-      if (
-        !isObject(payload) ||
-        !isNonEmptyString(payload.wallet) ||
-        !isNonEmptyString(payload.sgtMint) ||
-        typeof payload.seekerVerified !== 'boolean'
-      ) {
-        throw new ClientError('INTERNAL', 'Invalid player profile response.')
-      }
-      return payload as unknown as Player
+      return parsePlayerResponse(payload)
     },
   }
 }
@@ -239,7 +233,14 @@ export async function completeSiwsSignIn(params: {
     }
   } catch (error) {
     if (signInFailure(error) === 'noSeeker') return { status: 'noSeeker' }
+    if (isClientError(error) && error.code === 'WALLET_BINDING_CONFLICT') {
+      return {
+        status: 'error',
+        code: 'WALLET_BINDING_CONFLICT',
+        message: 'This wallet or Seeker Genesis Token is already bound to another account.',
+      }
+    }
     const message = isClientError(error) ? error.message : 'Check your connection and try again.'
-    return { status: 'error', message }
+    return { status: 'error', code: isClientError(error) ? error.code : undefined, message }
   }
 }

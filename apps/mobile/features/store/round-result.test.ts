@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { Achievement, AzcadeClient, PaintStatus, RoundResult } from '../data/types'
+import type { Achievement, AzcadeClient, RoundResult } from '../data/types'
 import { finishMockRound, unlockMockAchievement } from './round-result'
 
 const gameId = 'block-bloom'
@@ -7,7 +7,7 @@ const gameId = 'block-bloom'
 function makeClient(
   options: { roundResult?: 'confirmed' | 'pending' | 'capReached' | 'rejected'; earnedToday?: number } = {},
 ) {
-  const paint: PaintStatus = { balance: 240, earnedToday: options.earnedToday ?? 40, dailyCap: 100 }
+  const paint = { balance: 240, earnedToday: options.earnedToday ?? 40, dailyCap: 100 }
   let unlocked = false
   let polled = false
   const makeAchievement = (): Achievement => ({

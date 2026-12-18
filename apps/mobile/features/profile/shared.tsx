@@ -13,6 +13,7 @@ import { Text } from '@/components/ui/text'
 import { useSession } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
+import { TBD } from '@/features/data/types'
 import { cardMetrics, colors, radius, spacing } from '@/theme'
 import { displayAmount } from './purchase'
 
@@ -137,9 +138,9 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
       />
       {profile && (
         <View style={styles.card}>
-          <Text variant="ui.title">Paint today</Text>
+          <Text variant="ui.title">AZC today</Text>
           <Text variant="mono.numberLg">
-            {user.paint.earnedToday} / {user.paint.dailyCap}
+            {user.paint.earnedToday} / {user.paint.dailyCap ?? TBD}
           </Text>
         </View>
       )}

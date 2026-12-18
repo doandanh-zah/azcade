@@ -143,10 +143,9 @@ export function useRound(game: Game) {
         )}
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: s[5] }}>
           <Image source={art.icon} style={{ width: m.liveArt, height: m.liveArt, backgroundColor: art.colors.base }} />
-          <Text variant="ui.sectionTitle">Mock round</Text>
+          <Text variant="ui.sectionTitle">Round in progress</Text>
           <Text variant="ui.body" color={colors.text.muted} style={{ textAlign: 'center' }}>
-            Gate 1 runs a mock round in place of the real game (decision 0004). The SDK reports the result when the
-            round ends.
+            Your game session is active. Results are verified when the round ends.
           </Text>
         </ScrollView>
         <Button

@@ -2,12 +2,7 @@
  * The one place screens get data from. Uses the real AZCADE API client by default (no mock fallback).
  * `EXPO_PUBLIC_API_BASE` overrides the default Supabase Edge Functions API base URL.
  */
-import {
-  createStage1CatalogController,
-  STAGE1_CATEGORY_LABELS,
-  toStage1GameDetail,
-  type Stage1GameDetail,
-} from '../store/stage1-adapter'
+import { STAGE1_CATEGORY_LABELS, toStage1GameDetail, type Stage1GameDetail } from '../store/stage1-adapter'
 import { getAuthToken } from './auth-token'
 import { ClientError } from './client-error'
 import { createStage1CatalogClient, isStage1CatalogError, type Stage1CatalogErrorCode } from './stage1-catalog'
@@ -17,9 +12,12 @@ import {
   type Achievement,
   type AzcadeClient,
   type Category,
+  type CategoryId,
   type ClientErrorCode,
   type Discovery,
   type Game,
+  type ImageRef,
+  type PaintStatus,
   type Player,
   type SearchQuery,
   type Season,
@@ -29,12 +27,14 @@ import {
 export const DEFAULT_API_BASE = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api'
 
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+const CATEGORY_SET = new Set<string>(CATEGORY_IDS)
 const CLIENT_ERROR_CODES = new Set<string>([
   'BAD_REQUEST',
   'UNAUTHORIZED',
   'NO_SGT',
   'FORBIDDEN',
   'NOT_FOUND',
+  'WALLET_BINDING_CONFLICT',
   'SEASON_NOT_ACTIVE',
   'SESSION_REJECTED',
   'RATE_LIMITED',
@@ -108,6 +108,121 @@ function isObject(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0
+}
+
+function isNonNegativeInt(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value >= 0
+}
+
+function parseUrlImage(value: unknown): ImageRef {
+  if (!isObject(value) || value.kind !== 'url' || !isNonEmptyString(value.url)) {
+    throw new ClientError('INTERNAL', 'Invalid catalog image.')
+  }
+  let parsed: URL
+  try {
+    parsed = new URL(value.url)
+  } catch {
+    throw new ClientError('INTERNAL', 'Invalid catalog image URL.')
+  }
+  const ok = parsed.protocol === 'https:' || (parsed.protocol === 'http:' && LOCAL_HOSTS.has(parsed.hostname))
+  if (!ok || parsed.username || parsed.password) {
+    throw new ClientError('INTERNAL', 'Invalid catalog image URL.')
+  }
+  return { kind: 'url', url: value.url }
+}
+
+/** Parses an M1-BE-04 `GameDto` returned by `GET /v1/catalog/games` or `GET /v1/catalog/games/:slug`. */
+function parseCatalogGameDto(value: unknown): Game {
+  if (!isObject(value)) throw new ClientError('INTERNAL', 'Invalid catalog game.')
+  if (!isNonEmptyString(value.id) || !isNonEmptyString(value.name) || !isNonEmptyString(value.description)) {
+    throw new ClientError('INTERNAL', 'Invalid catalog game.')
+  }
+  if (typeof value.category !== 'string' || !CATEGORY_SET.has(value.category)) {
+    throw new ClientError('INTERNAL', 'Invalid catalog category.')
+  }
+  if (!isNonEmptyString(value.themeKey)) throw new ClientError('INTERNAL', 'Invalid catalog themeKey.')
+  if (value.maker !== null && typeof value.maker !== 'string') {
+    throw new ClientError('INTERNAL', 'Invalid catalog maker.')
+  }
+  if (!Array.isArray(value.screenshots)) throw new ClientError('INTERNAL', 'Invalid catalog screenshots.')
+  const price = value.price
+  if (!isObject(price) || price.kind !== 'free') {
+    throw new ClientError('INTERNAL', 'Unsupported catalog price.')
+  }
+  const paintPerRound = value.paintPerRound
+  if (paintPerRound !== null && paintPerRound !== undefined && !isNonNegativeInt(paintPerRound)) {
+    throw new ClientError('INTERNAL', 'Invalid catalog reward value.')
+  }
+  return {
+    id: value.id,
+    name: value.name,
+    maker: isNonEmptyString(value.maker) ? value.maker : TBD,
+    category: value.category as CategoryId,
+    themeKey: value.themeKey,
+    icon: parseUrlImage(value.icon),
+    keyArt: parseUrlImage(value.keyArt),
+    screenshots: value.screenshots.map(parseUrlImage),
+    description: value.description,
+    paintPerRound: typeof paintPerRound === 'number' ? paintPerRound : TBD,
+    price: { kind: 'free' },
+    installed: false,
+    owned: true,
+  }
+}
+
+function parseAzcStatus(value: unknown): PaintStatus {
+  if (!isObject(value)) throw new ClientError('INTERNAL', 'Invalid player balance.')
+  if (!isNonNegativeInt(value.balance) || !isNonNegativeInt(value.earnedToday)) {
+    throw new ClientError('INTERNAL', 'Invalid player balance.')
+  }
+  if (value.dailyCap !== null && !isNonNegativeInt(value.dailyCap)) {
+    throw new ClientError('INTERNAL', 'Invalid player daily cap.')
+  }
+  return {
+    balance: value.balance,
+    earnedToday: value.earnedToday,
+    dailyCap: value.dailyCap,
+  }
+}
+
+/**
+ * Validates and normalizes `GET /v1/me` from M1-BE-03 (`azc` with nullable `dailyCap`, nullable `displayName`).
+ * Also accepts legacy `paint` field if present so older fixtures continue to parse cleanly.
+ */
+export function parsePlayerResponse(payload: unknown): Player {
+  if (!isObject(payload)) throw new ClientError('INTERNAL', 'Invalid player profile response.')
+  if (
+    !isNonEmptyString(payload.sgtMint) ||
+    !isNonEmptyString(payload.wallet) ||
+    typeof payload.seekerVerified !== 'boolean' ||
+    typeof payload.hasSeasonPass !== 'boolean' ||
+    !isNonNegativeInt(payload.pixelsSprayed)
+  ) {
+    throw new ClientError('INTERNAL', 'Invalid player profile response.')
+  }
+  if (payload.rank !== null && !isNonNegativeInt(payload.rank)) {
+    throw new ClientError('INTERNAL', 'Invalid player rank.')
+  }
+  if (payload.displayName !== null && typeof payload.displayName !== 'string') {
+    throw new ClientError('INTERNAL', 'Invalid player display name.')
+  }
+  const balanceSource = payload.azc ?? payload.paint
+  const azc = parseAzcStatus(balanceSource)
+  return {
+    sgtMint: payload.sgtMint,
+    wallet: payload.wallet,
+    seekerVerified: payload.seekerVerified,
+    displayName: isNonEmptyString(payload.displayName) ? payload.displayName : TBD,
+    azc,
+    paint: azc,
+    rank: payload.rank,
+    pixelsSprayed: payload.pixelsSprayed,
+    hasSeasonPass: payload.hasSeasonPass,
+  }
+}
+
 async function mapHttpError(res: Response): Promise<ClientError> {
   let code: ClientErrorCode | null = null
   let message = `Request failed (${res.status}).`
@@ -117,7 +232,7 @@ async function mapHttpError(res: Response): Promise<ClientError> {
       if (typeof body.error.code === 'string' && CLIENT_ERROR_CODES.has(body.error.code)) {
         code = body.error.code as ClientErrorCode
       }
-      if (typeof body.error.message === 'string' && body.error.message.trim().length > 0) {
+      if (isNonEmptyString(body.error.message)) {
         message = body.error.message
       }
     }
@@ -127,6 +242,7 @@ async function mapHttpError(res: Response): Promise<ClientError> {
     else if (res.status === 401) code = 'UNAUTHORIZED'
     else if (res.status === 403) code = 'FORBIDDEN'
     else if (res.status === 404) code = 'NOT_FOUND'
+    else if (res.status === 409) code = 'WALLET_BINDING_CONFLICT'
     else if (res.status === 429) code = 'RATE_LIMITED'
     else code = 'INTERNAL'
   }
@@ -144,13 +260,10 @@ export function createApiClient(options: ApiClientOptions): AzcadeClient {
   const fetchFn = options.fetch ?? globalThis.fetch
   const getToken = options.getToken ?? getAuthToken
 
-  const stage1 = createStage1CatalogClient({ baseUrl, fetch: fetchFn, enabled: true })
-  const stage1Controller = createStage1CatalogController({ client: stage1 })
-
   // Local device-games preference only. No mock device titles; real discovery lands in M1-FE-05.
   let deviceGamesEnabled = false
 
-  async function requestJson<T>(path: string, authRequired: boolean): Promise<T> {
+  async function requestJson(path: string, authRequired: boolean): Promise<unknown> {
     const headers: Record<string, string> = { Accept: 'application/json' }
     if (authRequired) {
       const token = getToken()
@@ -171,26 +284,57 @@ export function createApiClient(options: ApiClientOptions): AzcadeClient {
     }
     if (!res.ok) throw await mapHttpError(res)
     try {
-      return (await res.json()) as T
+      return await res.json()
     } catch {
       throw new ClientError('INTERNAL', 'Invalid JSON response.')
     }
   }
 
-  async function getGames(): Promise<Game[]> {
+  async function parseStage1List(payload: unknown[]): Promise<Game[]> {
+    const stage1 = createStage1CatalogClient({
+      baseUrl,
+      enabled: true,
+      fetch: async () => new Response(JSON.stringify(payload), { status: 200 }),
+    })
     try {
-      const list = await stage1.listGames()
-      return list.map((game) => toGame(toStage1GameDetail(game)))
+      return (await stage1.listGames()).map((game) => toGame(toStage1GameDetail(game)))
     } catch (error) {
       if (isStage1CatalogError(error)) throw mapStage1Error(error.code, error.message)
       throw new ClientError('INTERNAL', 'Could not load catalog.')
     }
   }
 
+  async function parseStage1Single(slug: string, payload: unknown): Promise<Game> {
+    const stage1 = createStage1CatalogClient({
+      baseUrl,
+      enabled: true,
+      fetch: async () => new Response(JSON.stringify(payload), { status: 200 }),
+    })
+    try {
+      return toGame(toStage1GameDetail(await stage1.getGame(slug)))
+    } catch (error) {
+      if (isStage1CatalogError(error)) throw mapStage1Error(error.code, error.message)
+      throw new ClientError('INTERNAL', 'Could not load game.')
+    }
+  }
+
+  async function getGames(): Promise<Game[]> {
+    const payload = await requestJson('v1/catalog/games', false)
+    if (!Array.isArray(payload)) throw new ClientError('INTERNAL', 'Catalog game list must be an array.')
+    if (payload.length === 0) return []
+    const first = payload[0]
+    if (isObject(first) && 'launch' in first) return parseStage1List(payload)
+    return payload.map(parseCatalogGameDto)
+  }
+
   async function getGame(gameId: string): Promise<Game> {
-    const result = await stage1Controller.loadGame(gameId)
-    if (result.status === 'ready') return toGame(result.game)
-    throw mapStage1Error(result.error?.code ?? 'INTERNAL', result.error?.message ?? 'Could not load game.')
+    const slug = gameId.trim()
+    if (!slug || slug !== gameId || slug === '.' || slug === '..') {
+      throw new ClientError('BAD_REQUEST', 'Invalid catalog slug.')
+    }
+    const payload = await requestJson(`v1/catalog/games/${encodeURIComponent(slug)}`, false)
+    if (isObject(payload) && 'launch' in payload) return parseStage1Single(slug, payload)
+    return parseCatalogGameDto(payload)
   }
 
   async function getDiscovery(): Promise<Discovery> {
@@ -234,17 +378,17 @@ export function createApiClient(options: ApiClientOptions): AzcadeClient {
     Promise.reject(new ClientError('NOT_FOUND', `${feature} is not available in Lean v1.`))
 
   return {
-    getCurrentSeason: () => requestJson<Season>('v1/seasons/current', false),
+    getCurrentSeason: async () => (await requestJson('v1/seasons/current', false)) as Season,
     getCategories,
     getGames,
     getGame,
     getDiscovery,
     searchGames,
     getLibrary,
-    getPlayer: () => requestJson<Player>('v1/me', true),
-    getWalletBalance: () => requestJson<WalletBalance>('v1/me/wallet', true),
-    getAchievements: (gameId) =>
-      requestJson<Achievement[]>(`v1/games/${encodeURIComponent(gameId)}/achievements`, true),
+    getPlayer: async () => parsePlayerResponse(await requestJson('v1/me', true)),
+    getWalletBalance: async () => (await requestJson('v1/me/wallet', true)) as WalletBalance,
+    getAchievements: async (gameId) =>
+      (await requestJson(`v1/games/${encodeURIComponent(gameId)}/achievements`, true)) as Achievement[],
     unlockAchievement: unavailable('Achievements unlock'),
     startRound: unavailable('Rounds'),
     submitRoundResult: unavailable('Rounds'),

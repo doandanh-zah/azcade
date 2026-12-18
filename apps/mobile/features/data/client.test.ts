@@ -117,6 +117,48 @@ describe('createApiClient', () => {
     )
   })
 
+  it('parses M1-BE-04 GameDto catalog responses and M1-BE-03 /v1/me azc responses with nullable dailyCap', async () => {
+    const gameDto = {
+      id: 'ember-run',
+      name: 'Ember Run',
+      maker: null,
+      category: 'action',
+      themeKey: 'emberRun',
+      icon: { kind: 'url', url: 'https://cdn.azcade.zahdoan.space/ember/icon.png' },
+      keyArt: { kind: 'url', url: 'https://cdn.azcade.zahdoan.space/ember/key.png' },
+      screenshots: [{ kind: 'url', url: 'https://cdn.azcade.zahdoan.space/ember/shot1.png' }],
+      description: 'Fast runner on Seeker.',
+      paintPerRound: null,
+      price: { kind: 'free' },
+      owned: true,
+    }
+    const meDto = {
+      sgtMint: '22222222222222222222222222222222',
+      wallet: '11111111111111111111111111111111',
+      seekerVerified: true,
+      displayName: null,
+      azc: { balance: 0, earnedToday: 0, dailyCap: null },
+      rank: null,
+      pixelsSprayed: 0,
+      hasSeasonPass: false,
+    }
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(jsonRes([gameDto]))
+      .mockResolvedValueOnce(jsonRes(gameDto))
+      .mockResolvedValueOnce(jsonRes(meDto))
+
+    setAuthToken('jwt-token')
+    const api = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock })
+    expect(await api.getGames()).toMatchObject([{ id: 'ember-run', maker: '[TBD]', paintPerRound: '[TBD]' }])
+    expect(await api.getGame('ember-run')).toMatchObject({ id: 'ember-run', price: { kind: 'free' }, owned: true })
+    expect(await api.getPlayer()).toMatchObject({
+      displayName: '[TBD]',
+      azc: { balance: 0, earnedToday: 0, dailyCap: null },
+      paint: { balance: 0, earnedToday: 0, dailyCap: null },
+    })
+  })
+
   it('getClient returns a shared real API client that tests can swap', () => {
     expect(getClient()).toBe(getClient())
     const custom = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() })

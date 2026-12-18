@@ -22,7 +22,7 @@ afterEach(async () => {
   await AsyncStorage.clear()
 })
 
-it('completes real SIWS challenge, verify and /v1/me flow for a verified Seeker', async () => {
+it('completes real SIWS challenge, verify and /v1/me flow with M1-BE-03 azc shape (nullable dailyCap)', async () => {
   const fetchMock = vi
     .fn<typeof fetch>()
     .mockResolvedValueOnce(
@@ -36,8 +36,8 @@ it('completes real SIWS challenge, verify and /v1/me flow for a verified Seeker'
         sgtMint: SGT,
         wallet: WALLET,
         seekerVerified: true,
-        displayName: 'Seeker',
-        paint: { balance: 0, earnedToday: 0, dailyCap: 100 },
+        displayName: null,
+        azc: { balance: 0, earnedToday: 0, dailyCap: null },
         rank: null,
         pixelsSprayed: 0,
         hasSeasonPass: false,
@@ -48,13 +48,56 @@ it('completes real SIWS challenge, verify and /v1/me flow for a verified Seeker'
   const signMessages = vi.fn(async () => SIG_BYTES)
   const result = await completeSiwsSignIn({ wallet: WALLET, signMessages, authClient })
 
-  expect(result).toMatchObject({ status: 'authenticated', token: 'jwt-token', mode: 'create' })
+  expect(result).toMatchObject({
+    status: 'authenticated',
+    token: 'jwt-token',
+    mode: 'create',
+    player: {
+      sgtMint: SGT,
+      wallet: WALLET,
+      seekerVerified: true,
+      displayName: '[TBD]',
+      azc: { balance: 0, earnedToday: 0, dailyCap: null },
+      paint: { balance: 0, earnedToday: 0, dailyCap: null },
+    },
+  })
   expect(signMessages).toHaveBeenCalledTimes(1)
   expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
     `${DEFAULT_API_BASE}/v1/auth/challenge`,
     `${DEFAULT_API_BASE}/v1/auth/verify`,
     `${DEFAULT_API_BASE}/v1/me`,
   ])
+})
+
+it('fails closed on 409 WALLET_BINDING_CONFLICT from /v1/auth/verify with a clear message', async () => {
+  const conflictFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in', nonce: 'a'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes(
+        {
+          error: {
+            code: 'WALLET_BINDING_CONFLICT',
+            message: 'Wallet or Seeker Genesis Token is already bound to another account',
+          },
+        },
+        409,
+      ),
+    )
+
+  const outcome = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: conflictFetch }),
+  })
+
+  expect(outcome).toEqual({
+    status: 'error',
+    code: 'WALLET_BINDING_CONFLICT',
+    message: 'This wallet or Seeker Genesis Token is already bound to another account.',
+  })
 })
 
 it('fails closed on NO_SGT, API 404, or network failure without falling back to mock success', async () => {
