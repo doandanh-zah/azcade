@@ -8,7 +8,7 @@
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
 | M1-DOC-01 | All | P0 | DONE | None | Commit Decision 0011 va dong bang nhanh SSD Intake (Decision 0010) | Completed in `docs/decision-0011-and-todo` |
-| M1-BE-01 | BE | P0 | TODO | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Luu `object_key`, `byte_length`, `sha256` vao Postgres |
+| M1-BE-01 | BE | P0 | IN_REVIEW | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Branch `backend/325-r2-presigned-put`: R2 migration, `aws4fetch` SigV4 signer, presign/confirm routes, tests |
 | M1-BE-02 | BE | P0 | TODO | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Chi dung cho Web Builder Portal |
 | M1-BE-03 | BE | P0 | TODO | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Mobile giu MWA + SIWS + SGT (fail-closed) |
 | M1-BE-04 | BE | P0 | TODO | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Go blocker chinh cho Mobile FE |
