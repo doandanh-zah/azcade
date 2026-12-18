@@ -24,6 +24,7 @@ Before writing any code, read in this order:
 5. `docs/ENVIRONMENTS.md`: networks, RPC endpoints, env vars
 6. `docs/DESIGN.md`: design rules. Figma is the source of truth for UI
    `docs/WORKFLOW.md`: roles, gates, areas, issues, PRs, review and merge rules
+   `docs/TODO.md`: the current milestone's tasks and their status (decision 0011)
 7. The `README.md` of the folder you are about to touch
 
 ## 1. Hard rules (never break, never "just this once")
