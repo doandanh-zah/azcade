@@ -10,7 +10,7 @@ The builder portal already has real sign-in with Phantom (SIWS) on the stable po
 ## Decision
 
 - Builder portal: add Privy login (email, Google, external Solana wallet). Embedded wallet creation stays off, so Privy does not hold keys for builders. Builder identity on the server is the Privy user ID, verified from the Privy access token on every request. Admin capabilities stay server-side and separate from login.
-- Order: M1 keeps the existing Phantom builder sign-in until upload, review and install work end to end. Privy replaces or sits beside it right after that, before inviting builders who do not use a wallet.
+- Order: Privy is part of Milestone 1. Most target builders have no Phantom wallet, so real uploads open only once Privy sign-in works on the portal. The existing Phantom sign-in may stay as a fallback during the pilot until builder records are migrated.
 - Players (mobile Lobby): keep SIWS with MWA and the SGT check in 0006. No Privy on mobile in M1.
 - If payouts to builders are added later, the payout wallet is a separate, explicitly linked address.
 
@@ -19,6 +19,7 @@ The builder portal already has real sign-in with Phantom (SIWS) on the stable po
 - Privy on web and mobile: adds a second login stack to the Lobby without a player need in M1, and the SGT proof still needs a signed wallet message.
 - Turnkey: Zah has more experience with Privy.
 - Keep Phantom only: excludes builders without a wallet.
+- Add Privy after Milestone 1: the first builders to test uploads would need a wallet they do not have. Zah chose Privy in Milestone 1 on 2026-12-18.
 
 ## Consequences
 
