@@ -1,5 +1,8 @@
 # AGENTS.md
 
+> [!IMPORTANT]
+> **Precedence Rule (2026-12-19):** If any older document or rule in this repo conflicts with `docs/decisions/0011-r2-privy-web-azc-and-phase1-scope.md` (such as Decision 0010 Local SSD Intake, wallet-as-a-service restrictions on web, or Paint/Canvas coupling), **Decision 0011 and `docs/TODO.md` take strict precedence**. Every agent must update its own lane's task status in `docs/TODO.md` inside the same PR.
+
 Rules for every coding agent and every human working in this repo.
 This file is the single source of truth. Tool-specific files (`CLAUDE.md`, `GEMINI.md`, `.github/copilot-instructions.md`, `.cursor/rules/`) only point here. If they ever disagree with this file, this file wins.
 

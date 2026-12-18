@@ -1,0 +1,39 @@
+# AZCADE Master TODO (Single Source of Truth)
+
+> **Stack chot:** Web (Vercel) | BE (Hono on Supabase Edge Functions) | DB (Supabase Postgres) | APK Storage (Cloudflare R2) | Auth (Privy cho Web Builder, MWA + SIWS + SGT cho Mobile)
+> **Luat cung:** Doc `docs/decisions/0011-r2-privy-web-azc-and-phase1-scope.md` truoc khi code. Moi orchestrator chi sua cac dong thuoc lane cua minh va luon pull `origin/main` truoc khi cap nhat file nay.
+
+## Phase 1: Milestone 1 (Dev Deploy -> Admin Review -> Mobile Lobby Download)
+
+| Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
+| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
+| M1-DOC-01 | All | P0 | DONE | None | Commit Decision 0011 va dong bang nhanh SSD Intake (Decision 0010) | Completed in `docs/decision-0011-and-todo` |
+| M1-BE-01 | BE | P0 | TODO | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Luu `object_key`, `byte_length`, `sha256` vao Postgres |
+| M1-BE-02 | BE | P0 | TODO | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Chi dung cho Web Builder Portal |
+| M1-BE-03 | BE | P0 | TODO | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Mobile giu MWA + SIWS + SGT (fail-closed) |
+| M1-BE-04 | BE | P0 | TODO | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Go blocker chinh cho Mobile FE |
+| M1-BE-05 | BE | P0 | TODO | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | Dung bang Admin Identity da co |
+| M1-FE-01 | FE | P0 | TODO | M1-BE-04 | Web Public (Vercel): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Phuc vu Marketing share X/Discord |
+| M1-FE-02 | FE | P0 | TODO | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Tinh SHA-256 client truoc khi PUT R2 |
+| M1-FE-03 | FE | P1 | TODO | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Co the duyet tam bang CLI truoc |
+| M1-FE-04 | FE | P0 | TODO | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | 4 tab: Home, Events (an tam), Library, Profile |
+| M1-FE-05 | FE | P0 | TODO | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Cam `QUERY_ALL_PACKAGES`; build signed release APK |
+
+## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
+
+| Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
+| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
+| M2-SDK-01 | SDK | P0 | TODO | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Giai quyet Android 11+ Package Visibility |
+| M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
+| M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
+| M2-BE-01 | BE | P0 | TODO | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Ghi so Postgres truoc de chong gian lan |
+| M2-BE-02 | BE | P1 | TODO | M1-BE-03 | Build Checkout 90/10 API: atomic tx 2 lenh chuyen token (90/10) + Memo + idempotent ATA | Khong can Anchor Program |
+| M2-FE-01 | FE | P1 | TODO | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Doi sach ten bien tu `Paint` sang `$AZC` |
+
+## Phase 3: On-chain `$AZC`, Anchor Canvas & SDK v2/v3
+
+| Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
+| :--- | :--- | :---: | :---: | :--- | :--- | :--- |
+| M3-SC-01 | SC | P1 | TODO | M2-BE-01 | Mint SPL Token-2022 NonTransferable (`$AZC`) khi anti-cheat on + Anchor Program cho Canvas burn | Tach vong doi thuong khoi Canvas; audit Gate 2/3 |
+| M3-SDK-01 | SDK | P2 | TODO | M2-BE-02 | Mo rong SDK v2 (Payments 90/10 qua Lobby Handoff) & v3 (Livestream via Supabase Realtime) | Tranh timeout Edge Function |
+| M3-FE-01 | FE | P2 | TODO | M3-SC-01 | Mo lai Canvas (Skia map) nhu Event tam trong tab Events (noi on-chain that) | Lam cuoi cung |
