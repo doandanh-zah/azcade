@@ -16,7 +16,9 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | Database | Supabase Postgres | Sessions, games, dev submissions, analytics | n/a |
 | Game SDK | Unity C# package | Most indie mobile games are Unity | [TBD at scaffold] |
 | RPC | Helius devnet for program activity, isolated read-only mainnet client for SGT ownership | Mainnet exception covers only the SIWS-verified wallet's SGT check. DAS metadata alone is insufficient | n/a |
-| Web (landing, dev portal later) | Vercel | Static and light pages only | n/a |
+| Web (landing, builder portal, admin pages) | Vercel | Static and light pages only. The API stays on Supabase Edge Functions (decision 0014) | n/a |
+| APK storage | Cloudflare R2, presigned uploads, immutable published keys (decision 0012) | Large files never pass through the API | S3 signing library: [TBD at approval] |
+| Builder login | Privy, embedded wallets off, web only (decision 0013) | Builders without a Solana wallet can sign in | [TBD at approval] |
 | Package manager (TS) | pnpm | Season 0: one lockfile per app (`apps/mobile/pnpm-lock.yaml`), because the area guard blocks root workspace files (frontend orchestrator decision on #25) | 12.17.0 (`apps/mobile`) |
 | Tests | `cargo test --locked` (local program smoke tests), Vitest (TS), `deno test` (edge functions), Unity Test Framework (SDK) | Native test runner per layer | Vitest 5.1.2 (`apps/mobile`) |
 | Lint and format | ESLint + Prettier (TS), `cargo fmt` + `cargo clippy` (Rust) | Standard per language | ESLint 9.39.5 + `eslint-config-expo` 58.0.4, Prettier 3.10.2, TypeScript 6.0.3 (`apps/mobile`) |

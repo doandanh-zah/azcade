@@ -1,6 +1,6 @@
 # 0010: Zero-cost large APK pilot feasibility
 
-Status: proposed
+Status: proposed, replaced by 0012
 Date: 2026-12-17
 Issue: #255, part of #5 and #156
 

@@ -1,5 +1,7 @@
 # Backlog
 
+> Milestone 1 (decision 0011: publish, review, install) comes before every gate below. Its tasks are tracked in `docs/TODO.md`. Canvas, Paint and SDK items wait until Milestone 1 is done.
+
 Each area orchestrator turns its section into GitHub issues (Task template), linked to its epic (#4 contract, #5 backend, #6 frontend) and milestone. Once an item has an issue, write its number here and stop editing the item here. Scope follows decisions 0003, 0004 and 0007.
 
 Decision 0007 removes factions and makes the app store first. Items below that named factions are rewritten or marked removed; each area orchestrator re-plans its own section and issues from 0007.
