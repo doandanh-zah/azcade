@@ -10,5 +10,11 @@
   },
   "engines": {
     "node": ">=22.13"
+  },
+  "dependencies": {
+    "@privy-io/js-sdk-core": "^0.83.0"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
   }
 }
