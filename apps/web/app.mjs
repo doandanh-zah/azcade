@@ -9,6 +9,12 @@ import {
   studioCreate,
 } from "./studio.mjs";
 import { renderAdminConsole } from "./admin-console.mjs";
+import {
+  adminApiBaseUrl,
+  isAdminOrigin,
+  createAdminClient,
+  createAdminController,
+} from "./admin-client.mjs";
 import { publicRoute, renderPublic } from "./public-pages.mjs";
 import { createDraftWorkspace } from "./draft-workspace.mjs";
 import {
@@ -43,6 +49,16 @@ const controller = realAuth
   : null;
 const drafts = realAuth
   ? createDraftWorkspace({ api: controller.crud, changed: () => render() })
+  : null;
+const adminLive = isAdminOrigin(location.origin);
+const adminClient = adminLive
+  ? createAdminClient({
+      baseUrl: adminApiBaseUrl,
+      fetch: window.fetch.bind(window),
+    })
+  : null;
+const admin = adminLive
+  ? createAdminController({ client: adminClient, changed: () => render() })
   : null;
 let expiresAt = null;
 let identity = null,
@@ -339,7 +355,10 @@ function render() {
   document.body.classList.toggle("cs-page", Boolean(publicPage));
   document.body.classList.toggle("pilot-page", false);
   if (adminPage !== null) {
-    app.innerHTML = renderAdminConsole(adminPage);
+    app.innerHTML = renderAdminConsole(
+      adminPage,
+      admin ? admin.snapshot() : null,
+    );
     document.title = "Admin Console · AZCADE";
     return;
   }
@@ -452,6 +471,42 @@ function announce(message) {
   document.querySelector("#announcement").textContent = message;
 }
 app.addEventListener("submit", async (event) => {
+  const adminForm = event.target.closest("[data-admin-form]");
+  if (adminForm?.dataset?.adminForm) {
+    event.preventDefault();
+    if (!admin) return;
+    const values = Object.fromEntries(new FormData(adminForm));
+    const kind = adminForm.dataset.adminForm;
+    if (kind === "signin") {
+      const ok = await admin.signIn(values.token);
+      if (ok) {
+        location.hash = "#/admin/queue";
+        render();
+      }
+      const snap = admin.snapshot();
+      announce(snap.error?.message || snap.notice || "Admin sign-in completed.");
+      return;
+    }
+    if (kind === "reject") {
+      await admin.reject(
+        adminForm.dataset.gameId,
+        adminForm.dataset.revisionId,
+        values.reason,
+      );
+      const snap = admin.snapshot();
+      announce(snap.error?.message || snap.notice || "Reject request completed.");
+      return;
+    }
+    if (kind === "unpublish") {
+      await admin.unpublish(adminForm.dataset.gameId, values.reason);
+      const snap = admin.snapshot();
+      announce(
+        snap.error?.message || snap.notice || "Unpublish request completed.",
+      );
+      return;
+    }
+    return;
+  }
   const form = event.target.closest("[data-workspace-form]");
   if (!realAuth || !form) return;
   event.preventDefault();
@@ -500,6 +555,36 @@ app.addEventListener("input", (event) => {
   }
 });
 app.addEventListener("click", async (event) => {
+  const adminAction = event.target.closest("[data-admin-action]");
+  if (adminAction?.dataset?.adminAction) {
+    if (!admin) return;
+    const kind = adminAction.dataset.adminAction;
+    if (kind === "signout") {
+      admin.signOut();
+      location.hash = "#/admin/login";
+      render();
+      announce("Signed out of Admin Console.");
+      return;
+    }
+    if (kind === "refresh") {
+      await admin.refresh();
+      const snap = admin.snapshot();
+      announce(snap.error?.message || "Admin review queue refreshed.");
+      return;
+    }
+    if (kind === "approve") {
+      await admin.approve(
+        adminAction.dataset.gameId,
+        adminAction.dataset.revisionId,
+      );
+      const snap = admin.snapshot();
+      announce(
+        snap.error?.message || snap.notice || "Approve request completed.",
+      );
+      return;
+    }
+    return;
+  }
   const themeChoice = event.target.closest("[data-theme-choice]");
   if (themeChoice?.dataset?.themeChoice && !themeChoice.disabled) {
     const select = themeChoice

@@ -62,22 +62,22 @@ const faces = fonts.map(
 );
 await rm(resolve(root, "dist"), { recursive: true, force: true });
 await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
-for (const file of ["public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-console.mjs", "admin.css", "owned-games.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
+for (const file of ["public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
   resolve(root, "../mobile/assets/fonts"),
   resolve(root, "dist/assets/fonts"),
   { recursive: true },
 );
-for (const file of [
-  "ember-run-keyArt.png",
-  "comet-courier-keyArt.png",
-  "tide-tiles-keyArt.png",
-  "comet-courier-icon.png",
-  "block-bloom-icon.png",
+for (const [file, fallback] of [
+  ["ember-run-keyArt.png", "assets/clean-studio/5bc9c958002daba8.png"],
+  ["comet-courier-keyArt.png", "assets/clean-studio/c43b0ca823c51c68.png"],
+  ["tide-tiles-keyArt.png", "assets/clean-studio/3ab54212212bde0c.png"],
+  ["comet-courier-icon.png", "assets/clean-studio/74e94e4ee4f2cf79.png"],
+  ["block-bloom-icon.png", "assets/clean-studio/3e7d9e400ea76d01.png"],
 ]) {
   await cp(
-    resolve(root, "../mobile/assets/store", file),
+    resolve(root, fallback),
     resolve(root, "dist/assets/store", file),
   );
 }

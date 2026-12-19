@@ -282,11 +282,179 @@ function sdk() {
 function login(denied = false) {
   return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
-export function renderAdminConsole(page = "login") {
+function formatBytes(bytes) {
+  if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0)
+    return "[TBD]";
+  if (bytes >= 1048576) return `${(bytes / 1048576).toFixed(2)} MiB`;
+  if (bytes >= 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${bytes} B`;
+}
+function liveFeedback(live) {
+  const parts = [];
+  if (live.notice)
+    parts.push(`<div class="ac-banner ac-banner-ok" role="status">${escape(live.notice)}</div>`);
+  if (live.error) {
+    const prefix = [
+      live.error.status ? `HTTP ${live.error.status}` : "",
+      live.error.code || "",
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    parts.push(
+      `<div class="ac-banner ac-banner-error" role="alert">${prefix ? `<strong>${escape(prefix)}</strong> ` : ""}${escape(live.error.message || "Admin request failed")}</div>`,
+    );
+  }
+  return parts.join("");
+}
+function liveActions(item, live) {
+  const busy = Boolean(live.busyKey || live.loading);
+  const busyAttr = busy ? " disabled" : "";
+  const gameId = escape(item.gameId);
+  const revisionId = escape(item.revisionId);
+  const approving = live.busyKey === `approve:${item.revisionId}`;
+  const rejecting = live.busyKey === `reject:${item.revisionId}`;
+  const unpublishing = live.busyKey === `unpublish:${item.gameId}`;
+  return `<div class="ac-live-controls">
+    <div class="ac-live-row">
+      <button type="button" class="ac-btn-primary" data-admin-action="approve" data-game-id="${gameId}" data-revision-id="${revisionId}"${busyAttr}>${approving ? "Approving..." : "Approve"}</button>
+      <small>Publishes this revision. Requires a confirmed uploaded R2 artifact.</small>
+    </div>
+    <form class="ac-live-form" data-admin-form="reject" data-game-id="${gameId}" data-revision-id="${revisionId}">
+      <label>Rejection reason (required, 1 to 1000 chars)<textarea name="reason" maxlength="1000" required placeholder="Explain what the builder must fix"${busyAttr}></textarea></label>
+      <button type="submit" class="ac-btn-danger"${busyAttr}>${rejecting ? "Rejecting..." : "Reject"}</button>
+    </form>
+    <form class="ac-live-form" data-admin-form="unpublish" data-game-id="${gameId}">
+      <label>Unpublish reason (optional, max 1000 chars)<input type="text" name="reason" maxlength="1000" placeholder="Optional kill-switch reason"${busyAttr}></label>
+      <button type="submit" class="ac-btn-danger"${busyAttr}>${unpublishing ? "Unpublishing..." : "Unpublish"}</button>
+    </form>
+  </div>`;
+}
+function liveLogin(live) {
+  if (live.signedIn) {
+    return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Admin session active</h1><p>Your in-memory admin bearer token is active for this tab. Reloading the page clears the token.</p>${liveFeedback(live)}${link("queue", "Open live review queue")}<button type="button" data-admin-action="signout">Sign out</button><a href="#/dashboard">Return to Builder Studio</a></div>`;
+  }
+  const busy = Boolean(live.loading || live.busyKey);
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Tokens are kept in memory only, never saved to browser storage, and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+}
+function liveQueue(live) {
+  if (!live.signedIn) {
+    return `${liveFeedback(live)}<div class="ac-confirm"><h2>Admin sign-in required</h2><p>Sign in with an explicit admin bearer token to load the live review queue.</p>${link("login", "Go to Admin Login")}</div>`;
+  }
+  const busy = Boolean(live.loading || live.busyKey);
+  const toolbar = `<div class="ac-heading"><p>Live review queue from M1-BE-05. Approve, Reject, or Unpublish games directly.</p><div class="ac-actions"><button type="button" data-admin-action="refresh"${busy ? " disabled" : ""}>${live.loading ? "Refreshing..." : "Reload queue"}</button><button type="button" data-admin-action="signout">Sign out</button></div></div>`;
+  let body = "";
+  if (live.loading && live.items.length === 0) {
+    body = `<div class="ac-section" role="status"><p>Loading review queue...</p></div>`;
+  } else if (!live.loading && live.items.length === 0) {
+    body = `<div class="ac-section"><p>${live.error ? "Queue could not be loaded." : "No games in the review queue."}</p></div>`;
+  } else {
+    body = live.items
+      .map((item) => {
+        const title =
+          typeof item.metadata?.name === "string" && item.metadata.name.trim()
+            ? item.metadata.name.trim()
+            : item.slug || item.gameId;
+        const artifactText = item.artifact
+          ? `${item.artifact.status} · ${formatBytes(item.artifact.byteLength)}`
+          : "No uploaded R2 artifact";
+        const inspectPath = `inspect/${encodeURIComponent(item.gameId)}/${encodeURIComponent(item.revisionId)}`;
+        return `<article class="ac-live-card" data-game-id="${escape(item.gameId)}" data-revision-id="${escape(item.revisionId)}">
+          <div class="ac-heading">
+            <div>
+              <h2>${escape(title)}</h2>
+              <p>${escape(item.slug || "")} · v${escape(item.version)} · ${escape(item.reviewState)} · ${item.isPublished ? "Published" : "Not published"}</p>
+            </div>
+            ${link(inspectPath, "Inspect revision")}
+          </div>
+          ${properties([
+            ["Game ID", item.gameId],
+            ["Revision ID", item.revisionId],
+            ["R2 Artifact", artifactText],
+            ...(item.artifact ? [["SHA-256", item.artifact.sha256]] : []),
+            ...(item.latestReason ? [["Latest reason", item.latestReason]] : []),
+          ])}
+          ${liveActions(item, live)}
+        </article>`;
+      })
+      .join("");
+  }
+  return `${toolbar}${liveFeedback(live)}${body}`;
+}
+function liveInspect(live, gameId, revisionId) {
+  if (!live.signedIn) {
+    return `${liveFeedback(live)}<div class="ac-confirm"><h2>Admin sign-in required</h2><p>Sign in with an explicit admin bearer token to inspect live revisions.</p>${link("login", "Go to Admin Login")}</div>`;
+  }
+  const item = live.items.find(
+    (entry) => entry.gameId === gameId && entry.revisionId === revisionId,
+  );
+  if (!item) {
+    return `${liveFeedback(live)}<div class="ac-confirm"><h2>Revision not found in loaded queue</h2><p>Reload the review queue to inspect active revisions.</p>${link("queue", "Back to review queue")}</div>`;
+  }
+  const title =
+    typeof item.metadata?.name === "string" && item.metadata.name.trim()
+      ? item.metadata.name.trim()
+      : item.slug || item.gameId;
+  return `<div class="ac-heading"><p>Live revision inspection for <strong>${escape(title)}</strong>.</p>${link("queue", "Back to review queue")}</div>${liveFeedback(live)}<div class="ac-inspection"><div>${section(
+    "1. Revision metadata",
+    properties([
+      ["Title", title],
+      ["Slug", item.slug || "[none]"],
+      ["Game ID", item.gameId],
+      ["Revision ID", item.revisionId],
+      ["Version", `v${item.version}`],
+      ["Review state", item.reviewState],
+      ["Published", item.isPublished ? "Yes" : "No"],
+      ["Published revision", item.publishedRevisionId || "None"],
+      ["Submitted at", item.submittedAt || "Not submitted"],
+      ["Updated at", item.updatedAt || "[TBD]"],
+      ...(item.latestReason ? [["Latest reason", item.latestReason]] : []),
+    ]),
+  )}${section(
+    "2. R2 APK artifact",
+    item.artifact
+      ? properties([
+          ["Artifact ID", item.artifact.id],
+          ["Status", item.artifact.status],
+          ["Object key", item.artifact.objectKey],
+          ["Size", formatBytes(item.artifact.byteLength)],
+          ["SHA-256", item.artifact.sha256],
+        ])
+      : "<p>No uploaded R2 artifact attached to this revision. Approving will be rejected by the server until an artifact is uploaded and confirmed.</p>",
+  )}</div><aside class="ac-decision"><h2>Review actions</h2>${liveActions(item, live)}</aside></div>`;
+}
+function liveControl(live) {
+  const total = live.items.length;
+  const inReview = live.items.filter(
+    (item) => item.reviewState === "inReview",
+  ).length;
+  const published = live.items.filter((item) => item.isPublished).length;
+  const missingArtifact = live.items.filter((item) => !item.artifact).length;
+  return `<div class="ac-heading"><p>Live M1-BE-05 Admin operations.</p><div class="ac-actions">${link("queue", "Open review queue")}<button type="button" data-admin-action="signout">Sign out</button></div></div>${liveFeedback(live)}<div class="ac-metrics">${[
+    [String(total), "Loaded queue items"],
+    [String(inReview), "In review"],
+    [String(published), "Published"],
+    [String(missingArtifact), "Missing R2 artifact"],
+  ]
+    .map(
+      ([count, label]) =>
+        `<div><strong>${count}</strong><span>${label}</span></div>`,
+    )
+    .join("")}</div>`;
+}
+export function renderAdminConsole(page = "login", live = null) {
+  const liveEnabled = Boolean(live && live.enabled);
   const parts = page.split("/");
-  const [requested, gameKey] = parts;
+  const [requested, gameKey, revisionKey] = parts;
+  const liveInspectRoute =
+    liveEnabled &&
+    live.signedIn &&
+    requested === "inspect" &&
+    parts.length === 3 &&
+    Boolean(gameKey) &&
+    Boolean(revisionKey);
   const validContext =
     parts.length === 1 ||
+    liveInspectRoute ||
     (parts.length === 2 && ((requested === "inspect" && gameKey === "tide") || (["publications", "withdraw"].includes(requested) && Object.hasOwn(publicationContexts, gameKey))));
   const current =
     Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
@@ -301,11 +469,21 @@ export function renderAdminConsole(page = "login") {
     ["audit", "Audit log"],
     ["gates", "Platform & gates"],
   ];
+  const safeDecode = (value) => {
+    try {
+      return decodeURIComponent(value);
+    } catch {
+      return value;
+    }
+  };
   const views = {
-    control,
-    queue,
+    control: () => (liveEnabled && live.signedIn ? liveControl(live) : control()),
+    queue: () => (liveEnabled ? liveQueue(live) : queue()),
     catalog,
-    inspect: () => inspection(gameKey),
+    inspect: () =>
+      liveInspectRoute
+        ? liveInspect(live, safeDecode(gameKey), safeDecode(revisionKey))
+        : inspection(gameKey),
     changes: () => confirmation(),
     publications: () => publications(gameKey),
     withdraw: () => confirmation(true, gameKey),
@@ -316,5 +494,19 @@ export function renderAdminConsole(page = "login") {
     sdk,
   };
   const isLogin = ["login", "denied"].includes(current);
-  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login"><img class="ac-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE <span>/ Admin Console</span></a><div><span>Read-only design preview</span><a href="#/">Public site</a></div></header><div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>${isLogin ? `<main id="main" tabindex="-1">${login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="#/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${current === "inspect" && gameKey === "tide" ? "Tide Tiles · Revision 1" : adminPages[current]}</h1>${views[current]()}</main></div>`}</div>`;
+  const topRight =
+    liveEnabled && live.signedIn
+      ? `<span>Live Admin session</span><button type="button" data-admin-action="signout">Sign out</button><a href="#/">Public site</a>`
+      : `<span>${liveEnabled ? "Live Admin origin" : "Read-only design preview"}</span><a href="#/">Public site</a>`;
+  const banner = liveEnabled
+    ? live.signedIn
+      ? `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Live Admin Review API · M1-BE-05</strong><span>In-memory admin token active. Reloading this page clears your session.</span></div>`
+      : `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Live Admin Review API · Sign in required</strong><span>Enter an explicit admin bearer token on Admin Login. Builder sessions are isolated and never used.</span></div>`
+    : `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>`;
+  const heading = liveInspectRoute
+    ? "Live revision inspection"
+    : current === "inspect" && gameKey === "tide"
+      ? "Tide Tiles · Revision 1"
+      : adminPages[current];
+  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login"><img class="ac-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE <span>/ Admin Console</span></a><div>${topRight}</div></header>${banner}${isLogin ? `<main id="main" tabindex="-1">${current === "login" && liveEnabled ? liveLogin(live) : login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="#/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${heading}</h1>${views[current]()}</main></div>`}</div>`;
 }

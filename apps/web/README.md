@@ -212,19 +212,35 @@ TBD. Team invitations, social Login, APK intake, payments and admin remain inact
 `studio.test.mjs` and `owned-games.test.mjs` supplement existing auth/controller
 regressions. Browser and real-wallet acceptance must be reported separately.
 
-## Proposed Admin Console (#227)
+## Admin Console (M1-FE-03, #227 & #341)
 
-`admin-console.mjs` and `admin.css` provide read-only MOCK design previews for the
-proposed Admin Console routes under `#/admin` and `#/admin/*` (`login`, `denied`,
-`control`, `queue`, `catalog`, `inspect`, `inspect/tide`, `changes`, `publications`,
-`withdraw`, `audit`, `builders`, `assets`, `gates`, and `sdk`). All styles are
-scoped under `.ac-*` using `--web-*` and shared design tokens so Public and Builder
-Studio shells remain unaffected.
+`admin-client.mjs`, `admin-console.mjs` and `admin.css` implement the Admin Console
+under `#/admin` and `#/admin/*` (`login`, `denied`, `control`, `queue`, `catalog`,
+`inspect`, `inspect/tide`, `inspect/<gameId>/<revisionId>`, `changes`, `publications`,
+`withdraw`, `audit`, `builders`, `assets`, `gates`, and `sdk`). All styles are scoped
+under `.ac-*` using `--web-*` and shared design tokens so Public and Builder Studio
+shells remain unaffected.
 
-No admin session, capability, or backend admin API exists yet (backend #5
-dependency). Admin routes never read builder tokens, never call `/v1/dev`, and
-disable all privileged controls. `admin-console.test.mjs` and `app-auth.test.mjs`
-verify route isolation, disabled mutations, and full tail-route preservation.
+On canonical admin origins (`https://azcade.zahdoan.space` and
+`https://azcade-builder.vercel.app`), `#/admin/login` accepts an explicit in-memory
+admin bearer token (never auto-filled, never persisted in `localStorage` or
+`sessionStorage`, and strictly isolated from `builder-client.mjs`). Once signed in,
+`#/admin/queue` and `#/admin/inspect/<gameId>/<revisionId>` wire directly to the
+merged M1-BE-05 Admin Review API:
+
+- `GET /v1/admin/reviews` (queue loading, empty, error, `401`, `403` states)
+- `POST /v1/admin/games/:gameId/revisions/:revisionId/approve` (Approve & publish;
+  requires a confirmed uploaded R2 artifact and surfaces clear server errors if missing)
+- `POST /v1/admin/games/:gameId/revisions/:revisionId/reject` (Reject with required
+  non-empty reason up to 1000 characters, validated client-side before sending)
+- `POST /v1/admin/games/:gameId/unpublish` (Unpublish kill-switch with optional reason
+  up to 1000 characters)
+
+Mutations never auto-retry, error envelopes `{ error: { code, message } }` are
+preserved, and `401` or explicit Sign out immediately clears the in-memory admin token
+and all loaded queue state. On non-canonical origins (local preview / other hosts),
+all admin routes preserve read-only MOCK design previews with privileged controls
+disabled and zero network calls. Run `node --test admin-client.test.mjs admin-console.test.mjs app-auth.test.mjs`.
 
 ## Bundled web artwork delivery
 
