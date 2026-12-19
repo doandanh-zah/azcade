@@ -5,7 +5,7 @@ import { StatusBar } from 'expo-status-bar'
 import { useEffect } from 'react'
 import 'react-native-reanimated'
 import { AppProviders } from '@/components/app-providers'
-import { SessionProvider, useSession } from '@/features/auth/session'
+import { SessionProvider } from '@/features/auth/session'
 import { colors } from '@/theme'
 import { fontFiles } from '@/theme/fonts'
 
@@ -31,16 +31,13 @@ export default function RootLayout() {
 }
 
 function LobbyStack() {
-  const { signedIn } = useSession()
   const routes = useSitemap()?.children.filter((route) => !route.isGenerated && !route.isInternal && route.href !== '/')
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.base.bg } }}>
       <Stack.Screen name="index" />
-      <Stack.Protected guard={signedIn}>
-        {routes?.map((route) => (
-          <Stack.Screen key={route.contextKey} name={route.filename.replace(/\.[jt]sx?$/, '')} />
-        ))}
-      </Stack.Protected>
+      {routes?.map((route) => (
+        <Stack.Screen key={route.contextKey} name={route.filename.replace(/\.[jt]sx?$/, '')} />
+      ))}
     </Stack>
   )
 }

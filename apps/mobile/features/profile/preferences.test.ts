@@ -35,5 +35,5 @@ it('drops cached titles and stops a stale response even if saving the new choice
 
 it('keeps notification toggles local and independent', async () => {
   await savePreference('Achievements', true)
-  expect(await readPreferences()).toEqual({ 'Paint reminders': false, 'Season news': false, Achievements: true })
+  expect(await readPreferences()).toEqual({ '$AZC reminders': false, 'Season news': false, Achievements: true })
 })

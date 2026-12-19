@@ -86,9 +86,11 @@ export function Feedback({ error, retry }: { error: unknown; retry: () => void }
 }
 
 export function Wallet({ profile = false }: { profile?: boolean }) {
+  const { signedIn } = useSession()
   const client = getClient()
-  const player = useQuery({ queryKey: ['player'], queryFn: client.getPlayer, retry: false })
-  const balance = useQuery({ queryKey: ['wallet'], queryFn: client.getWalletBalance, retry: false })
+  const player = useQuery({ queryKey: ['player'], queryFn: client.getPlayer, enabled: signedIn, retry: false })
+  const balance = useQuery({ queryKey: ['wallet'], queryFn: client.getWalletBalance, enabled: signedIn, retry: false })
+  if (!signedIn) return null
   const user = player.data,
     funds = balance.data
   if (!user || !funds)
@@ -129,8 +131,8 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
           },
           {
             key: 'paint',
-            name: 'Paint',
-            detail: "Can't be transferred",
+            name: '$AZC',
+            detail: 'Seeker rewards',
             amount: String(funds.paint.amount),
             badge: <Icon name="paint" color={colors.paint.text} />,
           },
@@ -149,9 +151,10 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
 }
 
 export function Disconnect() {
-  const { disconnect } = useSession()
+  const { signedIn, disconnect } = useSession()
   const [ask, setAsk] = useState(false)
   const close = () => setAsk(false)
+  if (!signedIn) return null
   return (
     <>
       <SettingsRow title="Disconnect" icon="logout" kind="destructive" onPress={() => setAsk(true)} />
@@ -160,7 +163,13 @@ export function Disconnect() {
           <Sheet>
             <Text variant="ui.sectionTitle">Disconnect wallet?</Text>
             <ButtonPair
-              primary={{ label: 'Disconnect', onPress: disconnect }}
+              primary={{
+                label: 'Disconnect',
+                onPress: () => {
+                  close()
+                  disconnect()
+                },
+              }}
               secondary={{ label: 'Cancel', onPress: close }}
             />
           </Sheet>

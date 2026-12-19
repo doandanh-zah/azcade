@@ -9,6 +9,7 @@ import { PillButton } from '@/components/ui/pill-button'
 import { SectionHeader } from '@/components/ui/section-header'
 import { Text } from '@/components/ui/text'
 import { Toast } from '@/components/ui/toast'
+import { useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { type Game, TBD } from '@/features/data/types'
 import { useGameInstall } from '@/features/install/use-apk-install'
@@ -55,6 +56,7 @@ export default function GameRoute() {
 
 function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
   const client = getClient()
+  const signedIn = useSignedIn()
   const link = useStoreLink()
   const [compact, setCompact] = useState(false)
   const round = useRound(game)
@@ -64,6 +66,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
   const { data: achievements = [] } = useQuery({
     queryKey: ['achievements', game.id],
     queryFn: () => client.getAchievements(game.id),
+    enabled: signedIn,
     retry: false,
   })
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: client.getCategories, retry: false })
