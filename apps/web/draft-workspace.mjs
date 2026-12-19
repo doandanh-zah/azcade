@@ -804,10 +804,10 @@ export function createDraftWorkspace({
     },
     destination: () =>
       state.creating
-        ? "#/new"
+        ? "/new"
         : state.game && state.revision
-          ? `#/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${ROUTE_SECTION[state.section] ?? state.section}`
-          : "#/dashboard",
+          ? `/game/${encodeURIComponent(state.game.id)}/${encodeURIComponent(state.revision.id)}/${ROUTE_SECTION[state.section] ?? state.section}`
+          : "/dashboard",
     snapshot: () => structuredClone(state),
   };
 }

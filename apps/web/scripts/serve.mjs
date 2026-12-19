@@ -19,14 +19,23 @@ export function staticServer(directory = root) {
       const path = decodeURIComponent(
         new URL(request.url, "http://localhost").pathname,
       );
-      const file = resolve(
-        directory,
-        "." + (path === "/" ? "/index.html" : path),
-      );
+      const target = path === "/" ? "/index.html" : path;
+      const file = resolve(directory, "." + target);
       if (!file.startsWith(directory + sep)) throw new Error("Invalid path");
-      const content = await readFile(file);
+      let resolvedFile = file;
+      let content;
+      try {
+        content = await readFile(file);
+      } catch (err) {
+        if (!extname(target)) {
+          resolvedFile = resolve(directory, "index.html");
+          content = await readFile(resolvedFile);
+        } else {
+          throw err;
+        }
+      }
       response.writeHead(200, {
-        "Content-Type": mime[extname(file)] || "application/octet-stream",
+        "Content-Type": mime[extname(resolvedFile)] || "application/octet-stream",
         "Cache-Control": "no-store",
         "X-Content-Type-Options": "nosniff",
       });

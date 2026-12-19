@@ -24,7 +24,7 @@ const escape = (value) =>
         char
       ],
   );
-const link = (page, label) => `<a href="#/admin/${page}">${escape(label)}</a>`;
+const link = (page, label) => `<a href="/admin/${page}">${escape(label)}</a>`;
 const disabled = (label) =>
   `<button type="button" disabled aria-describedby="admin-dependency">${escape(label)}</button>`;
 const status = (text) => {
@@ -33,7 +33,7 @@ const status = (text) => {
     : /passed|verified|live|Approved/i.test(text)
       ? "7f93892a4ec36d2b.svg"
       : "bd9f41204ca519e2.svg";
-  return `<span class="ac-status"><img src="assets/admin/${asset}" alt="">${escape(text)}</span>`;
+  return `<span class="ac-status"><img src="/assets/admin/${asset}" alt="" loading="lazy" decoding="async">${escape(text)}</span>`;
 };
 const row = (label, value) =>
   `<div class="ac-property"><dt>${escape(label)}</dt><dd>${escape(value)}</dd></div>`;
@@ -84,7 +84,7 @@ const samples = [
   ],
 ];
 const game = (sample) =>
-  `<div class="ac-game"><img src="assets/admin/${sample[7]}" alt="" width="44" height="44"><div><strong>${sample[0]}</strong><small>${sample[1]}</small></div></div>`;
+  `<div class="ac-game"><img src="/assets/admin/${sample[7]}" alt="" width="44" height="44" loading="lazy" decoding="async"><div><strong>${sample[0]}</strong><small>${sample[1]}</small></div></div>`;
 function queue() {
   return `<p>Proposed Admin Queue API. Sample records are MOCK.</p><label class="ac-search">Search game or package<input disabled placeholder="Available after Backend integration"></label><div class="ac-tabs">Needs review · Ready to publish · Failed · Live · Withdrawn</div><div class="ac-table-wrap"><table><thead><tr><th>Game & revision</th><th>APK check</th><th>State</th><th>Waiting</th><th>Action</th></tr></thead><tbody>${samples.map((sample) => `<tr><td>${game(sample)}</td><td data-label="APK check">${sample[2]}</td><td data-label="State">${status(sample[3])}</td><td data-label="Waiting">${sample[4]}</td><td>${link(sample[5], sample[6])}</td></tr>`).join("")}</tbody></table></div>`;
 }
@@ -113,7 +113,7 @@ function control() {
 }
 function inspection(gameKey = "orbit") {
   if (gameKey === "tide")
-    return `<p>MOCK immutable snapshot. No real submission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="assets/admin/3ab54212212bde0c.png" alt="MOCK Tide Tiles icon"></div><strong>Tide Tiles</strong><p>[TBD: submitted listing and approved artwork]</p>`)}${section(
+    return `<p>MOCK immutable snapshot. No real submission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="/assets/admin/3ab54212212bde0c.png" alt="MOCK Tide Tiles icon" loading="lazy" decoding="async"></div><strong>Tide Tiles</strong><p>[TBD: submitted listing and approved artwork]</p>`)}${section(
       "2. Server-extracted APK identity",
       properties([
         ["Package & version", "[TBD]"],
@@ -122,7 +122,7 @@ function inspection(gameKey = "orbit") {
         ["Size", "[TBD]"],
       ]),
     )}${section("3. Owner consent & pilot checks", "<p>[TBD: authorized evidence]</p>")}</div><aside class="ac-decision"><h2>Record review decision</h2><p>Approval confirms this revision only. Catalog publication is a separate step.</p><label>Feedback for builder<textarea disabled></textarea></label>${disabled("Approve revision")}${disabled("Request changes")}${disabled("Reject revision")}</aside></div>`;
-  return `<p>MOCK immutable snapshot. No real submission or permission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="assets/admin/5502b1f39635e81d.png" alt="MOCK Orbit Hop icon"><img src="assets/admin/7e34a1cba619ef64.png" alt="MOCK Orbit Hop portrait artwork"><img src="assets/admin/106ae084f7a21bf2.png" alt="MOCK Orbit Hop landscape artwork"></div><strong>Orbit Hop · Nova Pixel Studio · Action</strong><p>One-tap orbital platformer built in Unity for Seeker. No wagering, paid entry or Paint claims.</p>`)}${section(
+  return `<p>MOCK immutable snapshot. No real submission or permission has been loaded.</p><div class="ac-inspection"><div>${section("1. Store listing & approved artwork", `<div class="ac-art"><img src="/assets/admin/5502b1f39635e81d.png" alt="MOCK Orbit Hop icon" loading="lazy" decoding="async"><img src="/assets/admin/7e34a1cba619ef64.png" alt="MOCK Orbit Hop portrait artwork" loading="lazy" decoding="async"><img src="/assets/admin/106ae084f7a21bf2.png" alt="MOCK Orbit Hop landscape artwork" loading="lazy" decoding="async"></div><strong>Orbit Hop · Nova Pixel Studio · Action</strong><p>One-tap orbital platformer built in Unity for Seeker. No wagering, paid entry or Paint claims.</p>`)}${section(
     "2. Server-extracted APK identity",
     `${status("MOCK validation passed")}${properties([
       ["Package & version", "studio.novapixel.orbithop · v1.3.0 (code 13)"],
@@ -255,7 +255,7 @@ function assets() {
     ["bloom-keyart-v1.png", "keyArt (2:3)", "a6a5faea9eca1811.png", "Nova Pixel Studio", "Approved · Active", "Revoke asset approval"],
     ["tide-icon-v1.png", "icon (1:1)", "3ab54212212bde0c.png", "Coral Labs", "Pending review", "Approve asset"],
   ];
-  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file, owner, state, action]) => `<div class="ac-operation ac-operation-asset"><div class="ac-game"><img src="assets/admin/${file}" alt="" width="44" height="44"><div><strong>${name}</strong><small>MOCK owner: ${owner}</small></div></div><span>Role: ${role}</span>${status("MOCK " + state)}${disabled(action)}</div>`).join("")}`;
+  return `<div class="ac-heading"><p>MOCK curated serving assets for builder store listings.</p>${disabled("Register approved asset")}</div>${assets.map(([name, role, file, owner, state, action]) => `<div class="ac-operation ac-operation-asset"><div class="ac-game"><img src="/assets/admin/${file}" alt="" width="44" height="44" loading="lazy" decoding="async"><div><strong>${name}</strong><small>MOCK owner: ${owner}</small></div></div><span>Role: ${role}</span>${status("MOCK " + state)}${disabled(action)}</div>`).join("")}`;
 }
 function gates() {
   return `<p>Runtime switches are server controlled. This preview cannot change platform configuration.</p>${properties(
@@ -280,7 +280,7 @@ function sdk() {
   )}${section("Season lifecycle", "<p>The reward-eligible game roster must be prepared before season activation. This preview does not register games or activate a season.</p>" + disabled("Configure season"))}`;
 }
 function login(denied = false) {
-  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
 function formatBytes(bytes) {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0)
@@ -331,10 +331,10 @@ function liveActions(item, live) {
 }
 function liveLogin(live) {
   if (live.signedIn) {
-    return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Admin session active</h1><p>Your in-memory admin bearer token is active for this tab. Reloading the page clears the token.</p>${liveFeedback(live)}${link("queue", "Open live review queue")}<button type="button" data-admin-action="signout">Sign out</button><a href="#/dashboard">Return to Builder Studio</a></div>`;
+    return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Admin session active</h1><p>Your isolated admin bearer token is active for this tab. Signing out or HTTP 401 clears it immediately.</p>${liveFeedback(live)}${link("queue", "Open live review queue")}<button type="button" data-admin-action="signout">Sign out</button><a href="/dashboard">Return to Builder Studio</a></div>`;
   }
   const busy = Boolean(live.loading || live.busyKey);
-  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Tokens are kept in memory only, never saved to browser storage, and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="#/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Admin sessions stay isolated in this tab and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
 function liveQueue(live) {
   if (!live.signedIn) {
@@ -496,11 +496,11 @@ export function renderAdminConsole(page = "login", live = null) {
   const isLogin = ["login", "denied"].includes(current);
   const topRight =
     liveEnabled && live.signedIn
-      ? `<span>Live Admin session</span><button type="button" data-admin-action="signout">Sign out</button><a href="#/">Public site</a>`
-      : `<span>${liveEnabled ? "Live Admin origin" : "Read-only design preview"}</span><a href="#/">Public site</a>`;
+      ? `<span>Live Admin session</span><button type="button" data-admin-action="signout">Sign out</button><a href="/">Public site</a>`
+      : `<span>${liveEnabled ? "Live Admin origin" : "Read-only design preview"}</span><a href="/">Public site</a>`;
   const banner = liveEnabled
     ? live.signedIn
-      ? `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Live Admin Review API · M1-BE-05</strong><span>In-memory admin token active. Reloading this page clears your session.</span></div>`
+      ? `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Live Admin Review API · M1-BE-05</strong><span>Isolated admin tab session active. Sign out or HTTP 401 clears it immediately.</span></div>`
       : `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Live Admin Review API · Sign in required</strong><span>Enter an explicit admin bearer token on Admin Login. Builder sessions are isolated and never used.</span></div>`
     : `<div id="admin-dependency" class="ac-dependency" role="note"><strong>Proposed Admin API · Backend dependency</strong><span>MOCK preview only. No admin session, capability or live records. Privileged actions are disabled.</span></div>`;
   const heading = liveInspectRoute
@@ -508,5 +508,5 @@ export function renderAdminConsole(page = "login", live = null) {
     : current === "inspect" && gameKey === "tide"
       ? "Tide Tiles · Revision 1"
       : adminPages[current];
-  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="#/admin/login"><img class="ac-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE <span>/ Admin Console</span></a><div>${topRight}</div></header>${banner}${isLogin ? `<main id="main" tabindex="-1">${current === "login" && liveEnabled ? liveLogin(live) : login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="#/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${heading}</h1>${views[current]()}</main></div>`}</div>`;
+  return `<div class="ac-console"><header class="ac-top"><a class="ac-brand" href="/admin/login"><img class="ac-brand-logo" src="/assets/brand/azcade-logo.webp" alt="" width="24" height="24" decoding="async">AZCADE <span>/ Admin Console</span></a><div>${topRight}</div></header>${banner}${isLogin ? `<main id="main" tabindex="-1">${current === "login" && liveEnabled ? liveLogin(live) : login(current === "denied")}</main>` : `<div class="ac-layout"><details class="ac-mobile-nav"><summary>Admin navigation</summary><nav aria-label="Admin preview navigation">${sidebar.map(([id, label]) => link(id, label)).join("")}</nav></details><aside class="ac-sidebar"><p>OPERATIONS</p><nav aria-label="Admin navigation">${sidebar.map(([id, label]) => `<a href="/admin/${id}"${id === current ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav><p>GLOBAL PILOT STORAGE</p><small>[TBD] / 512 MiB</small></aside><main id="main" class="ac-main" tabindex="-1"><h1>${heading}</h1>${views[current]()}</main></div>`}</div>`;
 }

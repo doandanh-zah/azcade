@@ -26,11 +26,30 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import vm from "node:vm";
 import * as state from "./state.mjs";
-import { isBuilderOrigin } from "./builder-wallet.mjs";
+import { isBuilderOrigin, BUILDER_SESSION_KEY } from "./builder-wallet.mjs";
 import { createDraftWorkspace } from "./draft-workspace.mjs";
-const source = (
-  await readFile(new URL("./app.mjs", import.meta.url), "utf8")
-).replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g, "");
+
+const rawSource = await readFile(new URL("./app.mjs", import.meta.url), "utf8");
+const source = rawSource.replace(
+  /import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g,
+  "",
+);
+
+function createMemoryStorage(backing = new Map()) {
+  return {
+    backing,
+    getItem(key) {
+      return backing.has(key) ? backing.get(key) : null;
+    },
+    setItem(key, value) {
+      backing.set(key, String(value));
+    },
+    removeItem(key) {
+      backing.delete(key);
+    },
+  };
+}
+
 function portal({
   real = true,
   wallet = true,
@@ -43,6 +62,8 @@ function portal({
   origin = real
     ? "https://azcade-builder.vercel.app"
     : "https://preview.invalid",
+  initialUrl = "/dashboard",
+  sharedStorage = null,
 } = {}) {
   let active = false,
     ticks,
@@ -50,12 +71,14 @@ function portal({
     input,
     submits,
     changes,
+    popstate,
     hashchange,
     verifies = 0,
     privyLogins = 0,
     lastPrivyToken = null,
-    logouts = 0,
-    storageWrites = 0;
+    logouts = 0;
+  const loadedModules = [];
+  const storage = sharedStorage || createMemoryStorage();
   const screen = {
     querySelector: () => null,
     innerHTML: "",
@@ -67,11 +90,25 @@ function portal({
     },
   };
   const announcement = { textContent: "" };
-  const location = { origin, hash: "#/dashboard" };
-  const entries = [location.hash];
+  const initialParsed = new URL(initialUrl, origin);
+  const location = {
+    origin,
+    pathname: initialParsed.pathname,
+    search: initialParsed.search,
+    hash: initialParsed.hash,
+  };
+  const currentFull = () => `${location.pathname}${location.search}${location.hash}`;
+  const entries = [currentFull()];
   let entry = 0;
+  function applyUrl(nextUrl) {
+    const parsed = new URL(nextUrl, `${origin}${location.pathname}`);
+    location.pathname = parsed.pathname;
+    location.search = parsed.search;
+    location.hash = parsed.hash;
+  }
   const bodyClasses = new Set();
   const document = {
+    title: "",
     querySelector: (selector) =>
       selector === "#app"
         ? screen
@@ -94,13 +131,33 @@ function portal({
     crud: crud || { games: async () => ({ data: [] }) },
     signedIn: () => active,
     retryAt: () => (cooldown ? Date.now() + 60000 : 0),
+    restoreSession() {
+      const raw = storage.getItem(BUILDER_SESSION_KEY);
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed?.token || !parsed?.builder) return null;
+        if (parsed.expiresAt && Date.parse(parsed.expiresAt) <= Date.now()) {
+          storage.removeItem(BUILDER_SESSION_KEY);
+          return null;
+        }
+        active = true;
+        lastPrivyToken = parsed.builder.authMethod === "privy" ? parsed.token : null;
+        return { builder: parsed.builder, expiresAt: parsed.expiresAt ?? null };
+      } catch {
+        storage.removeItem(BUILDER_SESSION_KEY);
+        return null;
+      }
+    },
     signInWithPrivyToken(token) {
       privyLogins++;
       lastPrivyToken = token;
       if (failure) throw Error("invalid-token");
       active = true;
+      const builder = { id: "privy-session", wallet: "Privy", authMethod: "privy" };
+      storage.setItem(BUILDER_SESSION_KEY, JSON.stringify({ token, expiresAt: null, builder }));
       return {
-        builder: { id: "privy-session", wallet: "Privy", authMethod: "privy" },
+        builder,
         expiresAt: null,
       };
     },
@@ -108,11 +165,15 @@ function portal({
       verifies++;
       if (failure) throw Error("cancelled");
       active = true;
-      return { builder: { wallet: "1".repeat(32) } };
+      const builder = { wallet: "1".repeat(32), authMethod: "phantom" };
+      const expiresAt = new Date(Date.now() + 3600000).toISOString();
+      storage.setItem(BUILDER_SESSION_KEY, JSON.stringify({ token: "phantom-tok", expiresAt, builder }));
+      return { builder, expiresAt };
     },
     async logout() {
       active = false;
       lastPrivyToken = null;
+      storage.removeItem(BUILDER_SESSION_KEY);
       logouts++;
       if (failure || logoutFailure) throw Error("network");
       return logoutResult;
@@ -120,47 +181,49 @@ function portal({
   };
   let clipboardText = null;
   let clipboardFail = false;
-  const storageSpy = {
-    setItem() { storageWrites++; },
-    getItem() { return null; },
-    removeItem() {},
-  };
   const context = {
     history: {
-      replaceState(_a, _b, hash) {
-        location.hash = hash;
-        entries[entry] = hash;
+      replaceState(_a, _b, url) {
+        applyUrl(url);
+        entries[entry] = currentFull();
       },
-      pushState(_a, _b, hash) {
+      pushState(_a, _b, url) {
+        applyUrl(url);
         entries.splice(++entry);
-        entries.push(hash);
-        location.hash = hash;
+        entries.push(currentFull());
       },
     },
     FormData: function FormDataMock(form) {
       return Object.entries(form.values || {});
     },
-    renderStorePreview,
-    updateMetadataCounters,
-    renderStudio,
-    studioHeader,
-    studioLogin,
-    studioCreate,
-    renderAdminConsole,
-    adminApiBaseUrl,
-    isAdminOrigin,
-    createAdminClient,
-    createAdminController,
+    __azcadeLoadModule: async (specifier) => {
+      loadedModules.push(specifier);
+      const map = {
+        "./studio.mjs": { renderStudio, studioHeader, studioLogin, studioCreate },
+        "./draft-workspace.mjs": { createDraftWorkspace },
+        "./game-workspace.mjs": { renderStorePreview, updateMetadataCounters },
+        "./admin-console.mjs": { renderAdminConsole },
+        "./admin-client.mjs": {
+          adminApiBaseUrl,
+          isAdminOrigin,
+          createAdminClient,
+          createAdminController,
+        },
+      };
+      if (!map[specifier]) throw new Error(`Unknown lazy module: ${specifier}`);
+      return map[specifier];
+    },
     publicRoute,
     renderPublic,
     fetchPublicCatalog,
     PUBLIC_CATALOG_API_BASE,
     ...state,
-    createDraftWorkspace,
     document,
     location,
-    localStorage: storageSpy,
-    sessionStorage: storageSpy,
+    URL,
+    URLSearchParams,
+    localStorage: createMemoryStorage(),
+    sessionStorage: storage,
     navigator: {
       clipboard: {
         async writeText(value) {
@@ -170,7 +233,6 @@ function portal({
       },
     },
     Date,
-    URLSearchParams,
     setTimeout() {},
     setInterval(fn) {
       ticks = fn;
@@ -182,6 +244,7 @@ function portal({
         throw Error("unexpected API request");
       },
       addEventListener(type, fn) {
+        if (type === "popstate") popstate = fn;
         if (type === "hashchange") hashchange = fn;
       },
       scrollTo() {},
@@ -194,25 +257,54 @@ function portal({
     iconPaths: new Proxy({}, { get: () => ({ d: "" }) }),
   };
   vm.runInNewContext(source, context);
+  const flush = async () => {
+    for (let i = 0; i < 6; i++) await new Promise(setImmediate);
+  };
   return {
+    flush,
     html: () => screen.innerHTML,
     history: () => [...entries],
+    loadedModules: () => [...loadedModules],
+    storage: () => storage,
     async back() {
-      if (entry) { location.hash = entries[--entry]; await hashchange(); }
+      if (entry) {
+        applyUrl(entries[--entry]);
+        await popstate();
+        await flush();
+      }
     },
     async forward() {
-      if (entry + 1 < entries.length) { location.hash = entries[++entry]; await hashchange(); }
+      if (entry + 1 < entries.length) {
+        applyUrl(entries[++entry]);
+        await popstate();
+        await flush();
+      }
     },
-    owned: (id) => clicks({ target: { closest: (selector) =>
-      selector === "[data-owned-game]" ? { dataset: { ownedGame: id } } : null } }),
-
-    hash: () => location.hash,
+    owned: async (id) => {
+      await clicks({
+        target: {
+          closest: (selector) =>
+            selector === "[data-owned-game]" ? { dataset: { ownedGame: id } } : null,
+        },
+      });
+      await flush();
+    },
+    path: () => currentFull(),
     classes: () => [...bodyClasses].sort(),
     message: () => announcement.textContent,
-    editMetadata: (values) => input({ target: { closest: (selector) =>
-      selector === '[data-workspace-form="metadata"]' ? {
-        values, querySelector: () => null, querySelectorAll: () => [],
-      } : null } }),
+    editMetadata: (values) =>
+      input({
+        target: {
+          closest: (selector) =>
+            selector === '[data-workspace-form="metadata"]'
+              ? {
+                  values,
+                  querySelector: () => null,
+                  querySelectorAll: () => [],
+                }
+              : null,
+        },
+      }),
     typeName: (value) =>
       input({
         target: {
@@ -222,39 +314,88 @@ function portal({
           }),
         },
       }),
-    submitCreate: (name) =>
-      submits({
+    submitCreate: async (name) => {
+      await submits({
         preventDefault() {},
         target: {
-          closest: (sel) => sel === "[data-workspace-form]" ? ({
-            dataset: { workspaceForm: "create" },
-            values: { name },
-          }) : null,
+          closest: (sel) =>
+            sel === "[data-workspace-form]"
+              ? {
+                  dataset: { workspaceForm: "create" },
+                  values: { name },
+                }
+              : null,
         },
-      }),
-    navigate: (hash) => {
-      location.hash = hash;
-      context.render();
+      });
+      await flush();
     },
-    hashNavigate: async (hash) => {
-      location.hash = hash;
-      await hashchange();
+    navigate: async (url) => {
+      applyUrl(url);
+      await context.handleRouteChange();
+      await flush();
     },
-    workspace: (workspaceAction) =>
-      clicks({ target: { closest: (sel) => sel === "[data-workspace-action]" ? { dataset: { workspaceAction } } : null } }),
-    click: (action) =>
-      clicks({ target: { closest: (sel) => sel === "[data-action]" ? { dataset: { action } } : null } }),
-    adminClick: (adminAction, dataset = {}) =>
-      clicks({
+    routeNavigate: async (url) => {
+      applyUrl(url);
+      await context.handleRouteChange();
+      await flush();
+    },
+    clickLink: async (href, { metaKey = false, ctrlKey = false, target = "", button = 0 } = {}) => {
+      let prevented = false;
+      const anchor = {
+        getAttribute: (name) => (name === "href" ? href : null),
+        hasAttribute: () => false,
+        target,
+      };
+      await clicks({
+        button,
+        metaKey,
+        ctrlKey,
+        shiftKey: false,
+        altKey: false,
+        defaultPrevented: false,
+        preventDefault() {
+          prevented = true;
+        },
+        target: {
+          closest: (sel) => (sel === "a[href]" ? anchor : null),
+        },
+      });
+      await flush();
+      return { prevented };
+    },
+    workspace: async (workspaceAction) => {
+      await clicks({
+        target: {
+          closest: (sel) =>
+            sel === "[data-workspace-action]"
+              ? { dataset: { workspaceAction } }
+              : null,
+        },
+      });
+      await flush();
+    },
+    click: async (action) => {
+      await clicks({
+        target: {
+          closest: (sel) =>
+            sel === "[data-action]" ? { dataset: { action } } : null,
+        },
+      });
+      await flush();
+    },
+    adminClick: async (adminAction, dataset = {}) => {
+      await clicks({
         target: {
           closest: (selector) =>
             selector === "[data-admin-action]"
               ? { dataset: { adminAction, ...dataset } }
               : null,
         },
-      }),
-    adminSubmit: (adminForm, values = {}, dataset = {}) =>
-      submits({
+      });
+      await flush();
+    },
+    adminSubmit: async (adminForm, values = {}, dataset = {}) => {
+      await submits({
         preventDefault() {},
         target: {
           closest: (selector) =>
@@ -262,9 +403,11 @@ function portal({
               ? { dataset: { adminForm, ...dataset }, values }
               : null,
         },
-      }),
-    builderSubmit: (builderForm, values = {}) =>
-      submits({
+      });
+      await flush();
+    },
+    builderSubmit: async (builderForm, values = {}) => {
+      await submits({
         preventDefault() {},
         target: {
           closest: (selector) =>
@@ -272,7 +415,9 @@ function portal({
               ? { dataset: { builderForm }, values }
               : null,
         },
-      }),
+      });
+      await flush();
+    },
     copyValue: (copyValue, copyLabel = "Game ID", { fail = false } = {}) => {
       clipboardFail = fail;
       const btn = {
@@ -295,17 +440,97 @@ function portal({
       }),
     expire() {
       active = false;
+      storage.removeItem(BUILDER_SESSION_KEY);
       ticks();
     },
     force401() {
       active = false;
+      storage.removeItem(BUILDER_SESSION_KEY);
     },
     counts: () => ({ verifies, logouts }),
-    privyState: () => ({ privyLogins, lastPrivyToken, storageWrites }),
+    privyState: () => ({ privyLogins, lastPrivyToken }),
+    triggerHashChange: async (nextHash) => {
+      location.hash = nextHash;
+      if (hashchange) await hashchange();
+      await flush();
+    },
   };
 }
+
+test("app.mjs has zero static imports of heavy studio/workspace/admin modules", () => {
+  const staticImports = [...rawSource.matchAll(/^import\s+[\s\S]*?from\s+["']([^"']+)["'];/gm)].map(
+    (m) => m[1],
+  );
+  for (const forbidden of [
+    "./admin-console.mjs",
+    "./admin-client.mjs",
+    "./draft-workspace.mjs",
+    "./game-workspace.mjs",
+    "./game-workspace-views.mjs",
+    "./apk-upload.mjs",
+    "./studio.mjs",
+    "./owned-games.mjs",
+  ]) {
+    assert.ok(
+      !staticImports.includes(forbidden),
+      `app.mjs must lazy-load ${forbidden} via dynamic import()`,
+    );
+  }
+});
+
+test("clean History /URL navigation, legacy /#/path normalization, and lazy module caching", async () => {
+  // Boot on legacy hash URL /#/catalog -> normalizes via replaceState to /catalog with zero studio/admin imports
+  const page = portal({
+    real: false,
+    initialUrl: "/#/catalog",
+  });
+  await page.flush();
+  assert.equal(page.path(), "/catalog");
+  assert.deepEqual(page.loadedModules(), []);
+  assert.match(page.html(), /AZCADE Seeker Catalog/);
+
+  // Clicking an internal <a> intercepts via pushState
+  const clickGuide = await page.clickLink("/guide");
+  assert.equal(clickGuide.prevented, true);
+  assert.equal(page.path(), "/guide");
+  assert.match(page.html(), /Publishing Guide/);
+
+  // Modified clicks and _blank are NOT intercepted
+  const metaClick = await page.clickLink("/tools", { metaKey: true });
+  assert.equal(metaClick.prevented, false);
+  const blankClick = await page.clickLink("/tools", { target: "_blank" });
+  assert.equal(blankClick.prevented, false);
+
+  // In-page #waitlist anchor stays intact and is not rewritten to /waitlist
+  const home = portal({ real: false, initialUrl: "/#waitlist" });
+  await home.flush();
+  assert.equal(home.path(), "/#waitlist");
+  assert.match(home.html(), /id="waitlist"/);
+  const anchorClick = await home.clickLink("#waitlist");
+  assert.equal(anchorClick.prevented, false);
+
+  // Back/forward via popstate
+  await page.back();
+  assert.equal(page.path(), "/catalog");
+  await page.forward();
+  assert.equal(page.path(), "/guide");
+
+  // Navigating to /login lazy-loads studio modules once and caches them
+  await page.clickLink("/login");
+  assert.equal(page.path(), "/login");
+  assert.ok(page.loadedModules().includes("./studio.mjs"));
+  const countAfterFirstStudio = page.loadedModules().length;
+  await page.clickLink("/dashboard");
+  assert.equal(page.loadedModules().length, countAfterFirstStudio);
+
+  // Legacy hash change #/login normalizes cleanly
+  await page.triggerHashChange("#/studio");
+  assert.equal(page.path(), "/studio");
+});
+
 test("stable portal authenticates, hides mock data and revokes logout", async () => {
   const page = portal();
+  await page.flush();
   assert.match(page.html(), /Login/);
   await page.click("signin");
   assert.match(page.html(), /My games/);
@@ -319,6 +544,7 @@ test("stable portal authenticates, hides mock data and revokes logout", async ()
   assert.equal(page.counts().logouts, 1);
   assert.match(page.message(), /revoked/);
 });
+
 test("missing provider, cancellation and cooldown never become mock success", async () => {
   for (const options of [
     { wallet: false },
@@ -326,6 +552,7 @@ test("missing provider, cancellation and cooldown never become mock success", as
     { cooldown: true },
   ]) {
     const page = portal(options);
+    await page.flush();
     await page.click("signin");
     assert.doesNotMatch(
       page.html(),
@@ -341,26 +568,32 @@ test("missing provider, cancellation and cooldown never become mock success", as
       );
   }
 });
+
 test("session invalidation clears identity; preview stays explicitly mock", async () => {
   const page = portal();
+  await page.flush();
   await page.click("signin");
   page.expire();
   assert.match(page.html(), /session ended/);
   const demo = portal({ real: false });
+  await demo.flush();
   assert.match(demo.html(), /Login/);
   await demo.click("signin");
   assert.equal(demo.counts().verifies, 0);
   assert.match(demo.html(), /MOCK preview/);
 });
+
 test("logout claims revocation only with explicit server confirmation", async () => {
   for (const logoutResult of [null, {}, { data: { revoked: false } }]) {
     const page = portal({ logoutResult });
+    await page.flush();
     await page.click("signin");
     await page.click("logout");
     assert.equal(page.message(), "Signed out.");
     assert.doesNotMatch(page.html(), /Builder connected/);
   }
   const uncertain = portal({ logoutFailure: true });
+  await uncertain.flush();
   await uncertain.click("signin");
   await uncertain.click("logout");
   assert.match(uncertain.message(), /Server logout could not be confirmed/);
@@ -370,6 +603,7 @@ test("logout claims revocation only with explicit server confirmation", async ()
 test("custom domain uses real login and never falls back to mock on failed backend auth", async () => {
   for (const failure of [false, true]) {
     const page = portal({ origin: "https://azcade.zahdoan.space", failure });
+    await page.flush();
     await page.click("signin");
     assert.equal(page.counts().verifies, 1);
     assert.doesNotMatch(
@@ -383,27 +617,28 @@ test("custom domain uses real login and never falls back to mock on failed backe
 
 test("Studio routes keep their own meaning while preserving a named creation", async () => {
   const page = portal();
+  await page.flush();
   await page.click("signin");
   await page.workspace("new");
   page.typeName("Retained draft");
-  page.navigate("#/account");
+  await page.navigate("/account");
   assert.match(page.html(), /Account &amp; session|Account & session/);
   assert.doesNotMatch(page.html(), /Create a new game/);
-  page.navigate("#/dashboard");
+  await page.navigate("/dashboard");
   assert.match(page.html(), /No games yet/);
   assert.doesNotMatch(page.html(), /Create a new game/);
-  page.navigate("#/studio");
+  await page.navigate("/studio");
   assert.match(page.html(), /Studio overview/);
-  page.navigate("#/assets");
+  await page.navigate("/assets");
   assert.match(page.html(), /Studio assets &amp; team|Studio assets & team/);
-  page.navigate("#/analytics");
+  await page.navigate("/analytics");
   assert.match(page.html(), /Analytics &amp; payouts|Analytics & payouts/);
   await page.workspace("new");
   assert.match(page.html(), /Create a new game/);
   assert.match(page.html(), /value="Retained draft"/);
 });
 
-test("pending create keeps recovery notice and retry button on #/new after switching views", async () => {
+test("pending create keeps recovery notice and retry button on /new after switching views", async () => {
   const keys = [];
   let listCalls = 0;
   const createdGame = {
@@ -438,23 +673,24 @@ test("pending create keeps recovery notice and retry button on #/new after switc
       }),
     },
   });
+  await page.flush();
   await page.click("signin");
   assert.equal(listCalls, 1);
-  assert.equal(page.hash(), "#/studio");
+  assert.equal(page.path(), "/studio");
   await page.workspace("new");
   page.typeName("Pending Game");
   await page.submitCreate("Pending Game");
   assert.equal(keys.length, 1);
   assert.match(page.html(), /Retry same save/);
 
-  // Switch away to #/studio (calls drafts.list() which clears state.message)
-  await page.hashNavigate("#/studio");
+  // Switch away to /studio (calls drafts.list() which clears state.message)
+  await page.routeNavigate("/studio");
   assert.equal(listCalls, 2);
   assert.equal(keys.length, 1);
   assert.match(page.html(), /Retry same save/);
 
-  // Return to #/new: recovery notice and Retry same save must still be visible, with no auto-retry
-  await page.hashNavigate("#/new");
+  // Return to /new: recovery notice and Retry same save must still be visible, with no auto-retry
+  await page.routeNavigate("/new");
   assert.equal(keys.length, 1);
   assert.match(page.html(), /Create a new game/);
   assert.match(page.html(), /An earlier write is unconfirmed/);
@@ -464,13 +700,14 @@ test("pending create keeps recovery notice and retry button on #/new after switc
   await page.workspace("retry");
   assert.equal(keys.length, 2);
   assert.equal(keys[1], keys[0]);
-  assert.match(page.hash(), /^#\/game\/game-1\/rev-1\/overview$/);
+  assert.match(page.path(), /^\/game\/game-1\/rev-1\/overview$/);
   assert.doesNotMatch(page.html(), /A previous write is unconfirmed/);
 });
 
 test("admin routes preserve full tail route, isolate shells and make zero builder API calls", async () => {
   let crudCalls = 0;
   const page = portal({
+    initialUrl: "/",
     crud: new Proxy(
       {},
       {
@@ -481,52 +718,72 @@ test("admin routes preserve full tail route, isolate shells and make zero builde
       },
     ),
   });
+  await page.flush();
 
   // Public shell sets cs-page
-  await page.hashNavigate("#/");
   assert.deepEqual(page.classes(), ["cs-page"]);
 
   // Admin root and tail routes clear cs-page and make zero builder calls
-  await page.hashNavigate("#/admin");
+  await page.routeNavigate("/admin");
   assert.deepEqual(page.classes(), []);
   assert.match(page.html(), /Sign in as Reviewer or Publisher/);
   assert.equal(crudCalls, 0);
 
-  // Full tail route #/admin/inspect/tide preserves the tide game key
-  await page.hashNavigate("#/admin/inspect/tide");
+  // Full tail route /admin/inspect/tide preserves the tide game key
+  await page.routeNavigate("/admin/inspect/tide");
   assert.deepEqual(page.classes(), []);
   assert.match(page.html(), /Tide Tiles · Revision 1/);
   assert.doesNotMatch(page.html(), /Orbit Hop|studio\.novapixel\.orbithop/);
   assert.equal(crudCalls, 0);
 
   // Admin control and denied routes remain read-only with zero credentials or API calls
-  await page.hashNavigate("#/admin/control");
+  await page.routeNavigate("/admin/control");
   assert.match(page.html(), /Admin control center/);
-  await page.hashNavigate("#/admin/denied");
+  await page.routeNavigate("/admin/denied");
   assert.match(page.html(), /Access denied/);
   assert.doesNotMatch(page.html(), /Preview access denied/);
   assert.equal(crudCalls, 0);
   assert.deepEqual(page.counts(), { verifies: 0, logouts: 0 });
 
   // Returning to Builder Studio and Public leaves no stale shell classes
-  await page.hashNavigate("#/studio");
+  await page.routeNavigate("/studio");
   assert.deepEqual(page.classes(), []);
   assert.match(page.html(), /Login/);
-  await page.hashNavigate("#/");
+  await page.routeNavigate("/");
   assert.deepEqual(page.classes(), ["cs-page"]);
   assert.equal(crudCalls, 0);
 });
 
 function navigationFixture({ gameRead } = {}) {
   const reads = [];
-  const revisions = new Map(["a", "b"].map((id) => [id, {
-    id: "revision-" + id, gameId: id, submittedAt: null,
-    metadata: { name: "Game " + id, description: "", maker: null,
-      category: null, themeKey: null, icon: null, keyArt: null, screenshots: [] },
-    review: { state: "draft", decisions: [] }, artifact: null,
-  }]));
-  const game = (id) => ({ id, slug: id, draftRevisionId: "revision-" + id,
-    publishedRevisionId: null });
+  const revisions = new Map(
+    ["a", "b"].map((id) => [
+      id,
+      {
+        id: "revision-" + id,
+        gameId: id,
+        submittedAt: null,
+        metadata: {
+          name: "Game " + id,
+          description: "",
+          maker: null,
+          category: null,
+          themeKey: null,
+          icon: null,
+          keyArt: null,
+          screenshots: [],
+        },
+        review: { state: "draft", decisions: [] },
+        artifact: null,
+      },
+    ]),
+  );
+  const game = (id) => ({
+    id,
+    slug: id,
+    draftRevisionId: "revision-" + id,
+    publishedRevisionId: null,
+  });
   const crud = {
     games: async () => ({ data: [] }),
     game: async (id) => {
@@ -534,58 +791,68 @@ function navigationFixture({ gameRead } = {}) {
       if (gameRead) await gameRead(id);
       return { data: { game: game(id) } };
     },
-    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    metadataOptions: async () => ({
+      data: { categories: [], themeKeys: [], assets: [] },
+    }),
     revision: async (id) => ({ data: revisions.get(id), etag: '"opaque"' }),
-    review: async (id) => ({ data: { review: revisions.get(id).review, decisions: [] } }),
+    review: async (id) => ({
+      data: { review: revisions.get(id).review, decisions: [] },
+    }),
   };
   return { page: portal({ crud }), reads };
 }
 
 test("workspace screen changes retain browser Back and Forward entries without refetching a revision", async () => {
   const { page, reads } = navigationFixture();
+  await page.flush();
   await page.click("signin");
   await page.owned("a");
   await page.workspace("listing");
   page.editMetadata({ name: "Unsaved Game a", description: "Local edits" });
   await page.workspace("artwork");
-  assert.match(page.hash(), /\/artwork$/);
+  assert.match(page.path(), /\/artwork$/);
   await page.back();
   assert.match(page.html(), /Store listing/);
-  assert.match(page.hash(), /\/listing$/);
+  assert.match(page.path(), /\/listing$/);
   await page.back();
-  assert.match(page.hash(), /\/overview$/);
+  assert.match(page.path(), /\/overview$/);
   await page.forward();
   await page.forward();
   assert.match(page.html(), /Choose approved artwork/);
   assert.match(page.html(), /Unsaved Game a/);
   assert.equal(reads.length, 1);
   assert.deepEqual(page.history(), [
-    "#/studio", "#/game/a/revision-a/overview",
-    "#/game/a/revision-a/listing", "#/game/a/revision-a/artwork",
+    "/studio",
+    "/game/a/revision-a/overview",
+    "/game/a/revision-a/listing",
+    "/game/a/revision-a/artwork",
   ]);
   await page.workspace("builds");
   await page.workspace("builds-security");
   await page.back();
-  assert.match(page.hash(), /\/builds$/);
+  assert.match(page.path(), /\/builds$/);
   await page.workspace("review");
   await page.workspace("preflight");
   await page.back();
-  assert.match(page.hash(), /\/review$/);
+  assert.match(page.path(), /\/review$/);
 });
 
 test("latest browser destination wins when an earlier owned read is still pending", async () => {
   let release;
-  const held = new Promise((resolve) => { release = resolve; });
-  const { page, reads } = navigationFixture({
-    gameRead: (id) => id === "a" ? held : Promise.resolve(),
+  const held = new Promise((resolve) => {
+    release = resolve;
   });
+  const { page, reads } = navigationFixture({
+    gameRead: (id) => (id === "a" ? held : Promise.resolve()),
+  });
+  await page.flush();
   await page.click("signin");
   const opening = page.owned("a");
   await new Promise(setImmediate);
-  const latest = page.hashNavigate("#/game/b/revision-b/listing");
+  const latest = page.routeNavigate("/game/b/revision-b/listing");
   release();
   await Promise.all([opening, latest]);
-  assert.match(page.hash(), /b\/revision-b\/listing$/);
+  assert.match(page.path(), /b\/revision-b\/listing$/);
   assert.match(page.html(), /Game b/);
   assert.doesNotMatch(page.html(), /Game a/);
   assert.deepEqual(reads, ["a", "b"]);
@@ -594,16 +861,19 @@ test("latest browser destination wins when an earlier owned read is still pendin
 
 test("public navigation responds while a workspace read is waiting", async () => {
   let release;
-  const held = new Promise((resolve) => { release = resolve; });
+  const held = new Promise((resolve) => {
+    release = resolve;
+  });
   const { page } = navigationFixture({ gameRead: () => held });
+  await page.flush();
   await page.click("signin");
   const opening = page.owned("a");
   await new Promise(setImmediate);
-  await page.hashNavigate("#/catalog");
+  await page.routeNavigate("/catalog");
   assert.match(page.html(), /AZCADE Seeker Catalog/);
   release();
   await opening;
-  assert.equal(page.hash(), "#/catalog");
+  assert.equal(page.path(), "/catalog");
   assert.match(page.html(), /AZCADE Seeker Catalog/);
 });
 
@@ -614,7 +884,12 @@ test("canonical admin console is isolated from builder session and wires live 3-
   const page = portal({
     origin: "https://azcade.zahdoan.space",
     fetch: async (url, init) => {
-      requests.push({ url, method: init.method, auth: init.headers.Authorization, body: init.body });
+      requests.push({
+        url,
+        method: init.method,
+        auth: init.headers.Authorization,
+        body: init.body,
+      });
       if (url.endsWith("/v1/admin/reviews")) {
         return {
           ok: true,
@@ -681,19 +956,21 @@ test("canonical admin console is isolated from builder session and wires live 3-
       throw new Error(`Unexpected admin URL: ${url}`);
     },
   });
+  await page.flush();
 
   // Builder sign-in does NOT grant admin access
   await page.click("signin");
-  await page.hashNavigate("#/admin/queue");
+  await page.routeNavigate("/admin/queue");
   assert.match(page.html(), /Admin sign-in required/);
   assert.equal(requests.length, 0);
 
-  // Explicit admin token sign-in loads live queue
-  await page.hashNavigate("#/admin/login");
+  // Explicit admin token sign-in loads live queue and stores isolated admin session
+  await page.routeNavigate("/admin/login");
   await page.adminSubmit("signin", { token: "admin_secret_token" });
-  assert.equal(page.hash(), "#/admin/queue");
+  assert.equal(page.path(), "/admin/queue");
   assert.match(page.html(), /Orbit Hop/);
   assert.equal(requests[0].auth, "Bearer admin_secret_token");
+  assert.ok(page.storage().getItem("azcade.admin.session.v1"));
 
   // 3 buttons: Approve, Reject, Unpublish
   await page.adminClick("approve", { gameId, revisionId });
@@ -703,10 +980,11 @@ test("canonical admin console is isolated from builder session and wires live 3-
   await page.adminSubmit("unpublish", { reason: "Kill switch" }, { gameId });
   assert.match(page.message(), /Unpublished game/);
 
-  // Sign out clears in-memory admin token and loaded items
+  // Sign out clears isolated admin session and loaded items
   await page.adminClick("signout");
-  assert.equal(page.hash(), "#/admin/login");
+  assert.equal(page.path(), "/admin/login");
   assert.doesNotMatch(page.html(), /Orbit Hop/);
+  assert.equal(page.storage().getItem("azcade.admin.session.v1"), null);
 
   // Non-canonical origin stays read-only MOCK with zero network calls
   let previewCalls = 0;
@@ -717,55 +995,84 @@ test("canonical admin console is isolated from builder session and wires live 3-
       throw new Error("should not call fetch");
     },
   });
-  await preview.hashNavigate("#/admin/queue");
+  await preview.flush();
+  await preview.routeNavigate("/admin/queue");
   assert.match(preview.html(), /Proposed Admin API · Backend dependency/);
   assert.equal(previewCalls, 0);
 });
 
-test("canonical builder login supports in-memory Privy token sign-in and sign-out with zero storage persistence and non-canonical isolation", async () => {
+test("canonical builder login is Privy-first, persists across reload in sessionStorage, and wipes on Sign out or 401", async () => {
   let gamesCalls = 0;
+  const sharedStorage = createMemoryStorage();
+  const crud = {
+    games: async () => {
+      gamesCalls += 1;
+      return { data: [] };
+    },
+  };
   const page = portal({
     origin: "https://azcade.zahdoan.space",
-    crud: {
-      games: async () => {
-        gamesCalls += 1;
-        return { data: [] };
-      },
-    },
+    initialUrl: "/login",
+    sharedStorage,
+    crud,
   });
+  await page.flush();
 
-  await page.hashNavigate("#/login");
-  assert.match(page.html(), /Continue with Phantom/);
-  assert.match(page.html(), /Sign in with Privy token/);
-  assert.match(page.html(), /data-builder-form="privy-signin"/);
+  // Privy is primary login above divider; Phantom is secondary below
+  const loginHtml = page.html();
+  assert.match(loginHtml, /Continue with Privy/);
+  assert.match(loginHtml, /cmxu4163r002u0hjo296jixkf/);
+  assert.match(loginHtml, /Or continue with Solana wallet/);
+  assert.match(loginHtml, /Continue with Phantom/);
+  assert.match(loginHtml, /data-builder-form="privy-signin"/);
+  assert.ok(
+    loginHtml.indexOf("Continue with Privy") < loginHtml.indexOf("Or continue with Solana wallet"),
+  );
+  assert.ok(
+    loginHtml.indexOf("Or continue with Solana wallet") < loginHtml.indexOf("Continue with Phantom"),
+  );
 
-  // Reject whitespace/empty tokens without touching controller or storage
+  // Reject whitespace/empty tokens
   await page.builderSubmit("privy-signin", { token: "   " });
   assert.equal(page.privyState().privyLogins, 0);
   assert.match(page.message(), /valid Privy access token/i);
 
-  // Valid Privy token authenticates in-memory only and loads dashboard
+  // Valid Privy token authenticates, persists in sessionStorage, and navigates to /studio
   await page.builderSubmit("privy-signin", { token: "eyJhbGciOiJFUzI1NiJ9.payload.sig" });
   assert.equal(page.privyState().privyLogins, 1);
   assert.equal(page.privyState().lastPrivyToken, "eyJhbGciOiJFUzI1NiJ9.payload.sig");
-  assert.equal(page.privyState().storageWrites, 0);
+  assert.ok(sharedStorage.getItem(BUILDER_SESSION_KEY));
   assert.equal(gamesCalls, 1);
-  assert.equal(page.hash(), "#/studio");
+  assert.equal(page.path(), "/studio");
   assert.match(page.html(), /Privy session/);
 
-  await page.hashNavigate("#/account");
-  assert.match(page.html(), /Privy access token \(in-memory Bearer\)/);
+  // Simulated page reload restores Privy session automatically from sessionStorage
+  const reloaded = portal({
+    origin: "https://azcade.zahdoan.space",
+    initialUrl: "/studio",
+    sharedStorage,
+    crud,
+  });
+  await reloaded.flush();
+  assert.match(reloaded.html(), /Privy session/);
+  assert.match(reloaded.html(), /Studio overview/);
+  assert.equal(gamesCalls, 2);
 
-  // Sign out clears in-memory session
-  await page.click("logout");
-  assert.equal(page.privyState().lastPrivyToken, null);
-  assert.equal(page.privyState().storageWrites, 0);
-  assert.match(page.html(), /Login to AZCADE/);
+  await reloaded.routeNavigate("/account");
+  assert.match(reloaded.html(), /Privy JWT Bearer \(cmxu4163r002u0hjo296jixkf\)/);
 
-  // 401 during initial games read clears Privy session immediately
+  // Sign out wipes sessionStorage immediately
+  await reloaded.click("logout");
+  assert.equal(sharedStorage.getItem(BUILDER_SESSION_KEY), null);
+  assert.match(reloaded.html(), /Login to AZCADE/);
+
+  // 401 during initial games read clears Privy session and sessionStorage immediately
+  const rejectedStorage = createMemoryStorage();
   let rejectedPage;
   rejectedPage = portal({
     origin: "https://azcade.zahdoan.space",
+    initialUrl: "/login",
+    sharedStorage: rejectedStorage,
     crud: {
       games: async () => {
         rejectedPage.force401();
@@ -773,22 +1080,23 @@ test("canonical builder login supports in-memory Privy token sign-in and sign-ou
       },
     },
   });
-  await rejectedPage.hashNavigate("#/login");
+  await rejectedPage.flush();
   await rejectedPage.builderSubmit("privy-signin", { token: "expired.jwt.token" });
   assert.match(rejectedPage.message(), /rejected/i);
   assert.match(rejectedPage.html(), /Login to AZCADE/);
-  assert.equal(rejectedPage.privyState().storageWrites, 0);
+  assert.equal(rejectedStorage.getItem(BUILDER_SESSION_KEY), null);
 
   // Non-canonical origin hides Privy token form and makes zero network calls
   let previewCalls = 0;
   const preview = portal({
     real: false,
+    initialUrl: "/login",
     fetch: async () => {
       previewCalls += 1;
       throw new Error("unexpected fetch on non-canonical origin");
     },
   });
-  await preview.hashNavigate("#/login");
+  await preview.flush();
   assert.doesNotMatch(preview.html(), /data-builder-form="privy-signin"/);
   await preview.builderSubmit("privy-signin", { token: "ignored.token" });
   assert.equal(preview.privyState().privyLogins, 0);
@@ -797,12 +1105,15 @@ test("canonical builder login supports in-memory Privy token sign-in and sign-ou
 
 test("Settings copy action copies Game ID with honest clipboard feedback", async () => {
   const page = portal({ origin: "https://azcade.zahdoan.space" });
+  await page.flush();
   const ok = await page.copyValue("11111111-1111-4111-8111-111111111111", "Game ID");
   assert.equal(ok.buttonText, "Copied");
   assert.equal(ok.clipboardText, "11111111-1111-4111-8111-111111111111");
   assert.equal(page.message(), "Game ID copied");
 
-  const denied = await page.copyValue("11111111-1111-4111-8111-111111111111", "Game ID", { fail: true });
+  const denied = await page.copyValue("11111111-1111-4111-8111-111111111111", "Game ID", {
+    fail: true,
+  });
   assert.equal(denied.buttonText, "Copy failed");
   assert.match(page.message(), /Could not access clipboard/);
 });

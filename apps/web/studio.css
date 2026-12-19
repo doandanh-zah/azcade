@@ -598,24 +598,58 @@
 .st-login:not(.st-create) .st-social > p {
   margin-bottom: var(--web-dimension-n20);
 }
-.st-privy-details {
-  border-top: var(--web-dimension-hairline) solid var(--web-color-border);
-  padding-top: var(--web-dimension-n16);
+.st-privy-primary {
+  display: grid;
+  gap: var(--web-dimension-n12);
+  padding: var(--web-dimension-n16);
+  border: var(--web-dimension-hairline) solid var(--web-color-border);
+  border-radius: var(--web-dimension-n12);
+  background: var(--web-color-background);
 }
-.st-privy-details summary {
-  cursor: pointer;
-  font-size: var(--web-dimension-n13);
-  font-weight: 600;
-  color: var(--web-color-text-primary);
+.st-privy-head h2 {
+  margin: 0 0 var(--web-dimension-n4);
+}
+.st-privy-head p,
+.st-privy-note,
+.st-wallet-secondary p {
+  margin: 0;
+}
+.st-privy-head code {
+  font-family: var(--web-type-mono);
+  font-size: var(--web-dimension-n11);
+}
+.st-privy-methods {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--web-dimension-n8);
 }
 .st-privy-form {
   display: grid;
   gap: var(--web-dimension-n12);
-  margin-top: var(--web-dimension-n12);
+  margin-top: var(--web-dimension-n4);
 }
 .st-privy-form p {
   margin: 0;
 }
-.st-privy-form button {
+.st-privy-form button,
+.st-wallet-secondary button {
   width: 100%;
+}
+.st-divider {
+  display: flex;
+  align-items: center;
+  gap: var(--web-dimension-n12);
+  color: var(--web-color-text-secondary);
+  font-size: var(--web-dimension-n12);
+}
+.st-divider::before,
+.st-divider::after {
+  content: "";
+  flex: 1;
+  height: var(--web-dimension-hairline);
+  background: var(--web-color-border);
+}
+.st-wallet-secondary {
+  display: grid;
+  gap: var(--web-dimension-n12);
 }

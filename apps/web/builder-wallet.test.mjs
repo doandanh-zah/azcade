@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { base58, builderOrigin, isBuilderOrigin, createBuilderWalletController, discoverBuilderWallets } from './builder-wallet.mjs';
+import { base58, builderOrigin, isBuilderOrigin, createBuilderWalletController, discoverBuilderWallets, BUILDER_SESSION_KEY, PRIVY_APP_ID } from './builder-wallet.mjs';
 
 const address = '11111111111111111111111111111111';
 function fixture({ change = '', rate = null, origin = builderOrigin, challengeOrigin = origin } = {}) {
@@ -169,4 +169,52 @@ test('cross-origin domain and URI challenges cannot be signed on either portal',
     assert.equal(f.signed, undefined);
     assert.equal(f.verified, false);
   }
+});
+
+test('builder session persists in sessionStorage across reload and wipes on logout, 401, or expiry', async () => {
+  assert.equal(PRIVY_APP_ID, 'cmxu4163r002u0hjo296jixkf');
+  const store = new Map();
+  const storage = {
+    getItem: (key) => store.get(key) ?? null,
+    setItem: (key, value) => store.set(key, String(value)),
+    removeItem: (key) => store.delete(key),
+  };
+  let clock = Date.parse('2026-12-19T00:00:00Z');
+  let return401 = false;
+  const mockFetch = async () => {
+    if (return401) return new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED' } }), { status: 401 });
+    return Response.json([]);
+  };
+
+  // Privy sign-in persists to sessionStorage
+  const c1 = createBuilderWalletController({ origin: builderOrigin, fetch: mockFetch, now: () => clock, storage });
+  c1.signInWithPrivyToken('eyJ.privy.token', { expiresAt: new Date(clock + 600000).toISOString() });
+  assert.ok(store.has(BUILDER_SESSION_KEY));
+
+  // Simulated reload with a new controller restores the session
+  const c2 = createBuilderWalletController({ origin: builderOrigin, fetch: mockFetch, now: () => clock + 1000, storage });
+  const restored = c2.restoreSession();
+  assert.equal(restored?.builder?.authMethod, 'privy');
+  assert.equal(c2.signedIn(), true);
+
+  // HTTP 401 immediately wipes sessionStorage
+  return401 = true;
+  await assert.rejects(() => c2.crud.games());
+  assert.equal(c2.signedIn(), false);
+  assert.equal(store.has(BUILDER_SESSION_KEY), false);
+
+  // Expiry wipes sessionStorage on restore
+  return401 = false;
+  c2.signInWithPrivyToken('eyJ.short.lived', { expiresAt: new Date(clock + 5000).toISOString() });
+  assert.equal(store.has(BUILDER_SESSION_KEY), true);
+  clock += 10000;
+  const c3 = createBuilderWalletController({ origin: builderOrigin, fetch: mockFetch, now: () => clock, storage });
+  assert.equal(c3.restoreSession(), null);
+  assert.equal(store.has(BUILDER_SESSION_KEY), false);
+
+  // Explicit logout wipes sessionStorage immediately
+  c3.signInWithPrivyToken('eyJ.logout.test');
+  assert.equal(store.has(BUILDER_SESSION_KEY), true);
+  await c3.logout();
+  assert.equal(store.has(BUILDER_SESSION_KEY), false);
 });

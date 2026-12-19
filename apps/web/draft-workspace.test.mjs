@@ -63,12 +63,12 @@ test('new workspace sections navigate cleanly and update destination route',asyn
  const {model}=fixture();await model.open('game');
  for(const sec of ['pricing','builds','sdk','review','publication','settings']){
   model.action(sec);
-  assert.equal(model.destination(),`#/game/game/revision/${sec}`);
+  assert.equal(model.destination(),`/game/game/revision/${sec}`);
  }
- model.action('builds-upload');assert.equal(model.destination(),'#/game/game/revision/builds');
- model.action('builds-security');assert.equal(model.destination(),'#/game/game/revision/builds');
- model.action('preflight');assert.equal(model.destination(),'#/game/game/revision/review');
- model.action('back');assert.equal(model.destination(),'#/dashboard');
+ model.action('builds-upload');assert.equal(model.destination(),'/game/game/revision/builds');
+ model.action('builds-security');assert.equal(model.destination(),'/game/game/revision/builds');
+ model.action('preflight');assert.equal(model.destination(),'/game/game/revision/review');
+ model.action('back');assert.equal(model.destination(),'/dashboard');
 });
 
 test('owner artwork picker toggles assets from registry only and stays immutable on submitted revisions',async()=>{

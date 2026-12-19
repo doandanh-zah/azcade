@@ -121,13 +121,22 @@ export async function fetchPublicCatalog({
   return { games };
 }
 
-const a = (path, label, kind = '') => `<a class="cs-link ${kind}" href="#/${path}"${kind.includes('cs-current') ? ' aria-current="page"' : ''}>${label}</a>`;
-const img = (file, alt = '', cls = '') => `<img class="${cls}" src="assets/clean-studio/${file}" alt="${alt}" loading="lazy">`;
+const a = (path, label, kind = '') => `<a class="cs-link ${kind}" href="/${path}"${kind.includes('cs-current') ? ' aria-current="page"' : ''}>${label}</a>`;
+const img = (file, alt = '', cls = '') => `<img class="${cls}" src="/assets/clean-studio/${file}" alt="${alt}" loading="lazy" decoding="async">`;
 const dot = (label, live = false) => `<span class="cs-status">${img(live ? '7f93892a4ec36d2b.svg' : 'bd9f41204ca519e2.svg')} ${label}</span>`;
 
 export const publicRoutes = new Set(['home', 'catalog', 'guide', 'tools', 'reference']);
-export function publicRoute(hash) {
-  const [path, query] = hash.replace(/^#\/?/, '').split('?');
+export function publicRoute(input = '/') {
+  const raw = String(input ?? '/');
+  const [beforeHash, hashPart = ''] = raw.split('#');
+  let target = beforeHash;
+  if (hashPart.startsWith('/')) {
+    target = hashPart;
+  } else if (hashPart === 'waitlist' && (!beforeHash || beforeHash === '/')) {
+    return { page: 'home', section: 'waitlist', text: '' };
+  }
+  const [rawPath, query = ''] = target.split('?');
+  const path = rawPath.replace(/^\/+/, '').replace(/\/+$/, '');
   const params = new URLSearchParams(query);
   if (path === '') return { page: 'home', section: '', text: '' };
   if (path === 'waitlist') return { page: 'home', section: 'waitlist', text: '' };
@@ -146,16 +155,16 @@ export const publicGames = [
   ['Rune Runner', 'Strategy', '1.1.0', '14d762fe5098e562.png', 'f5a1b6683fdb00a6.png'],
 ];
 
-const brandLogo = '<img class="cs-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">';
+const brandLogo = '<img class="cs-brand-logo" src="/assets/brand/azcade-logo.webp" alt="" width="24" height="24" decoding="async">';
 
 function nav(page) {
   const links = [['', 'Overview'], ['catalog', 'Catalog'], ['tools', 'Tools & APK'], ['guide', 'Guide'], ['reference', 'API & SDK'], ['admin', 'Admin']];
   const items = links.map(([href, label]) => a(href, label, (href || 'home') === page ? 'cs-current' : '')).join('');
-  return `<header class="cs-header"><a class="cs-brand" href="#/">${brandLogo}AZCADE</a><nav class="cs-desktop-nav" aria-label="Public navigation">${items}</nav><details class="cs-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">${items}</nav></details>${a('dashboard', 'Builder Login', 'cs-primary')}</header>`;
+  return `<header class="cs-header"><a class="cs-brand" href="/">${brandLogo}AZCADE</a><nav class="cs-desktop-nav" aria-label="Public navigation">${items}</nav><details class="cs-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">${items}</nav></details>${a('dashboard', 'Builder Login', 'cs-primary')}</header>`;
 }
 
 function footer() {
-  return `<footer class="cs-footer"><div class="cs-footer-grid"><div><a class="cs-brand" href="#/">${brandLogo}AZCADE</a><p>Mobile game publishing & catalog platform for the Solana Seeker ecosystem.</p>${dot('Network: solana:devnet · Stage 1 Pilot', true)}</div><div><h3>PLATFORM</h3>${a('', 'Overview')}${a('catalog', 'Catalog preview (MOCK)')}${a('tools', 'Tools & APK specs')}${a('guide', 'Publishing guide')}</div><div><h3>PORTALS</h3>${a('dashboard', 'Builder Portal')}${a('admin', 'Admin Operations')}${a('guide?section=session', 'Account & session policy')}</div><div><h3>POLICY & SCOPE</h3>${a('guide?section=apk', 'Stage 1 APK Pilot rules')}${a('guide?section=rights', 'Owner consent & rights')}${a('guide?section=later', 'Stage 2 roadmap')}${a('guide?section=publication', 'Solana dApp Store separation')}</div></div><div class="cs-footer-bottom"><span>AZCADE · Sample games and catalog counts are MOCK until pilot activation.</span><span>No tradable project token · Paint is non-transferable (Stage 2)</span></div></footer>`;
+  return `<footer class="cs-footer"><div class="cs-footer-grid"><div><a class="cs-brand" href="/">${brandLogo}AZCADE</a><p>Mobile game publishing & catalog platform for the Solana Seeker ecosystem.</p>${dot('Network: solana:devnet · Stage 1 Pilot', true)}</div><div><h3>PLATFORM</h3>${a('', 'Overview')}${a('catalog', 'Catalog preview (MOCK)')}${a('tools', 'Tools & APK specs')}${a('guide', 'Publishing guide')}</div><div><h3>PORTALS</h3>${a('dashboard', 'Builder Portal')}${a('admin', 'Admin Operations')}${a('guide?section=session', 'Account & session policy')}</div><div><h3>POLICY & SCOPE</h3>${a('guide?section=apk', 'Stage 1 APK Pilot rules')}${a('guide?section=rights', 'Owner consent & rights')}${a('guide?section=later', 'Stage 2 roadmap')}${a('guide?section=publication', 'Solana dApp Store separation')}</div></div><div class="cs-footer-bottom"><span>AZCADE · Sample games and catalog counts are MOCK until pilot activation.</span><span>No tradable project token · Paint is non-transferable (Stage 2)</span></div></footer>`;
 }
 
 function games(items, catalogView = false) {
@@ -169,10 +178,10 @@ function liveGameCard(game) {
   const safeSlug = escapeHtml(game.id);
   const safeDesc = escapeHtml(game.description);
   const art = game.keyArtUrl
-    ? `<img class="cs-game-art" src="${escapeHtml(game.keyArtUrl)}" alt="${safeName} key art" loading="lazy">`
+    ? `<img class="cs-game-art" src="${escapeHtml(game.keyArtUrl)}" alt="${safeName} key art" loading="lazy" decoding="async">`
     : '<div class="cs-game-art cs-game-art-empty" aria-hidden="true"></div>';
   const iconMarkup = game.iconUrl
-    ? `<img class="cs-game-icon" src="${escapeHtml(game.iconUrl)}" alt="" loading="lazy">`
+    ? `<img class="cs-game-icon" src="${escapeHtml(game.iconUrl)}" alt="" loading="lazy" decoding="async">`
     : '<div class="cs-game-icon cs-game-icon-empty" aria-hidden="true"></div>';
   return `<article class="cs-game" data-game-slug="${safeSlug}">${art}<div class="cs-game-meta">${iconMarkup}<div><h3>${safeName}</h3><p>${safeCategory} · ${safeMaker}</p></div><span class="cs-mono">Android APK</span></div>${safeDesc ? `<p class="cs-game-desc">${safeDesc}</p>` : ''}</article>`;
 }
@@ -236,7 +245,7 @@ function catalog(section, options = {}) {
 }
 
 const guideSections = [
-  ['session', '1. Sign in with Phantom (Live today)', 'Approve an offchain sign-in message on solana:devnet. No SOL, transaction or Seeker Genesis Token is required. Sessions stay in browser memory for one hour. Reloading requires a fresh Login.'],
+  ['session', '1. Sign in with Privy or Phantom (Live today)', 'Sign in with Privy or approve an offchain Phantom sign-in message on solana:devnet. No SOL, transaction or Seeker Genesis Token is required. Sessions last one hour, persist in this browser tab across reloads, and clear on Sign out, expiry, or 401.'],
   ['listing', '2. Create & edit your store draft (Live today)', 'Start with a game name, then add description, maker, category, store theme and approved artwork. Incomplete drafts can be saved. An empty approved-artwork registry stays empty.'],
   ['apk', '3. Upload signed Android APK (Stage 1 Pilot)', 'Pilot cap: 50 MiB. Upload is not enabled yet. Keep your signing key private. Package, hash, version and signing certificate must be verified from stored APK bytes.'],
   ['review', '4. Review & revisions (Stage 1 Pilot)', 'Submission is not enabled yet. Submitted revisions are immutable. Requested changes create a new revision, retaining the previous feedback.'],
@@ -246,7 +255,7 @@ const guideSections = [
 ];
 
 function guide() {
-  return `<main id="main" tabindex="-1" class="cs-content cs-guide"><nav aria-label="Guide contents"><h3>GUIDE</h3><a href="#/guide">Pilot overview</a>${guideSections.map(([id, title]) => a(`guide?section=${id}`, title)).join('')}</nav><article><h1>Publishing Guide</h1><p class="cs-lead">One clean guide for the Stage 1 Android/Unity catalog pilot. Paint, payments and Solana dApp Store approval are not required here.</p>${guideSections.map(([id, title, body]) => `<section id="guide-${id}"><h2>${title}</h2><p>${body}</p></section>`).join('')}<div class="cs-actions">${a('dashboard', 'Open Builder Login', 'cs-primary')}${a('', '← Back to Overview')}</div></article></main>`;
+  return `<main id="main" tabindex="-1" class="cs-content cs-guide"><nav aria-label="Guide contents"><h3>GUIDE</h3><a href="/guide">Pilot overview</a>${guideSections.map(([id, title]) => a(`guide?section=${id}`, title)).join('')}</nav><article><h1>Publishing Guide</h1><p class="cs-lead">One clean guide for the Stage 1 Android/Unity catalog pilot. Paint, payments and Solana dApp Store approval are not required here.</p>${guideSections.map(([id, title, body]) => `<section id="guide-${id}"><h2>${title}</h2><p>${body}</p></section>`).join('')}<div class="cs-actions">${a('dashboard', 'Open Builder Login', 'cs-primary')}${a('', '← Back to Overview')}</div></article></main>`;
 }
 
 function tools() {
