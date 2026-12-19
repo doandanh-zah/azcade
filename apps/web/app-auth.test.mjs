@@ -9,6 +9,12 @@ import {
   studioCreate,
 } from "./studio.mjs";
 import { renderAdminConsole } from "./admin-console.mjs";
+import {
+  adminApiBaseUrl,
+  isAdminOrigin,
+  createAdminClient,
+  createAdminController,
+} from "./admin-client.mjs";
 import { publicRoute, renderPublic } from "./public-pages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
@@ -28,6 +34,7 @@ function portal({
   logoutResult = { data: { revoked: true } },
   logoutFailure = false,
   crud = null,
+  fetch: customFetch = null,
   origin = real
     ? "https://azcade-builder.vercel.app"
     : "https://preview.invalid",
@@ -112,6 +119,10 @@ function portal({
     studioLogin,
     studioCreate,
     renderAdminConsole,
+    adminApiBaseUrl,
+    isAdminOrigin,
+    createAdminClient,
+    createAdminController,
     publicRoute,
     renderPublic,
     ...state,
@@ -126,7 +137,8 @@ function portal({
     },
     requestAnimationFrame() {},
     window: {
-      fetch() {
+      fetch(...args) {
+        if (customFetch) return customFetch(...args);
         throw Error("unexpected API request");
       },
       addEventListener(type, fn) {
@@ -192,6 +204,25 @@ function portal({
       clicks({ target: { closest: () => ({ dataset: { workspaceAction } }) } }),
     click: (action) =>
       clicks({ target: { closest: () => ({ dataset: { action } }) } }),
+    adminClick: (adminAction, dataset = {}) =>
+      clicks({
+        target: {
+          closest: (selector) =>
+            selector === "[data-admin-action]"
+              ? { dataset: { adminAction, ...dataset } }
+              : null,
+        },
+      }),
+    adminSubmit: (adminForm, values = {}, dataset = {}) =>
+      submits({
+        preventDefault() {},
+        target: {
+          closest: (selector) =>
+            selector === "[data-admin-form]"
+              ? { dataset: { adminForm, ...dataset }, values }
+              : null,
+        },
+      }),
     expire() {
       active = false;
       ticks();
@@ -500,4 +531,119 @@ test("public navigation responds while a workspace read is waiting", async () =>
   await opening;
   assert.equal(page.hash(), "#/catalog");
   assert.match(page.html(), /AZCADE Seeker Catalog/);
+});
+
+test("canonical admin console is isolated from builder session and wires live 3-button flows while non-canonical stays read-only MOCK", async () => {
+  const gameId = "11111111-1111-4111-8111-111111111111";
+  const revisionId = "22222222-2222-4222-8222-222222222222";
+  const requests = [];
+  const page = portal({
+    origin: "https://azcade.zahdoan.space",
+    fetch: async (url, init) => {
+      requests.push({ url, method: init.method, auth: init.headers.Authorization, body: init.body });
+      if (url.endsWith("/v1/admin/reviews")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            items: [
+              {
+                gameId,
+                slug: "orbit-hop",
+                revisionId,
+                version: 2,
+                reviewState: "inReview",
+                metadata: { name: "Orbit Hop" },
+                submittedAt: "2026-12-19T00:00:00.000Z",
+                isPublished: true,
+                publishedRevisionId: revisionId,
+                artifact: {
+                  id: "33333333-3333-4333-8333-333333333333",
+                  objectKey: "games/orbit-hop/v2.apk",
+                  byteLength: 2048,
+                  sha256: "c".repeat(64),
+                  status: "uploaded",
+                },
+                latestReason: null,
+                updatedAt: "2026-12-19T01:00:00.000Z",
+              },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith("/approve")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            gameId,
+            revisionId,
+            publishedRevisionId: revisionId,
+            status: "published",
+            version: 2,
+          }),
+        };
+      }
+      if (url.endsWith("/reject")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            gameId,
+            revisionId,
+            status: "changesRequested",
+            reason: "Needs fix",
+            version: 2,
+          }),
+        };
+      }
+      if (url.endsWith("/unpublish")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ gameId, status: "unpublished" }),
+        };
+      }
+      throw new Error(`Unexpected admin URL: ${url}`);
+    },
+  });
+
+  // Builder sign-in does NOT grant admin access
+  await page.click("signin");
+  await page.hashNavigate("#/admin/queue");
+  assert.match(page.html(), /Admin sign-in required/);
+  assert.equal(requests.length, 0);
+
+  // Explicit admin token sign-in loads live queue
+  await page.hashNavigate("#/admin/login");
+  await page.adminSubmit("signin", { token: "admin_secret_token" });
+  assert.equal(page.hash(), "#/admin/queue");
+  assert.match(page.html(), /Orbit Hop/);
+  assert.equal(requests[0].auth, "Bearer admin_secret_token");
+
+  // 3 buttons: Approve, Reject, Unpublish
+  await page.adminClick("approve", { gameId, revisionId });
+  assert.match(page.message(), /Approved and published/);
+  await page.adminSubmit("reject", { reason: "Needs fix" }, { gameId, revisionId });
+  assert.match(page.message(), /Rejected revision/);
+  await page.adminSubmit("unpublish", { reason: "Kill switch" }, { gameId });
+  assert.match(page.message(), /Unpublished game/);
+
+  // Sign out clears in-memory admin token and loaded items
+  await page.adminClick("signout");
+  assert.equal(page.hash(), "#/admin/login");
+  assert.doesNotMatch(page.html(), /Orbit Hop/);
+
+  // Non-canonical origin stays read-only MOCK with zero network calls
+  let previewCalls = 0;
+  const preview = portal({
+    real: false,
+    fetch: async () => {
+      previewCalls += 1;
+      throw new Error("should not call fetch");
+    },
+  });
+  await preview.hashNavigate("#/admin/queue");
+  assert.match(preview.html(), /Proposed Admin API · Backend dependency/);
+  assert.equal(previewCalls, 0);
 });

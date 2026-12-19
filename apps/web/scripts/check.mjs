@@ -8,6 +8,7 @@ if (tokenCheck.status) process.exit(tokenCheck.status);
 for (const file of [
   "public-pages.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs",
   "studio.mjs",
+  "admin-client.mjs",
   "admin-console.mjs",
   "owned-games.mjs",
   "app.mjs",
@@ -29,7 +30,7 @@ for (const match of css.matchAll(/var\((--[\w-]+)\)/g))
   if (!tokenCSS.includes(`${match[1]}:`))
     throw new Error(`Unknown token ${match[1]}`);
 if (/#[0-9a-f]{3,8}\b/i.test(css)) throw new Error("Use color tokens");
-for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "public.css", "studio.mjs", "workspace.css", "game-workspace.mjs", "game-workspace-views.mjs", "draft-workspace.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "studio.css", "state.mjs"]) {
+for (const file of ["index.html", "app.mjs", "styles.css", "public-pages.mjs", "public.css", "studio.mjs", "workspace.css", "game-workspace.mjs", "game-workspace-views.mjs", "draft-workspace.mjs", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "studio.css", "state.mjs"]) {
   if (/[\u2013\u2014]/.test(await readFile(resolve(root, file), "utf8")))
     throw new Error(`Long dash in ${file}`);
 }
@@ -44,6 +45,7 @@ for (const file of [
   "assets/store/comet-courier-keyArt.png",
   "assets/store/block-bloom-icon.png",
   "assets/admin/5502b1f39635e81d.png",
+  "admin-client.mjs",
   "admin-console.mjs",
   "admin.css",
   "workspace.css",
@@ -53,7 +55,7 @@ for (const file of [
   await access(resolve(root, "dist", file));
 const result = spawnSync(
   process.execPath,
-  ["--test", resolve(root,"studio.test.mjs"), resolve(root,"admin-console.test.mjs"), resolve(root,"owned-games.test.mjs"), resolve(root,"public-pages.test.mjs"), resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
+  ["--test", resolve(root,"studio.test.mjs"), resolve(root,"admin-client.test.mjs"), resolve(root,"admin-console.test.mjs"), resolve(root,"owned-games.test.mjs"), resolve(root,"public-pages.test.mjs"), resolve(root, "draft-workspace.test.mjs"), resolve(root, "game-workspace.test.mjs"), resolve(root, "state.test.mjs"), resolve(root, "server.test.mjs"), resolve(root, "builder-client.test.mjs"), resolve(root, "builder-wallet.test.mjs"), resolve(root, "app-auth.test.mjs")],
   { stdio: "inherit" },
 );
 if (result.status) process.exit(result.status);

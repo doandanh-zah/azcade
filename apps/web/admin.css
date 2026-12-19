@@ -505,3 +505,66 @@
 .ac-main:focus {
   outline: none;
 }
+.ac-top button {
+  background: transparent;
+  color: var(--web-color-admin-text);
+  border-color: var(--web-color-onDarkMuted);
+  cursor: pointer;
+}
+.ac-banner {
+  padding: var(--spacing-5) var(--spacing-6);
+  border: var(--web-dimension-hairline) solid var(--web-color-border);
+  border-radius: var(--spacing-3);
+  margin: var(--spacing-5) 0;
+  background: var(--web-color-background);
+}
+.ac-banner-ok {
+  border-color: var(--web-color-success);
+  color: var(--web-color-text-primary);
+}
+.ac-banner-error {
+  border-color: var(--web-color-danger);
+  color: var(--web-color-danger);
+}
+.ac-live-card {
+  padding: var(--spacing-7);
+  border: var(--web-dimension-hairline) solid var(--web-color-border);
+  border-radius: var(--radius-card);
+  background: var(--web-color-background);
+  margin-top: var(--spacing-6);
+}
+.ac-live-controls {
+  display: grid;
+  gap: var(--spacing-5);
+  margin-top: var(--spacing-6);
+  padding-top: var(--spacing-5);
+  border-top: var(--web-dimension-hairline) solid var(--web-color-border);
+}
+.ac-live-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--spacing-4);
+}
+.ac-live-row small {
+  color: var(--web-color-text-secondary);
+}
+.ac-live-form {
+  display: grid;
+  gap: var(--spacing-3);
+}
+.ac-live-form button {
+  justify-self: start;
+  cursor: pointer;
+}
+.ac-btn-primary {
+  background: var(--web-color-admin-header);
+  color: var(--web-color-admin-text);
+  border-color: var(--web-color-admin-header);
+  cursor: pointer;
+}
+.ac-btn-danger {
+  border-color: var(--web-color-danger);
+  color: var(--web-color-danger);
+  cursor: pointer;
+}

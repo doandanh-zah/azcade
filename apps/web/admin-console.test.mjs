@@ -2,6 +2,11 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { access, readFile } from "node:fs/promises";
 import { adminPages, renderAdminConsole } from "./admin-console.mjs";
+import {
+  adminApiBaseUrl,
+  createAdminClient,
+  createAdminController,
+} from "./admin-client.mjs";
 test("all admin previews disable privileged actions and preserve navigable routes", () => {
   for (const page of Object.keys(adminPages)) {
     const html = renderAdminConsole(page);
@@ -119,3 +124,229 @@ test("candidate, protected live and withdrawn history keep distinct identities",
    assert.match(registry,/MOCK Pending review/);
    assert.match(registry,/disabled[^>]*>Approve asset/);
  });
+
+test("canonical live admin console renders explicit token sign-in and 3-button flows", async () => {
+  const gameId = "11111111-1111-4111-8111-111111111111";
+  const revisionId = "22222222-2222-4222-8222-222222222222";
+  const queueItem = {
+    gameId,
+    slug: "orbit-hop",
+    revisionId,
+    version: 3,
+    reviewState: "inReview",
+    metadata: { name: "Orbit Hop" },
+    submittedAt: "2026-12-19T00:00:00.000Z",
+    isPublished: true,
+    publishedRevisionId: revisionId,
+    artifact: {
+      id: "33333333-3333-4333-8333-333333333333",
+      objectKey: "games/orbit-hop/rev3.apk",
+      byteLength: 35861299,
+      sha256: "b".repeat(64),
+      status: "uploaded",
+    },
+    latestReason: null,
+    updatedAt: "2026-12-19T01:00:00.000Z",
+  };
+
+  let items = [queueItem];
+  const calls = [];
+  const client = createAdminClient({
+    baseUrl: adminApiBaseUrl,
+    fetch: async (url, init) => {
+      calls.push({ url, method: init.method, body: init.body });
+      if (url.endsWith("/v1/admin/reviews")) {
+        return { ok: true, status: 200, json: async () => ({ items }) };
+      }
+      if (url.endsWith("/approve")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            gameId,
+            revisionId,
+            publishedRevisionId: revisionId,
+            status: "published",
+            version: 3,
+          }),
+        };
+      }
+      if (url.endsWith("/reject")) {
+        const parsed = JSON.parse(init.body);
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            gameId,
+            revisionId,
+            status: "changesRequested",
+            reason: parsed.reason,
+            version: 3,
+          }),
+        };
+      }
+      if (url.endsWith("/unpublish")) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => ({ gameId, status: "unpublished" }),
+        };
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    },
+  });
+
+  const controller = createAdminController({ client });
+
+  // Signed-out canonical login has explicit password input (never auto-filled)
+  const loginHtml = renderAdminConsole("login", controller.snapshot());
+  assert.match(loginHtml, /data-admin-form="signin"/);
+  assert.match(loginHtml, /type="password" name="token"/);
+  assert.doesNotMatch(loginHtml, /value="[^"]+"/);
+  assert.match(loginHtml, /Builder sessions are isolated and never used/);
+
+  // Sign in loads live queue and renders all 3 minimal controls
+  assert.equal(await controller.signIn("adm_live_token"), true);
+  const queueHtml = renderAdminConsole("queue", controller.snapshot());
+  assert.match(queueHtml, /Orbit Hop/);
+  assert.match(queueHtml, /data-admin-action="approve"/);
+  assert.match(queueHtml, /data-admin-form="reject"/);
+  assert.match(queueHtml, /data-admin-form="unpublish"/);
+  assert.match(queueHtml, /data-admin-action="signout"/);
+  assert.match(queueHtml, new RegExp("b".repeat(64)));
+
+  // Live inspection route renders full item details and 3 buttons
+  const inspectHtml = renderAdminConsole(
+    `inspect/${gameId}/${revisionId}`,
+    controller.snapshot(),
+  );
+  assert.match(inspectHtml, /Live revision inspection/);
+  assert.match(inspectHtml, /games\/orbit-hop\/rev3\.apk/);
+  assert.match(inspectHtml, /data-admin-action="approve"/);
+  assert.match(inspectHtml, /data-admin-form="reject"/);
+  assert.match(inspectHtml, /data-admin-form="unpublish"/);
+
+  // Approve, Reject (with reason), Unpublish (with optional reason)
+  assert.equal(await controller.approve(gameId, revisionId), true);
+  assert.match(controller.snapshot().notice, /Approved and published revision/);
+
+  assert.equal(await controller.reject(gameId, revisionId, "   "), false);
+  assert.match(controller.snapshot().error.message, /1 and 1000/);
+
+  assert.equal(
+    await controller.reject(gameId, revisionId, "Missing privacy policy"),
+    true,
+  );
+  assert.match(controller.snapshot().notice, /Rejected revision/);
+
+  assert.equal(await controller.unpublish(gameId, "Emergency kill-switch"), true);
+  assert.match(controller.snapshot().notice, /Unpublished game/);
+
+  // Sign out clears in-memory token and all loaded admin queue state immediately
+  controller.signOut();
+  const afterSignOut = controller.snapshot();
+  assert.equal(afterSignOut.signedIn, false);
+  assert.deepEqual(afterSignOut.items, []);
+  assert.equal(client.hasToken(), false);
+  assert.match(
+    renderAdminConsole("queue", afterSignOut),
+    /Admin sign-in required/,
+  );
+
+  // Empty state renders honestly
+  items = [];
+  assert.equal(await controller.signIn("adm_live_token"), true);
+  assert.match(
+    renderAdminConsole("queue", controller.snapshot()),
+    /No games in the review queue/,
+  );
+});
+
+test("canonical live admin console shows clear server error when R2 artifact is missing or 401/403 occurs", async () => {
+  const gameId = "11111111-1111-4111-8111-111111111111";
+  const revisionId = "22222222-2222-4222-8222-222222222222";
+  let mode = "ok";
+  const client = createAdminClient({
+    baseUrl: adminApiBaseUrl,
+    fetch: async (url) => {
+      if (mode === "401") {
+        return {
+          ok: false,
+          status: 401,
+          json: async () => ({
+            error: { code: "UNAUTHORIZED", message: "Invalid admin token" },
+          }),
+        };
+      }
+      if (mode === "403") {
+        return {
+          ok: false,
+          status: 403,
+          json: async () => ({
+            error: { code: "FORBIDDEN", message: "Publisher role required" },
+          }),
+        };
+      }
+      if (url.endsWith("/approve")) {
+        return {
+          ok: false,
+          status: 409,
+          json: async () => ({
+            error: {
+              code: "CONFLICT",
+              message: "Uploaded R2 artifact is required before publishing",
+            },
+          }),
+        };
+      }
+      return {
+        ok: true,
+        status: 200,
+        json: async () => ({
+          items: [
+            {
+              gameId,
+              slug: "no-apk-game",
+              revisionId,
+              version: 1,
+              reviewState: "inReview",
+              metadata: { name: "No APK Game" },
+              submittedAt: null,
+              isPublished: false,
+              publishedRevisionId: null,
+              artifact: null,
+              latestReason: null,
+              updatedAt: "2026-12-19T01:00:00.000Z",
+            },
+          ],
+        }),
+      };
+    },
+  });
+
+  const controller = createAdminController({ client });
+  assert.equal(await controller.signIn("adm_tok"), true);
+  assert.equal(await controller.approve(gameId, revisionId), false);
+  const conflictHtml = renderAdminConsole("queue", controller.snapshot());
+  assert.match(conflictHtml, /No uploaded R2 artifact/);
+  assert.match(conflictHtml, /HTTP 409 · CONFLICT/);
+  assert.match(
+    conflictHtml,
+    /Uploaded R2 artifact is required before publishing/,
+  );
+
+  mode = "403";
+  assert.equal(await controller.unpublish(gameId), false);
+  const forbiddenHtml = renderAdminConsole("queue", controller.snapshot());
+  assert.match(forbiddenHtml, /HTTP 403 · FORBIDDEN/);
+  assert.match(forbiddenHtml, /Publisher role required/);
+  assert.equal(controller.snapshot().signedIn, true);
+
+  mode = "401";
+  assert.equal(await controller.refresh(), false);
+  const unauthSnap = controller.snapshot();
+  assert.equal(unauthSnap.signedIn, false);
+  assert.deepEqual(unauthSnap.items, []);
+  const unauthHtml = renderAdminConsole("login", unauthSnap);
+  assert.match(unauthHtml, /HTTP 401 · UNAUTHORIZED/);
+});
