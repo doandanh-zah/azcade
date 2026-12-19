@@ -106,10 +106,21 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
   return (
     <>
       {profile && (
-        <View style={styles.row}>
-          <Icon name="me" color={colors.action.text} size={spacing[10]} />
-          <Text variant="ui.title">{user.displayName}</Text>
-          {user.seekerVerified && <StatusChip kind="success" label="Seeker verified" />}
+        <View style={{ gap: spacing[2] }}>
+          <View style={styles.row}>
+            <Icon name="me" color={colors.action.text} size={spacing[10]} />
+            <Text variant="ui.title">{user.displayName}</Text>
+            {user.seekerVerified ? (
+              <StatusChip kind="success" label="Seeker verified" />
+            ) : (
+              <StatusChip kind="neutral" label="Wallet connected" />
+            )}
+          </View>
+          {!user.seekerVerified && (
+            <Text variant="ui.caption" color={colors.text.muted}>
+              SGT unverified (needed for $AZC rewards)
+            </Text>
+          )}
         </View>
       )}
       <BalanceCard

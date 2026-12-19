@@ -197,10 +197,12 @@ function parseAzcStatus(value: unknown): PaintStatus {
  */
 export function parsePlayerResponse(payload: unknown): Player {
   if (!isObject(payload)) throw new ClientError('INTERNAL', 'Invalid player profile response.')
+  const sgtMint = isNonEmptyString(payload.sgtMint) ? payload.sgtMint : null
   if (
-    !isNonEmptyString(payload.sgtMint) ||
+    (payload.sgtMint !== null && sgtMint === null) ||
     !isNonEmptyString(payload.wallet) ||
     typeof payload.seekerVerified !== 'boolean' ||
+    (payload.seekerVerified && sgtMint === null) ||
     typeof payload.hasSeasonPass !== 'boolean' ||
     !isNonNegativeInt(payload.pixelsSprayed)
   ) {
@@ -215,7 +217,7 @@ export function parsePlayerResponse(payload: unknown): Player {
   const balanceSource = payload.azc ?? payload.paint
   const azc = parseAzcStatus(balanceSource)
   return {
-    sgtMint: payload.sgtMint,
+    sgtMint,
     wallet: payload.wallet,
     seekerVerified: payload.seekerVerified,
     displayName: isNonEmptyString(payload.displayName) ? payload.displayName : TBD,

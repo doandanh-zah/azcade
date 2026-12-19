@@ -69,6 +69,107 @@ it('completes real SIWS challenge, verify and /v1/me flow with M1-BE-03 azc shap
   ])
 })
 
+it('completes non-SGT SIWS sign-in when /v1/auth/verify and /v1/me return sgtMint null and seekerVerified false', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in to AZCADE', nonce: 'b'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        token: 'jwt-non-sgt',
+        player: { sgtMint: null, wallet: WALLET, seekerVerified: false, hasPlayerAccount: false },
+      }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        sgtMint: null,
+        wallet: WALLET,
+        seekerVerified: false,
+        displayName: null,
+        azc: { balance: 0, earnedToday: 0, dailyCap: null },
+        rank: null,
+        pixelsSprayed: 0,
+        hasSeasonPass: false,
+      }),
+    )
+
+  const authClient = createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: fetchMock })
+  const result = await completeSiwsSignIn({ wallet: WALLET, signMessages: async () => SIG_BYTES, authClient })
+
+  expect(result).toMatchObject({
+    status: 'authenticated',
+    token: 'jwt-non-sgt',
+    mode: 'create',
+    player: {
+      sgtMint: null,
+      wallet: WALLET,
+      seekerVerified: false,
+      displayName: '[TBD]',
+    },
+  })
+})
+
+it('rejects inconsistent verification or /v1/me payloads where seekerVerified is true with sgtMint null', async () => {
+  const inconsistentVerifyFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in', nonce: 'c'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        token: 'jwt-bad',
+        player: { sgtMint: null, wallet: WALLET, seekerVerified: true, hasPlayerAccount: false },
+      }),
+    )
+
+  const verifyResult = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: inconsistentVerifyFetch }),
+  })
+  expect(verifyResult).toEqual({
+    status: 'error',
+    code: 'INTERNAL',
+    message: 'Invalid verification response.',
+  })
+
+  const inconsistentMeFetch = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      jsonRes({ message: 'Sign in', nonce: 'd'.repeat(32), expiresAt: '2026-12-20T00:05:00.000Z' }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        token: 'jwt-ok',
+        player: { sgtMint: null, wallet: WALLET, seekerVerified: false, hasPlayerAccount: false },
+      }),
+    )
+    .mockResolvedValueOnce(
+      jsonRes({
+        sgtMint: null,
+        wallet: WALLET,
+        seekerVerified: true,
+        displayName: null,
+        azc: { balance: 0, earnedToday: 0, dailyCap: null },
+        rank: null,
+        pixelsSprayed: 0,
+        hasSeasonPass: false,
+      }),
+    )
+
+  const meResult = await completeSiwsSignIn({
+    wallet: WALLET,
+    signMessages: async () => SIG_BYTES,
+    authClient: createAuthApiClient({ baseUrl: DEFAULT_API_BASE, fetch: inconsistentMeFetch }),
+  })
+  expect(meResult).toEqual({
+    status: 'error',
+    code: 'INTERNAL',
+    message: 'Invalid player profile response.',
+  })
+})
+
 it('fails closed on 409 WALLET_BINDING_CONFLICT from /v1/auth/verify with a clear message', async () => {
   const conflictFetch = vi
     .fn<typeof fetch>()
