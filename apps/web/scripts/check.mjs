@@ -16,7 +16,7 @@ for (const file of [
   "state.mjs",
   "builder-client.mjs",
   "builder-wallet.mjs",
-  "privy-browser-entry.mjs",
+  "dist/privy-auth.mjs",
   "scripts/build.mjs",
   "scripts/serve.mjs",
   "scripts/check.mjs",
@@ -32,7 +32,7 @@ for (const match of css.matchAll(/var\((--[\w-]+)\)/g))
   if (!tokenCSS.includes(`${match[1]}:`))
     throw new Error(`Unknown token ${match[1]}`);
 if (/#[0-9a-f]{3,8}\b/i.test(css)) throw new Error("Use color tokens");
-for (const file of ["index.html", "app.mjs", "styles.css", "qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "workspace.css", "apk-upload.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "draft-workspace.mjs", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "studio.css", "state.mjs", "privy-browser-entry.mjs"]) {
+for (const file of ["index.html", "app.mjs", "styles.css", "qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "workspace.css", "apk-upload.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "draft-workspace.mjs", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "studio.css", "state.mjs", "privy-browser-entry.jsx"]) {
   if (/[\u2013\u2014]/.test(await readFile(resolve(root, file), "utf8")))
     throw new Error(`Long dash in ${file}`);
 }

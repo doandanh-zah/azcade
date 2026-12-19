@@ -65,34 +65,16 @@ export function studioLogin({
   busy = false,
   message = "",
   allowPrivyToken = false,
-  privy = null,
 } = {}) {
   const interactive = Boolean(allowPrivyToken);
-  const step = privy?.step === "otp" ? "otp" : "email";
-  const email = typeof privy?.email === "string" ? privy.email : "";
-  const oauthProviders = [
-    ["google", "Google"],
-    ["github", "GitHub"],
-    ["twitter", "X"],
-  ];
-  const emailSection = interactive
-    ? step === "otp"
-      ? `<form class="st-privy-form" data-builder-form="privy-email-verify"><p class="st-privy-otp-hint">Enter the 6-digit code sent to <strong>${escape(email)}</strong>.</p><input type="hidden" name="email" value="${escape(email)}"><label>Verification code<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" required placeholder="123456"${busy ? " disabled" : ""}></label><button class="st-button st-primary" type="submit"${busy ? " disabled" : ""}>${busy ? "Verifying..." : "Verify & sign in"}</button><div class="st-privy-otp-actions"><button type="button" class="st-button" data-privy-action="resend-code"${busy ? " disabled" : ""}>Resend</button><button type="button" class="st-button" data-privy-action="change-email"${busy ? " disabled" : ""}>Change email</button></div></form>`
-      : `<form class="st-privy-form" data-builder-form="privy-email-send"><label>Work or studio email<input name="email" type="email" autocomplete="email" required value="${escape(email)}" placeholder="builder@studio.com"${busy ? " disabled" : ""}></label><button class="st-button st-primary" type="submit"${busy ? " disabled" : ""}>${busy ? "Sending code..." : "Send code"}</button></form>`
-    : "";
-  const oauthButtons = `<div class="st-privy-methods">${oauthProviders
-    .map(
-      ([provider, label]) =>
-        `<button type="button" class="st-button" data-privy-oauth="${provider}"${!interactive || busy ? " disabled" : ""}>${label}</button>`,
-    )
-    .join("")}</div>`;
+  const privyButton = `<button type="button" class="st-button st-primary st-privy-cta" data-privy-action="login"${!interactive || busy ? " disabled" : ""}>${busy ? "Opening Privy..." : "Continue with Privy"}</button>`;
   const manualTokenFallback = interactive
     ? `<details class="st-privy-manual"><summary>Sign in with Privy token</summary><form class="st-privy-form" data-builder-form="privy-signin"><label>Privy access token<input name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="eyJ..."${busy ? " disabled" : ""}></label><button class="st-button" type="submit"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Privy token"}</button></form></details>`
     : "";
   const privyNote = interactive
     ? ""
-    : `<p class="st-secondary st-privy-note">Interactive Privy sign-in is active on canonical portal origins. Preview mode stays read-only MOCK.</p>`;
-  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head"><h2>Continue with Privy</h2><p>Sign in with Email, Google, GitHub, or X via Privy (App ID: <code>${PRIVY_APP_ID}</code>).</p></div>${emailSection}${oauthButtons}${privyNote}${manualTokenFallback}</div>`;
+    : `<p class="st-secondary st-privy-note">Official Privy sign-in is active on canonical portal origins. Preview mode stays read-only MOCK.</p>`;
+  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head"><h2>Continue with Privy</h2><p>Email, Google, GitHub, or X (App ID: <code>${PRIVY_APP_ID}</code>).</p></div>${privyButton}${privyNote}${manualTokenFallback}</div>`;
   const walletSecondary = `<div class="st-divider" role="separator"><span>Or continue with Solana wallet</span></div><div class="st-wallet-secondary"><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy, "")}</div>`;
   return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="/assets/brand/azcade-logo.webp" alt="" width="32" height="32" decoding="async"><span>AZCADE</span></div><h1>Login to AZCADE</h1>${privyPrimary}${walletSecondary}<p class="st-secondary">Sessions persist in this browser tab across reloads and clear on Sign out, expiry, or 401.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
 }

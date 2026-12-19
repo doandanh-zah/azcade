@@ -219,7 +219,7 @@ test('builder session persists in sessionStorage across reload and wipes on logo
   assert.equal(store.has(BUILDER_SESSION_KEY), false);
 });
 
-test('interactive Privy Email OTP and OAuth flows persist sessionStorage and clear Privy on logout or 401', async () => {
+test('official Privy modal login, restoreSession, cancel/error handling, logout, and 401 wipe', async () => {
   const store = new Map();
   const storage = {
     getItem: (key) => store.get(key) ?? null,
@@ -229,33 +229,24 @@ test('interactive Privy Email OTP and OAuth flows persist sessionStorage and cle
   const events = [];
   let return401 = false;
   let logoutShouldThrow = false;
+  let nextOpenLogin = async () => ({
+    accessToken: 'eyJhbGciOiJFUzI1NiJ9.modal.sig',
+    email: 'builder@studio.com',
+    userId: 'did:privy:builder1',
+  });
+  let nextRestore = async () => ({
+    accessToken: 'eyJhbGciOiJFUzI1NiJ9.restored.sig',
+    email: 'dev@studio.gg',
+    userId: 'did:privy:restored1',
+  });
   const mockPrivy = {
-    async sendEmailCode(email) {
-      events.push(['sendEmailCode', email]);
-      return { success: true };
+    async openLogin() {
+      events.push(['openLogin']);
+      return await nextOpenLogin();
     },
-    async loginWithEmailCode(email, code) {
-      events.push(['loginWithEmailCode', email, code]);
-      if (code !== '654321') throw new Error('Invalid verification code');
-      return {
-        token: null,
-        user: { id: 'did:privy:builder1', linked_accounts: [{ type: 'email', address: email }] },
-      };
-    },
-    async generateOAuthUrl(provider, redirectUri) {
-      events.push(['generateOAuthUrl', provider, redirectUri]);
-      return { url: `https://auth.privy.io/oauth/${provider}?redirect=${encodeURIComponent(redirectUri)}` };
-    },
-    async loginWithOAuthCode(code, state, provider) {
-      events.push(['loginWithOAuthCode', code, state, provider]);
-      return {
-        token: 'eyJ.oauth.access.token',
-        user: { id: 'did:privy:oauth1', linked_accounts: [{ type: 'google_oauth', email: 'dev@studio.gg' }] },
-      };
-    },
-    async getAccessToken() {
-      events.push(['getAccessToken']);
-      return 'eyJ.email.access.token';
+    async restoreSession() {
+      events.push(['restoreSession']);
+      return await nextRestore();
     },
     async logout() {
       events.push(['logout']);
@@ -265,50 +256,57 @@ test('interactive Privy Email OTP and OAuth flows persist sessionStorage and cle
   const controller = createBuilderWalletController({
     origin: builderOrigin,
     storage,
-    getPrivyClient: async () => mockPrivy,
+    getPrivyClient: async ({ ifLoaded } = {}) => {
+      events.push(['getPrivyClient', Boolean(ifLoaded)]);
+      return mockPrivy;
+    },
     fetch: async () =>
       return401
         ? new Response(JSON.stringify({ error: { code: 'UNAUTHORIZED' } }), { status: 401 })
         : Response.json([]),
   });
 
-  // Invalid email and invalid 6-digit code are rejected before calling SDK
-  await assert.rejects(() => controller.sendPrivyEmailCode('not-an-email'), /valid email/);
-  await assert.rejects(() => controller.verifyPrivyEmailCode('builder@studio.com', '123'), /6-digit/);
-  assert.equal(events.length, 0);
-
-  // Email OTP happy path
-  await controller.sendPrivyEmailCode('builder@studio.com');
-  await assert.rejects(() => controller.verifyPrivyEmailCode('builder@studio.com', '000000'), /Invalid verification code/);
+  // User cancel or modal error keeps user signed out with empty sessionStorage
+  nextOpenLogin = async () => {
+    throw new Error('Privy sign-in was cancelled.');
+  };
+  await assert.rejects(() => controller.signInWithPrivy(), /cancelled/);
   assert.equal(controller.signedIn(), false);
   assert.equal(store.has(BUILDER_SESSION_KEY), false);
 
-  const emailSession = await controller.verifyPrivyEmailCode('builder@studio.com', '654321');
-  assert.equal(emailSession.builder.authMethod, 'privy');
-  assert.equal(emailSession.builder.email, 'builder@studio.com');
-  assert.equal(controller.signedIn(), true);
-  assert.ok(store.get(BUILDER_SESSION_KEY).includes('eyJ.email.access.token'));
+  // Missing/malformed accessToken is rejected cleanly
+  nextOpenLogin = async () => ({ accessToken: '   ', email: 'builder@studio.com', userId: 'did:privy:1' });
+  await assert.rejects(() => controller.signInWithPrivy(), /did not return an access token/);
+  assert.equal(controller.signedIn(), false);
+  assert.equal(store.has(BUILDER_SESSION_KEY), false);
 
-  // Explicit logout calls Privy logout best-effort and clears storage even if Privy logout throws
+  // Official modal happy path sets bearer token and persists in sessionStorage
+  nextOpenLogin = async () => ({
+    accessToken: 'eyJhbGciOiJFUzI1NiJ9.modal.sig',
+    email: 'builder@studio.com',
+    userId: 'did:privy:builder1',
+  });
+  const modalSession = await controller.signInWithPrivy();
+  assert.equal(modalSession.builder.authMethod, 'privy');
+  assert.equal(modalSession.builder.email, 'builder@studio.com');
+  assert.equal(modalSession.builder.id, 'did:privy:builder1');
+  assert.equal(controller.signedIn(), true);
+  assert.ok(store.get(BUILDER_SESSION_KEY).includes('eyJhbGciOiJFUzI1NiJ9.modal.sig'));
+
+  // Explicit logout calls Privy logout best-effort (even if Privy logout throws) and wipes sessionStorage
   logoutShouldThrow = true;
   await controller.logout();
   assert.equal(controller.signedIn(), false);
   assert.equal(store.has(BUILDER_SESSION_KEY), false);
   assert.ok(events.some(([name]) => name === 'logout'));
 
-  // OAuth start validates provider and redirect URI
+  // restorePrivySession restores active Privy session and persists in sessionStorage
   logoutShouldThrow = false;
-  await assert.rejects(() => controller.startPrivyOAuth('facebook', `${builderOrigin}/login`), /Unsupported OAuth provider/);
-  await assert.rejects(() => controller.startPrivyOAuth('google', 'https://evil.invalid/login'), /Invalid OAuth redirect URI/);
-  const { url } = await controller.startPrivyOAuth('google', `${builderOrigin}/login`);
-  assert.match(url, /^https:\/\/auth\.privy\.io\/oauth\/google/);
-
-  // OAuth callback completion persists sessionStorage and signs in
-  const oauthSession = await controller.completePrivyOAuth({ code: 'auth-code-1', state: 'state-1', provider: 'google' });
-  assert.equal(oauthSession.builder.authMethod, 'privy');
-  assert.equal(oauthSession.builder.email, 'dev@studio.gg');
+  const restored = await controller.restorePrivySession();
+  assert.equal(restored?.builder?.authMethod, 'privy');
+  assert.equal(restored?.builder?.email, 'dev@studio.gg');
   assert.equal(controller.signedIn(), true);
-  assert.ok(store.get(BUILDER_SESSION_KEY).includes('eyJ.oauth.access.token'));
+  assert.ok(store.get(BUILDER_SESSION_KEY).includes('eyJhbGciOiJFUzI1NiJ9.restored.sig'));
 
   // 401 mid-session clears sessionStorage and triggers best-effort Privy logout
   const logoutsBefore401 = events.filter(([name]) => name === 'logout').length;

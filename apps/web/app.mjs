@@ -306,8 +306,6 @@ let expiresAt = null;
 let identity = null;
 let authPending = false;
 let authMessage = "";
-let privyUiState = { step: "email", email: "" };
-let oauthInFlight = false;
 
 if (realAuth && typeof controller.restoreSession === "function") {
   const restored = controller.restoreSession();
@@ -328,49 +326,15 @@ const signButton = () =>
     blocked() ? 'disabled aria-busy="true"' : "",
   );
 
-function redirectExternal(url) {
-  if (typeof window.location?.assign === "function") {
-    window.location.assign(url);
-  } else if (typeof location.assign === "function") {
-    location.assign(url);
-  } else {
-    location.href = url;
-  }
-}
-
-async function sendPrivyEmailCode(rawEmail) {
+async function authenticatePrivyModal() {
   if (!realAuth || authPending || blocked()) return;
-  const email = String(rawEmail ?? "").trim();
-  authPending = true;
-  authMessage = "";
-  privyUiState = { ...privyUiState, email };
-  render();
-  try {
-    const result = await controller.sendPrivyEmailCode(email);
-    privyUiState = { step: "otp", email: result.email };
-    authMessage = `Verification code sent to ${result.email}.`;
-  } catch (error) {
-    authMessage =
-      Date.now() < controller.retryAt()
-        ? "Too many requests. Wait before trying again."
-        : error?.message || "Could not send verification code. Try again.";
-  } finally {
-    authPending = false;
-    render();
-    announce(authMessage);
-  }
-}
-
-async function verifyPrivyEmailCode(rawEmail, rawCode) {
-  if (!realAuth || authPending || blocked()) return;
-  const email = String(rawEmail || privyUiState.email || "").trim();
   authPending = true;
   authMessage = "";
   await ensureStudioModules();
   drafts.clear();
   render();
   try {
-    const result = await controller.verifyPrivyEmailCode(email, rawCode);
+    const result = await controller.signInWithPrivy();
     if (!controller.signedIn()) throw new Error("session-changed");
     identity = result.builder;
     expiresAt = result.expiresAt;
@@ -380,9 +344,11 @@ async function verifyPrivyEmailCode(rawEmail, rawCode) {
       expiresAt = null;
       authMessage = "Privy session was rejected. Sign in again.";
     } else {
-      privyUiState = { step: "email", email: "" };
       authMessage = "Signed in with Privy.";
-      setUrl("/studio", { replace: true });
+      const dest = currentPathname();
+      setUrl(dest === "/login" || dest === "/dashboard" ? "/studio" : dest, {
+        replace: true,
+      });
     }
   } catch (error) {
     identity = null;
@@ -391,7 +357,7 @@ async function verifyPrivyEmailCode(rawEmail, rawCode) {
     authMessage =
       Date.now() < controller.retryAt()
         ? "Too many requests. Wait before trying again."
-        : error?.message || "Verification code was rejected. Try again.";
+        : error?.message || "Privy sign-in was not completed. Try again.";
   } finally {
     authPending = false;
     render();
@@ -399,57 +365,30 @@ async function verifyPrivyEmailCode(rawEmail, rawCode) {
   }
 }
 
-async function startPrivyOAuth(provider) {
-  if (!realAuth || authPending || blocked()) return;
-  authPending = true;
-  authMessage = "";
-  render();
-  try {
-    const { url } = await controller.startPrivyOAuth(
-      provider,
-      `${location.origin}/login`,
-    );
-    redirectExternal(url);
-  } catch (error) {
-    authMessage =
-      Date.now() < controller.retryAt()
-        ? "Too many requests. Wait before trying again."
-        : error?.message || "Could not start OAuth sign-in. Try again.";
-    authPending = false;
-    render();
-    announce(authMessage);
-  }
-}
-
-async function maybeCompletePrivyOAuth() {
-  if (!realAuth || oauthInFlight || currentPathname() !== "/login") return;
+async function maybeRestorePrivyOAuthRedirect() {
+  if (!realAuth || controller.signedIn()) return;
   const params = new URLSearchParams(location.search || "");
   const oauthError = params.get("privy_oauth_error");
-  const code = params.get("privy_oauth_code");
-  const stateCode = params.get("privy_oauth_state");
-  const provider = params.get("privy_oauth_provider");
-  if (!oauthError && (!code || !stateCode)) return;
-  oauthInFlight = true;
-  history.replaceState(null, "", "/login");
+  const hasOAuthCode = params.has("privy_oauth_code");
+  if (!oauthError && !hasOAuthCode) return;
   if (oauthError) {
-    authMessage = "OAuth sign-in was cancelled or failed. Try again.";
-    oauthInFlight = false;
+    history.replaceState(null, "", currentPathname());
+    authMessage = "Privy sign-in was cancelled or failed. Try again.";
     render();
     announce(authMessage);
     return;
   }
+  if (typeof controller.restorePrivySession !== "function") return;
   authPending = true;
   authMessage = "Completing Privy sign-in...";
   await ensureStudioModules();
   drafts.clear();
   render();
   try {
-    const result = await controller.completePrivyOAuth({
-      code,
-      state: stateCode,
-      provider,
-    });
-    if (!controller.signedIn()) throw new Error("session-changed");
+    const result = await controller.restorePrivySession();
+    if (!result || !controller.signedIn()) {
+      throw new Error("Privy sign-in could not be completed. Try again.");
+    }
     identity = result.builder;
     expiresAt = result.expiresAt;
     await drafts.list();
@@ -458,7 +397,6 @@ async function maybeCompletePrivyOAuth() {
       expiresAt = null;
       authMessage = "Privy session was rejected. Sign in again.";
     } else {
-      privyUiState = { step: "email", email: "" };
       authMessage = "Signed in with Privy.";
       setUrl("/studio", { replace: true });
     }
@@ -469,10 +407,10 @@ async function maybeCompletePrivyOAuth() {
     authMessage =
       Date.now() < controller.retryAt()
         ? "Too many requests. Wait before trying again."
-        : error?.message || "OAuth sign-in could not be completed. Try again.";
+        : error?.message || "Privy sign-in could not be completed. Try again.";
+    history.replaceState(null, "", currentPathname());
   } finally {
     authPending = false;
-    oauthInFlight = false;
     render();
     announce(authMessage);
   }
@@ -529,7 +467,6 @@ async function authenticate(action) {
   if (action === "logout") {
     identity = null;
     expiresAt = null;
-    privyUiState = { step: "email", email: "" };
     drafts.clear();
   }
   setUrl("/dashboard", { replace: true });
@@ -941,7 +878,6 @@ function render() {
         busy: blocked(),
         message: snapshot.message || authMessage,
         allowPrivyToken: realAuth,
-        privy: privyUiState,
       });
     else if (inGameWorkspace) body = drafts.render(identity?.wallet || "");
     else if (studioView === "new") {
@@ -1151,14 +1087,6 @@ app.addEventListener("submit", async (event) => {
     const kind = builderForm.dataset.builderForm;
     if (kind === "privy-signin") {
       await authenticatePrivyToken(values.token);
-      return;
-    }
-    if (kind === "privy-email-send") {
-      await sendPrivyEmailCode(values.email);
-      return;
-    }
-    if (kind === "privy-email-verify") {
-      await verifyPrivyEmailCode(values.email, values.code);
       return;
     }
     return;
@@ -1374,26 +1302,11 @@ app.addEventListener("click", async (event) => {
     }
   }
 
-  const privyOAuth = event.target.closest("[data-privy-oauth]");
-  if (privyOAuth?.dataset?.privyOauth) {
-    if (!realAuth) return;
-    await startPrivyOAuth(privyOAuth.dataset.privyOauth);
-    return;
-  }
-
   const privyAction = event.target.closest("[data-privy-action]");
   if (privyAction?.dataset?.privyAction) {
     if (!realAuth || authPending) return;
-    const kind = privyAction.dataset.privyAction;
-    if (kind === "change-email") {
-      privyUiState = { ...privyUiState, step: "email" };
-      authMessage = "";
-      render();
-      return;
-    }
-    if (kind === "resend-code" && privyUiState.email) {
-      await sendPrivyEmailCode(privyUiState.email);
-      return;
+    if (privyAction.dataset.privyAction === "login") {
+      await authenticatePrivyModal();
     }
     return;
   }
@@ -1486,7 +1399,7 @@ document.querySelector(".skip").addEventListener("click", (event) => {
 render();
 
 if (realAuth) {
-  maybeCompletePrivyOAuth();
+  maybeRestorePrivyOAuthRedirect();
   let wasBlocked = blocked();
   setInterval(() => {
     const expired = identity && !controller.signedIn();
