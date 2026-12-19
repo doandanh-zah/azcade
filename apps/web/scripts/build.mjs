@@ -63,7 +63,7 @@ const faces = fonts.map(
 );
 await rm(resolve(root, "dist"), { recursive: true, force: true });
 await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
-for (const file of ["_headers", "vercel.json", "qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "apk-upload.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
+for (const file of ["_headers", "qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "apk-upload.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
   resolve(root, "../mobile/assets/fonts"),

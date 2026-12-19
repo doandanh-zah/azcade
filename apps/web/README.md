@@ -11,7 +11,7 @@ Run from this folder using Node.js 22.13 or newer. All outputs stay in `apps/web
 - `node scripts/check.mjs` checks syntax, source/token references, required local assets and meaningful mock navigation tests.
 - `node --test state.test.mjs` runs the mock state tests directly.
 
-The build output is ready for a static host. Set the host root to `apps/web`, build command to `node scripts/build.mjs` and output directory to `dist`. Hash routes preserve deep links on static hosts without rewrites.
+The build output is hosted solely on Cloudflare Pages. Set Root directory to `apps/web`, Build command to `npm ci && node scripts/build.mjs`, Build output directory to `dist`, and environment variable `NODE_VERSION=22`. Clean `/URL` SPA routes rely on Cloudflare Pages automatic SPA fallback (no `404.html`).
 
 ## Scope
 
@@ -327,9 +327,9 @@ routes and M1-BE-02 Privy JWT Bearer authentication on the Web Builder Portal:
 
 ## Clean History `/URL` Routing, Session Persistence, Performance Overhaul & Privy-First Login (#350)
 
-- **Clean History `/URL` Routing (`app.mjs`, `public-pages.mjs`, `studio.mjs`, `admin-console.mjs`, `draft-workspace.mjs`, `state.mjs`, `vercel.json`, `scripts/serve.mjs`):** Replaces `/#/URL` hash navigation with clean History API pathnames (`/`, `/catalog`, `/guide`, `/tools`, `/reference`, `/login`, `/studio`, `/dashboard`, `/new`, `/account`, `/assets`, `/analytics`, `/states`, `/loading`, `/game/...`, `/admin/...`). Internal same-origin `<a>` clicks use `history.pushState` (respecting modifier keys, `target="_blank"`, and `#waitlist` in-page anchors) with `popstate` support. Legacy `/#/...` URLs automatically normalize via `history.replaceState` while keeping `/#waitlist` intact. All stylesheet, script, font, and artwork URLs are root-absolute (`/bundle.css`, `/app.mjs`, `/assets/...`). `apps/web/vercel.json` (also copied into `dist/vercel.json`) and `scripts/serve.mjs` rewrite extensionless SPA routes to `/index.html` while returning 404 for missing static files with extensions.
+- **Clean History `/URL` Routing (`app.mjs`, `public-pages.mjs`, `studio.mjs`, `admin-console.mjs`, `draft-workspace.mjs`, `state.mjs`, `_headers`, `scripts/serve.mjs`):** Replaces `/#/URL` hash navigation with clean History API pathnames (`/`, `/catalog`, `/guide`, `/tools`, `/reference`, `/login`, `/studio`, `/dashboard`, `/new`, `/account`, `/assets`, `/analytics`, `/states`, `/loading`, `/game/...`, `/admin/...`). Internal same-origin `<a>` clicks use `history.pushState` (respecting modifier keys, `target="_blank"`, and `#waitlist` in-page anchors) with `popstate` support. Legacy `/#/...` URLs automatically normalize via `history.replaceState` while keeping `/#waitlist` intact. All stylesheet, script, font, and artwork URLs are root-absolute (`/bundle.css`, `/app.mjs`, `/assets/...`). Cloudflare Pages automatic SPA fallback (no `dist/404.html`) and `scripts/serve.mjs` serve `/index.html` on extensionless SPA routes while returning 404 for missing static files with extensions.
 - **Tab Session Persistence (`builder-wallet.mjs`, `builder-client.mjs`, `app.mjs`):** On canonical builder origins, active Privy or Phantom sessions persist in `sessionStorage` (`azcade.builder.session.v1`) across page reloads, auto-restore on boot if unexpired, and wipe immediately on Sign out, HTTP `401`, wallet account change, or expiry. Admin Console sessions use an isolated `sessionStorage` key (`azcade.admin.session.v1`) cleared on Sign out or `401` and never shared with Builder Studio.
-- **Performance Overhaul (`scripts/build.mjs`, `index.html`, `app.mjs`, `vercel.json`):** Concatenates all CSS (`tokens.css`, `styles.css`, `public.css`, `studio.css`, `workspace.css`, `admin.css`) into a single `/bundle.css` request, sets long-lived `immutable` caching for `/assets/*` and short `stale-while-revalidate` caching for `.mjs`/`bundle.css`, lazy-loads heavy studio/workspace/admin modules via cached dynamic `import()` only when visiting those routes, adds `loading="lazy" decoding="async"` to below-the-fold artwork (`decoding="async"` on eager header logos), and coalesces/deduplicates DOM renders.
+- **Performance Overhaul (`scripts/build.mjs`, `index.html`, `app.mjs`, `_headers`):** Concatenates all CSS (`tokens.css`, `styles.css`, `public.css`, `studio.css`, `workspace.css`, `admin.css`) into a single `/bundle.css` request, sets long-lived `immutable` caching for `/assets/*` and short `stale-while-revalidate` caching for `.mjs`/`bundle.css` via `apps/web/_headers` (`dist/_headers`), lazy-loads heavy studio/workspace/admin modules via cached dynamic `import()` only when visiting those routes, adds `loading="lazy" decoding="async"` to below-the-fold artwork (`decoding="async"` on eager header logos), and coalesces/deduplicates DOM renders.
 - **Privy-First Login Layout (`studio.mjs`, `studio.css`, `builder-wallet.mjs`):** Places Privy (`PRIVY_APP_ID = cmxu4163r002u0hjo296jixkf`) as the primary login card at the top of `/login` (with Email, Google, and GitHub buttons noting pending SDK dependency approval plus direct Privy access token sign-in on canonical origins), and moves Phantom Wallet (SIWS) into a secondary section below `"Or continue with Solana wallet"`.
 
 ## Interactive Privy SDK Email OTP & OAuth Primary Login (#352)
@@ -339,12 +339,13 @@ routes and M1-BE-02 Privy JWT Bearer authentication on the Web Builder Portal:
 - **Interactive Primary Login (`studio.mjs`, `studio.css`, `builder-wallet.mjs`, `app.mjs`):** On canonical origins (`https://azcade.zahdoan.space`, `https://azcade-builder.vercel.app`), `/login` enables interactive Privy Email OTP (`auth.email.sendCode` -> 6-digit `auth.email.loginWithCode` -> `getAccessToken` -> `setSessionToken` -> `sessionStorage` + `/studio`) and OAuth (`Google`, `GitHub`, `X` via `auth.oauth.generateURL` + `/login?privy_oauth_code=...&privy_oauth_state=...` callback completion with `history.replaceState` cleanup). A collapsible `"Sign in with Privy token"` fallback remains available for manual testing, and Phantom Wallet (SIWS) remains the secondary option below `"Or continue with Solana wallet"`. Explicit Sign out and HTTP `401` clear `sessionStorage`, `builder-client`, and call Privy `auth.logout()` best-effort. Non-canonical origins remain read-only MOCK previews with zero Privy SDK initialization or network calls.
 - **Verification:** Run `npm ci` (once), `node scripts/build.mjs`, `node scripts/check.mjs`, and `node --test` from `apps/web`.
 
-## Cloudflare Pages deployment
+## Cloudflare Pages deployment (#356)
 
-Deploy the static portal to Cloudflare Pages with these project settings:
+Cloudflare Pages is the sole Web host for `apps/web` (`vercel.json` has been removed). Configure the Cloudflare Pages project with these settings:
 
 - Root directory: `apps/web`
 - Build command: `npm ci && node scripts/build.mjs`
 - Build output directory: `dist`
 - Environment variable: `NODE_VERSION=22`
+- Custom domain: `azcade.zahdoan.space` -> `azcade-web.pages.dev`
 - SPA fallback: automatic in Cloudflare Pages (do not emit `404.html`). `apps/web/_headers` is copied to `dist/_headers` during the build to apply static `Cache-Control` rules for `/assets/*`, `/*.mjs`, and `/bundle.css`.
