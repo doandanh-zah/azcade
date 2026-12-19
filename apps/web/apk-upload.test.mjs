@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { webcrypto } from 'node:crypto';
-import { createApkUpload } from './apk-upload.mjs';
+import { createApkUpload, createR2ApkUpload, MAX_APK_BYTES, APK_CONTENT_TYPE } from './apk-upload.mjs';
 const input = () => ({ game: 'g', revision: 'r', etag: '"opaque"', reserveKey: 'reserve', finalizeKey: 'finalize', file: new Blob(['MOCK APK']) });
 function fixture(extra = {}) {
   const calls = [], puts = [];
@@ -67,7 +67,9 @@ test('unsafe or expired grants never issue PUT, overcap allocation is blocked', 
     await c.prepare(input()); await assert.rejects(c.reserve()); await assert.rejects(c.put()); assert.equal(puts.length, 0);
   }
   const { c, calls } = fixture();
-  await assert.rejects(c.prepare({ ...input(), file: new Blob([new Uint8Array(50 * 1024 * 1024 + 1)]) }));
+  const oversized = new Blob(['x']);
+  Object.defineProperty(oversized, 'size', { value: MAX_APK_BYTES + 1 });
+  await assert.rejects(c.prepare({ ...input(), file: oversized }));
   assert.equal(calls.length, 0);
   let now = Date.parse('2098-01-01'); const expired = fixture({ now: () => now });
   await expired.c.prepare(input()); await expired.c.reserve(); now = Date.parse('2100-01-01');
@@ -200,7 +202,7 @@ test('passed artifact rejects mismatched hash, invalid hex, bad versionCode, emp
     { ...base, byteLength: null },
     { ...base, byteLength: 0 },
     { ...base, byteLength: -8 },
-    { ...base, byteLength: 50 * 1024 * 1024 + 1 },
+    { ...base, byteLength: MAX_APK_BYTES + 1 },
     { ...base, byteLength: 9 },
     { ...base, failure: { code: 'apk', message: 'Unexpected failure on passed.' } },
   ];
@@ -212,4 +214,219 @@ test('passed artifact rejects mismatched hash, invalid hex, bad versionCode, emp
     assert.equal(c.snapshot().artifact, null);
     assert.notEqual(c.snapshot().phase, 'passed');
   }
+});
+
+// --- M1-BE-01 Cloudflare R2 Presigned PUT tests ---
+
+const R2_GAME_ID = '11111111-1111-4111-8111-111111111111';
+const R2_REVISION_ID = '22222222-2222-4222-8222-222222222222';
+const R2_ARTIFACT_ID = '33333333-3333-4333-8333-333333333333';
+const R2_ORIGIN = 'https://account1234567890.r2.cloudflarestorage.com';
+
+async function sha256Pair(bytes) {
+  const hash = new Uint8Array(await webcrypto.subtle.digest('SHA-256', bytes));
+  const hex = Array.from(hash, v => v.toString(16).padStart(2, '0')).join('');
+  const b64 = btoa(String.fromCharCode(...hash));
+  return { hex, b64 };
+}
+
+function r2Fixture(extra = {}) {
+  const presigns = [], confirms = [], puts = [];
+  const api = {
+    presignR2ApkUpload: async (args) => {
+      presigns.push(structuredClone(args));
+      const hashBytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) hashBytes[i] = parseInt(args.sha256.slice(i * 2, i * 2 + 2), 16);
+      const checksum = btoa(String.fromCharCode(...hashBytes));
+      const objectKey = `apks/${args.gameId}/${args.revisionId}/${args.sha256}.apk`;
+      return {
+        status: 201,
+        data: {
+          artifactId: R2_ARTIFACT_ID,
+          objectKey,
+          uploadUrl: `${R2_ORIGIN}/azcade-apks/${objectKey}?X-Amz-Signature=SECRET_SIG`,
+          method: 'PUT',
+          headers: {
+            'Content-Type': APK_CONTENT_TYPE,
+            'Content-Length': String(args.byteLength),
+            'x-amz-checksum-sha256': checksum,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          byteLength: args.byteLength,
+          sha256: args.sha256,
+        },
+      };
+    },
+    confirmR2ApkUpload: async (artifactId) => {
+      confirms.push(artifactId);
+      const last = presigns.at(-1);
+      return {
+        status: 200,
+        data: {
+          artifactId,
+          objectKey: `apks/${last.gameId}/${last.revisionId}/${last.sha256}.apk`,
+          byteLength: last.byteLength,
+          sha256: last.sha256,
+          status: 'uploaded',
+          confirmedAt: '2099-01-01T00:01:00.000Z',
+        },
+      };
+    },
+  };
+  const c = createR2ApkUpload({
+    api,
+    digest: b => webcrypto.subtle.digest('SHA-256', b),
+    fetch: async (url, args) => { puts.push([url, args]); return { ok: true, status: 200 }; },
+    allowedOrigins: [R2_ORIGIN],
+    enabled: true,
+    ...extra,
+  });
+  c.clear('owner-privy');
+  return { c, api, presigns, confirms, puts };
+}
+
+test('R2 transport defaults to disabled and makes zero requests', async () => {
+  const { c, presigns, confirms, puts } = r2Fixture({ enabled: false });
+  await assert.rejects(c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob(['APK']) }));
+  await assert.rejects(c.presign());
+  assert.equal(presigns.length + confirms.length + puts.length, 0);
+});
+
+test('R2 lifecycle: client SHA-256 -> presign -> raw PUT (provider headers only) -> confirm', async () => {
+  const payload = new TextEncoder().encode('MOCK R2 APK BYTES');
+  const { hex, b64 } = await sha256Pair(payload);
+  const { c, presigns, confirms, puts } = r2Fixture();
+
+  await c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+  assert.equal(c.snapshot().phase, 'ready');
+
+  await c.presign();
+  assert.equal(presigns.length, 1);
+  assert.deepEqual(presigns[0], {
+    gameId: R2_GAME_ID,
+    revisionId: R2_REVISION_ID,
+    byteLength: payload.byteLength,
+    sha256: hex,
+  });
+  assert.equal(c.snapshot().phase, 'presigned');
+  assert.equal(c.snapshot().artifactId, R2_ARTIFACT_ID);
+  assert.ok(!JSON.stringify(c.snapshot()).includes('SECRET_SIG'));
+
+  await c.put();
+  assert.equal(puts.length, 1);
+  const [putUrl, putOpts] = puts[0];
+  assert.ok(putUrl.startsWith(`${R2_ORIGIN}/azcade-apks/`));
+  assert.equal(putOpts.method, 'PUT');
+  assert.equal(putOpts.credentials, 'omit');
+  assert.equal(putOpts.redirect, 'error');
+  assert.deepEqual(putOpts.headers, {
+    'Content-Type': APK_CONTENT_TYPE,
+    'Content-Length': String(payload.byteLength),
+    'x-amz-checksum-sha256': b64,
+  });
+  assert.equal(putOpts.headers.Authorization, undefined);
+  assert.equal(putOpts.headers.apikey, undefined);
+  assert.equal(await putOpts.body.text(), 'MOCK R2 APK BYTES');
+  assert.equal(c.snapshot().phase, 'uploaded');
+
+  await c.confirm();
+  assert.deepEqual(confirms, [R2_ARTIFACT_ID]);
+  assert.equal(c.snapshot().phase, 'confirmed');
+  assert.equal(c.snapshot().artifact.status, 'uploaded');
+  assert.equal(c.snapshot().artifact.sha256, hex);
+  assert.equal(c.snapshot().artifact.byteLength, payload.byteLength);
+  assert.ok(!JSON.stringify(c.snapshot()).includes('SECRET_SIG'));
+});
+
+test('R2 512 MiB cap accepts > 50 MiB (100.8 MiB Chill Night) and rejects > 512 MiB', async () => {
+  assert.equal(MAX_APK_BYTES, 536_870_912);
+  const chillNightSize = Math.round(100.8 * 1024 * 1024);
+  const chillNightBlob = new Blob([new Uint8Array(chillNightSize)]);
+  const { c, presigns } = r2Fixture({ digest: async () => new Uint8Array(32) });
+  await c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: chillNightBlob });
+  await c.presign();
+  assert.equal(presigns[0].byteLength, chillNightSize);
+
+  const over = r2Fixture();
+  const oversized = new Blob(['x']);
+  Object.defineProperty(oversized, 'size', { value: MAX_APK_BYTES + 1 });
+  await assert.rejects(over.c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: oversized }));
+  assert.equal(over.presigns.length, 0);
+});
+
+test('R2 rejects untrusted origin, smuggled headers, mismatched sha256/byteLength and invalid confirm', async () => {
+  const payload = new TextEncoder().encode('TEST APK');
+  const { hex, b64 } = await sha256Pair(payload);
+  const validGrant = {
+    artifactId: R2_ARTIFACT_ID,
+    objectKey: `apks/${R2_GAME_ID}/${R2_REVISION_ID}/${hex}.apk`,
+    uploadUrl: `${R2_ORIGIN}/azcade-apks/apks/${R2_GAME_ID}/${R2_REVISION_ID}/${hex}.apk?sig=1`,
+    method: 'PUT',
+    headers: {
+      'Content-Type': APK_CONTENT_TYPE,
+      'Content-Length': String(payload.byteLength),
+      'x-amz-checksum-sha256': b64,
+    },
+    expiresAt: '2099-01-01T00:00:00.000Z',
+    byteLength: payload.byteLength,
+    sha256: hex,
+  };
+
+  const badGrants = [
+    { ...validGrant, uploadUrl: 'https://evil.test/bucket/key' },
+    { ...validGrant, uploadUrl: `http://account1234567890.r2.cloudflarestorage.com/key` },
+    { ...validGrant, uploadUrl: `https://user:pass@account1234567890.r2.cloudflarestorage.com/key` },
+    { ...validGrant, method: 'POST' },
+    { ...validGrant, sha256: 'f'.repeat(64) },
+    { ...validGrant, byteLength: payload.byteLength + 1 },
+    { ...validGrant, objectKey: `apks/${R2_GAME_ID}/${R2_REVISION_ID}/${'f'.repeat(64)}.apk` },
+    { ...validGrant, headers: { ...validGrant.headers, Authorization: 'Bearer leaked' } },
+    { ...validGrant, headers: { ...validGrant.headers, 'x-amz-checksum-sha256': 'wrong' } },
+  ];
+  for (const data of badGrants) {
+    const { c, api, puts } = r2Fixture();
+    api.presignR2ApkUpload = async () => ({ status: 201, data });
+    await c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+    await assert.rejects(c.presign());
+    await assert.rejects(c.put());
+    assert.equal(puts.length, 0);
+  }
+
+  const badConfirms = [
+    { artifactId: R2_ARTIFACT_ID, objectKey: validGrant.objectKey, byteLength: payload.byteLength, sha256: hex, status: 'pending', confirmedAt: '2099-01-01T00:01:00.000Z' },
+    { artifactId: '44444444-4444-4444-8444-444444444444', objectKey: validGrant.objectKey, byteLength: payload.byteLength, sha256: hex, status: 'uploaded', confirmedAt: '2099-01-01T00:01:00.000Z' },
+    { artifactId: R2_ARTIFACT_ID, objectKey: validGrant.objectKey, byteLength: payload.byteLength + 1, sha256: hex, status: 'uploaded', confirmedAt: '2099-01-01T00:01:00.000Z' },
+    { artifactId: R2_ARTIFACT_ID, objectKey: validGrant.objectKey, byteLength: payload.byteLength, sha256: '0'.repeat(64), status: 'uploaded', confirmedAt: '2099-01-01T00:01:00.000Z' },
+  ];
+  for (const data of badConfirms) {
+    const { c, api } = r2Fixture();
+    api.confirmR2ApkUpload = async () => ({ status: 200, data });
+    await c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+    await c.presign();
+    await c.put();
+    await assert.rejects(c.confirm());
+    assert.equal(c.snapshot().artifact, null);
+    assert.notEqual(c.snapshot().phase, 'confirmed');
+  }
+});
+
+test('R2 uncertain PUT never auto-retries; clear/401 wipes in-memory state', async () => {
+  let putAttempts = 0;
+  const { c, confirms } = r2Fixture({
+    fetch: async () => { putAttempts++; throw new Error('https://secret-r2-url'); },
+  });
+  await c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob(['APK']) });
+  await c.presign();
+  await assert.rejects(c.put(), /requires attention/);
+  assert.equal(c.snapshot().phase, 'uploading-uncertain');
+  await assert.rejects(c.put());
+  await assert.rejects(c.confirm());
+  assert.equal(putAttempts, 1);
+  assert.equal(confirms.length, 0);
+
+  const authFail = r2Fixture();
+  authFail.api.presignR2ApkUpload = async () => { throw { status: 401, payload: { error: { code: 'UNAUTHORIZED' } } }; };
+  await authFail.c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob(['APK']) });
+  await assert.rejects(authFail.c.presign());
+  assert.deepEqual(authFail.c.snapshot(), { phase: 'idle', artifact: null });
 });

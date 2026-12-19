@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createBuilderClient } from './builder-client.mjs';
+import { createBuilderClient, MAX_R2_APK_BYTES } from './builder-client.mjs';
 const session = { token: 'synthetic-token', expiresAt: '2030-01-01T00:00:00Z', builder: { id: 'fixture', wallet: 'synthetic-wallet' } };
 const reply = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { ETag: '"revision-2"' } });
 function fixture() {
@@ -215,4 +215,113 @@ test('Retry-After and opaque ETags survive pending and error responses without r
   await assert.rejects(f.client.metadataOptions(), { status: 503, retryAfter: '9' });
   f.set(() => reply({}));
   assert.equal((await f.client.revision('game', 'revision')).retryAfter, null);
+});
+test('Privy JWT bearer token injects directly without exchange and preserves 401/403/503 envelopes', async () => {
+  const f = fixture();
+  for (const bad of ['', '   ', 'bad token', 'a\nb', null, undefined]) {
+    assert.throws(() => f.client.setSessionToken(bad));
+  }
+  assert.throws(() => f.client.setSessionToken('privy.jwt.token', { expiresAt: '1969-12-31T23:59:59Z' }), { kind: 'invalid-session' });
+  const meta = f.client.setSessionToken('privy.jwt.token');
+  assert.equal(meta.expiresAt, null);
+  assert.equal(f.client.signedIn(), true);
+  assert.equal(f.calls.length, 0);
+
+  f.set(() => reply({ error: { code: 'FORBIDDEN', message: 'FORBIDDEN' } }, 403));
+  await assert.rejects(f.client.games(), error => error.status === 403 && error.payload?.error?.code === 'FORBIDDEN');
+  assert.equal(f.calls.at(-1)[1].headers.Authorization, 'Bearer privy.jwt.token');
+  assert.equal(f.client.signedIn(), true);
+
+  f.set(() => reply({ error: { code: 'AUTH_UNAVAILABLE', message: 'AUTH_UNAVAILABLE' } }, 503));
+  await assert.rejects(f.client.games(), error => error.status === 503 && error.payload?.error?.code === 'AUTH_UNAVAILABLE');
+  assert.equal(f.client.signedIn(), true);
+
+  f.set(() => reply({ error: { code: 'UNAUTHORIZED', message: 'UNAUTHORIZED' } }, 401));
+  await assert.rejects(f.client.games(), error => error.status === 401 && error.payload?.error?.code === 'UNAUTHORIZED');
+  assert.equal(f.client.signedIn(), false);
+
+  f.client.setSessionToken('privy.jwt.two', { expiresAt: '2030-01-01T00:00:00Z' });
+  assert.equal(f.client.signedIn(), true);
+  let resolve;
+  f.set(() => new Promise((done) => { resolve = done; }));
+  const inflight = f.client.games();
+  f.client.clearSession();
+  assert.equal(f.client.signedIn(), false);
+  resolve(reply([]));
+  await assert.rejects(inflight, { kind: 'session-changed' });
+});
+test('R2 presign and confirm match exact M1-BE-01 routes, 512 MiB cap and validation', async () => {
+  const f = fixture();
+  const gameId = '11111111-1111-4111-8111-111111111111';
+  const revisionId = '22222222-2222-4222-8222-222222222222';
+  const artifactId = '33333333-3333-4333-8333-333333333333';
+  const sha256 = 'a'.repeat(64);
+  const chillNightBytes = Math.round(100.8 * 1024 * 1024);
+
+  f.client.setSessionToken('privy.jwt.r2');
+  const beforeInvalid = f.calls.length;
+  for (const bad of [
+    { gameId: 'not-a-uuid', revisionId, byteLength: 10, sha256 },
+    { gameId, revisionId: 'NOT-UUID', byteLength: 10, sha256 },
+    { gameId, revisionId, byteLength: 0, sha256 },
+    { gameId, revisionId, byteLength: MAX_R2_APK_BYTES + 1, sha256 },
+    { gameId, revisionId, byteLength: 10.5, sha256 },
+    { gameId, revisionId, byteLength: 10, sha256: 'A'.repeat(64) },
+    { gameId, revisionId, byteLength: 10, sha256: 'short' },
+  ]) {
+    assert.throws(() => f.client.presignR2ApkUpload(bad));
+  }
+  assert.throws(() => f.client.confirmR2ApkUpload('not-a-uuid'));
+  assert.equal(f.calls.length, beforeInvalid);
+
+  const presignReply = {
+    artifactId,
+    objectKey: `apks/${gameId}/${revisionId}/${sha256}.apk`,
+    uploadUrl: 'https://account1234567890.r2.cloudflarestorage.com/azcade-apks/key?X-Amz-Signature=sig',
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/vnd.android.package-archive',
+      'Content-Length': String(chillNightBytes),
+      'x-amz-checksum-sha256': 'qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqo=',
+    },
+    expiresAt: '2030-01-01T00:15:00.000Z',
+    byteLength: chillNightBytes,
+    sha256,
+  };
+  f.set(() => reply(presignReply, 201));
+  const presigned = await f.client.presignR2ApkUpload({ gameId, revisionId, byteLength: chillNightBytes, sha256 });
+  assert.equal(presigned.status, 201);
+  assert.deepEqual(presigned.data, presignReply);
+  const [presignUrl, presignOpts] = f.calls.at(-1);
+  assert.equal(presignUrl, 'https://example.invalid/api/v1/builder/r2/uploads/presign');
+  assert.equal(presignOpts.method, 'POST');
+  assert.equal(presignOpts.credentials, 'omit');
+  assert.equal(presignOpts.redirect, 'error');
+  assert.equal(presignOpts.headers.Authorization, 'Bearer privy.jwt.r2');
+  assert.equal(presignOpts.headers['Content-Type'], 'application/json');
+  assert.equal(presignOpts.headers['Idempotency-Key'], undefined);
+  assert.equal(presignOpts.headers['If-Match'], undefined);
+  assert.deepEqual(JSON.parse(presignOpts.body), { gameId, revisionId, byteLength: chillNightBytes, sha256 });
+
+  // Exact 512 MiB cap is accepted
+  await f.client.presignR2ApkUpload({ gameId, revisionId, byteLength: MAX_R2_APK_BYTES, sha256 });
+
+  const confirmReply = {
+    artifactId,
+    objectKey: presignReply.objectKey,
+    byteLength: chillNightBytes,
+    sha256,
+    status: 'uploaded',
+    confirmedAt: '2030-01-01T00:01:00.000Z',
+  };
+  f.set(() => reply(confirmReply, 200));
+  const confirmed = await f.client.confirmR2ApkUpload(artifactId);
+  assert.equal(confirmed.status, 200);
+  assert.deepEqual(confirmed.data, confirmReply);
+  const [confirmUrl, confirmOpts] = f.calls.at(-1);
+  assert.equal(confirmUrl, `https://example.invalid/api/v1/builder/r2/uploads/${artifactId}/confirm`);
+  assert.equal(confirmOpts.method, 'POST');
+  assert.equal(confirmOpts.headers.Authorization, 'Bearer privy.jwt.r2');
+  assert.equal(confirmOpts.headers['Content-Type'], undefined);
+  assert.equal(confirmOpts.body, undefined);
 });
