@@ -1,4 +1,5 @@
 import Clipboard from '@react-native-clipboard/clipboard'
+import { router } from 'expo-router'
 import { useState } from 'react'
 import { Image, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
@@ -8,7 +9,7 @@ import { StatusChip } from '@/components/ui/chip'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { setAuthToken } from '@/features/data/auth-token'
-import { colors, metrics, radius, spacing as s } from '@/theme'
+import { cardMetrics, colors, metrics, radius, spacing as s } from '@/theme'
 import { classifyWalletError, completeSiwsSignIn, type SignInStep } from './sign-in'
 
 const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> = {
@@ -30,7 +31,7 @@ const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> =
   ],
   noSeeker: [
     'Try another wallet',
-    'AZCADE is one player per Seeker. Connect the wallet that holds your Seeker Genesis Token.',
+    'This wallet does not hold a Seeker Genesis Token. You can still browse and install games; SGT is only needed for $AZC rewards.',
     'Seeker required',
   ],
 }
@@ -109,12 +110,19 @@ function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
   )
 }
 
-export function SignIn({ enter }: { enter: (mode: 'create' | 'returning') => Promise<void> }) {
+export function SignIn({
+  enter,
+  onBrowse,
+}: {
+  enter: (mode: 'create' | 'returning') => Promise<void>
+  onBrowse?: () => void
+}) {
   const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
   const [errorMessage, setErrorMessage] = useState('Check your connection and try again.')
   const [busy, setBusy] = useState(false)
+  const browseGames = onBrowse ?? (() => router.replace('/home'))
 
   async function advance() {
     if (busy) return
@@ -179,6 +187,7 @@ export function SignIn({ enter }: { enter: (mode: 'create' | 'returning') => Pro
             {errorMessage}
           </Text>
           <Button fullWidth label="Try again" onPress={advance} />
+          <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />
         </View>
       </SafeAreaView>
     )
@@ -252,14 +261,15 @@ export function SignIn({ enter }: { enter: (mode: 'create' | 'returning') => Pro
           onPress={advance}
           icon={['idle', 'cancelled', 'noSeeker'].includes(step) ? 'wallet' : undefined}
         />
+        {step === 'noSeeker' && <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />}
       </ScrollView>
     </SafeAreaView>
   )
 }
 
 const styles = StyleSheet.create({
-  error: { flex: 1, justifyContent: 'center', padding: s[5] },
-  page: { flexGrow: 1, padding: s[5], gap: s[6] },
+  error: { flex: 1, justifyContent: 'center', padding: s[5], paddingBottom: cardMetrics.tabItemHeight + s[10] },
+  page: { flexGrow: 1, padding: s[5], paddingBottom: cardMetrics.tabItemHeight + s[10], gap: s[6] },
   row: { flexDirection: 'row', alignItems: 'center', gap: s[4] },
   card: { padding: s[5], gap: s[5], backgroundColor: colors.surface.default, borderRadius: radius.cardLarge },
   badge: { width: s[8], height: s[8], borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },

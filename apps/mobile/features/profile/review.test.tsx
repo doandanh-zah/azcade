@@ -7,17 +7,20 @@ import Purchase from '@/app/purchase'
 import Settings from '@/app/settings'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 
-const { redirected } = vi.hoisted(() => ({ redirected: vi.fn() }))
+const { redirected, session } = vi.hoisted(() => ({
+  redirected: vi.fn(),
+  session: { signedIn: true, enter: vi.fn(), disconnect: vi.fn() },
+}))
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({ slug: 'ember-run' }),
-  router: { back: vi.fn() },
+  router: { back: vi.fn(), replace: vi.fn() },
   Redirect: ({ href }: { href: string }) => {
     redirected(href)
     return null
   },
 }))
 vi.mock('expo-constants', () => ({ default: {} }))
-vi.mock('@/features/auth/session', () => ({ useSession: () => ({ disconnect: vi.fn() }) }))
+vi.mock('@/features/auth/session', () => ({ useSession: () => session }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 
 const screenFor = (Component: typeof Settings | typeof Purchase | typeof CanvasScreen) =>
@@ -28,6 +31,7 @@ const screenFor = (Component: typeof Settings | typeof Purchase | typeof CanvasS
   )
 
 beforeEach(() => {
+  session.signedIn = true
   const client = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() })
   vi.spyOn(client, 'getPlayer').mockResolvedValue({
     sgtMint: 'SgtMint1111111111111111111111111111111111111',
@@ -81,4 +85,16 @@ it('redirects hidden Lean v1 routes (/purchase and /canvas) safely back to /home
   expect(redirected).toHaveBeenLastCalledWith('/home')
   await screenFor(CanvasScreen)
   expect(redirected).toHaveBeenLastCalledWith('/home')
+})
+
+it('skips player and wallet queries in Settings when signed out', async () => {
+  session.signedIn = false
+  const client = getClient()
+  const playerSpy = vi.mocked(client.getPlayer)
+  const walletSpy = vi.mocked(client.getWalletBalance)
+  const screen = await screenFor(Settings)
+  expect(await screen.findByText('Notifications')).toBeTruthy()
+  expect(screen.queryByText('Disconnect')).toBeNull()
+  expect(playerSpy).not.toHaveBeenCalled()
+  expect(walletSpy).not.toHaveBeenCalled()
 })

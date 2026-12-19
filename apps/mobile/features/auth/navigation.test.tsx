@@ -4,7 +4,8 @@ import { cleanup, fireEvent, render } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Home from '@/app/home'
 import Entry from '@/app/index'
-import { setAuthToken } from '@/features/data/auth-token'
+import Profile from '@/app/profile'
+import { getAuthToken, setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { ClientError } from '@/features/data/client-error'
 import type { Player } from '@/features/data/types'
@@ -15,21 +16,23 @@ import { type AuthApiClient, setAuthApiClient } from './sign-in'
 const WALLET_OK = 'SeekerWa11et11111111111111111111111111111111'
 const WALLET_NO_SGT = 'NoSgtWa11et111111111111111111111111111111111'
 
-const { replace, walletConnect, walletSignMessages, walletDisconnect } = vi.hoisted(() => ({
+const { replace, push, walletConnect, walletSignMessages, walletDisconnect, pathname } = vi.hoisted(() => ({
   replace: vi.fn(),
+  push: vi.fn(),
   walletConnect: vi.fn(),
   walletSignMessages: vi.fn(),
   walletDisconnect: vi.fn(),
+  pathname: { current: '/home' },
 }))
 
 vi.mock('expo-router', () => ({
   useLocalSearchParams: () => ({}),
   useFocusEffect: () => undefined,
-  usePathname: () => '/home',
+  usePathname: () => pathname.current,
   useSitemap: () => ({
     children: [{ href: '/home' }, { href: '/library' }, { href: '/profile' }, { href: '/search' }],
   }),
-  router: { replace, push: vi.fn() },
+  router: { replace, push },
   Redirect: ({ href }: { href: string }) => (href === '/home' ? <Home /> : null),
 }))
 vi.mock('@/components/seeker-wallet-provider', () => ({
@@ -74,12 +77,25 @@ function makeAuthClient(hasPlayerAccount: boolean): AuthApiClient {
   }
 }
 
+let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>
+
 beforeEach(() => {
+  pathname.current = '/home'
   walletConnect.mockResolvedValue({ address: WALLET_OK, label: 'Seeker' })
   walletSignMessages.mockResolvedValue(new Uint8Array(64).fill(1))
   walletDisconnect.mockResolvedValue(undefined)
-  const emptyCatalogFetch = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }))
-  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: emptyCatalogFetch }))
+  fetchSpy = vi.fn<typeof fetch>(async (url) => {
+    const target = String(url)
+    if (target.endsWith('/v1/me')) return new Response(JSON.stringify(makePlayer(WALLET_OK)), { status: 200 })
+    if (target.endsWith('/v1/me/wallet')) {
+      return new Response(
+        JSON.stringify({ solLamports: '1000000000', usdc: '0', paint: { amount: 0, transferable: false } }),
+        { status: 200 },
+      )
+    }
+    return new Response('[]', { status: 200 })
+  })
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchSpy }))
   setAuthApiClient(makeAuthClient(false))
 })
 
@@ -92,7 +108,21 @@ afterEach(async () => {
   vi.clearAllMocks()
 })
 
-async function launch() {
+async function renderProfile() {
+  pathname.current = '/profile'
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionProvider>
+        <Profile />
+      </SessionProvider>
+    </QueryClientProvider>,
+  )
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
+  return screen
+}
+
+it('opens Home directly with Lean v1 tabs when signed out and never calls /v1/me', async () => {
   const screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionProvider>
@@ -100,43 +130,60 @@ async function launch() {
       </SessionProvider>
     </QueryClientProvider>,
   )
-  expect(screen.queryByText('Library')).toBeNull()
-  expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
-  return screen
-}
+  await screen.findByText('No games yet')
+  expect(screen.queryByRole('button', { name: 'Login' })).toBeNull()
+  expect(screen.queryByText('Canvas')).toBeNull()
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getByRole('tab', { name: 'Home' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Library' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
+  const calledUrls = fetchSpy.mock.calls.map(([url]) => String(url))
+  expect(calledUrls.some((url) => url.includes('/v1/me'))).toBe(false)
+  await fireEvent.press(screen.getByText('Library'))
+  expect(replace).toHaveBeenLastCalledWith('/library')
+})
 
 it.each(['Allow', 'Not now'])(
-  'completes SIWS + SGT sign-in, opens Home after %s, and renders Lean v1 tabs',
+  'completes optional SIWS + SGT sign-in in Profile after %s and unlocks player profile',
   async (choice) => {
-    const screen = await launch()
+    const screen = await renderProfile()
     expect(screen.getByTestId('signin-map').props.resizeMode).toBe('contain')
+    const calledBeforeSignIn = fetchSpy.mock.calls.map(([url]) => String(url))
+    expect(calledBeforeSignIn.some((url) => url.includes('/v1/me'))).toBe(false)
+
     await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
     await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
     await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
     expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
     await fireEvent.press(screen.getByRole('button', { name: choice }))
-    await screen.findByText('No games yet')
+
+    expect(await screen.findByText('Seeker verified')).toBeTruthy()
     expect(screen.queryByText('Canvas')).toBeNull()
     expect(screen.getAllByRole('tab')).toHaveLength(3)
-    expect(screen.getByText('Library')).toBeTruthy()
-    expect(screen.getByText('Profile')).toBeTruthy()
     expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')
-    await fireEvent.press(screen.getByText('Library'))
-    expect(replace).toHaveBeenLastCalledWith('/library')
   },
 )
 
-it('blocks a wallet without SGT until an eligible Seeker wallet signs in', async () => {
+it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', async () => {
   walletConnect
     .mockResolvedValueOnce({ address: WALLET_NO_SGT, label: 'Other' })
     .mockResolvedValueOnce({ address: WALLET_OK, label: 'Seeker' })
 
-  const screen = await launch()
+  const screen = await renderProfile()
   await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
   expect(await screen.findByText('NoSg...1111')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
   expect(await screen.findByText('Seeker required')).toBeTruthy()
-  expect(screen.queryByText('Library')).toBeNull()
+  expect(
+    screen.getByText(
+      'This wallet does not hold a Seeker Genesis Token. You can still browse and install games; SGT is only needed for $AZC rewards.',
+    ),
+  ).toBeTruthy()
+  expect(getAuthToken()).toBeNull()
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
+  expect(replace).toHaveBeenLastCalledWith('/home')
 
   await fireEvent.press(screen.getByRole('button', { name: 'Try another wallet' }))
   expect(await screen.findByText('Seek...1111')).toBeTruthy()
@@ -144,7 +191,7 @@ it('blocks a wallet without SGT until an eligible Seeker wallet signs in', async
   expect(await screen.findByRole('button', { name: 'Continue to lobby' })).toBeTruthy()
 })
 
-it('fails closed when the auth API is unavailable instead of falling back to mock sign-in', async () => {
+it('fails closed when the auth API is unavailable and still allows browsing games', async () => {
   setAuthApiClient({
     requestChallenge: vi.fn(async () => {
       throw new ClientError('NOT_FOUND', 'Auth route not mounted.')
@@ -153,9 +200,12 @@ it('fails closed when the auth API is unavailable instead of falling back to moc
     getMe: vi.fn(),
   })
   await setDeviceGamesEnabled(false)
-  const screen = await launch()
+  const screen = await renderProfile()
   await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
   expect(await screen.findByText('Could not sign in')).toBeTruthy()
-  expect(screen.queryByText('Library')).toBeNull()
+  expect(getAuthToken()).toBeNull()
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
+  expect(replace).toHaveBeenLastCalledWith('/home')
 })

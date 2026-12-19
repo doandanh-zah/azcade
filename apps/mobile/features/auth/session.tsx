@@ -22,6 +22,10 @@ export function useSession() {
   return session
 }
 
+export function useSignedIn() {
+  return useContext(SessionContext)?.signedIn ?? false
+}
+
 export function SessionProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<'out' | 'ask' | 'in'>('out')
   const cache = useQueryClient()
@@ -52,7 +56,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   return (
     <SessionContext.Provider value={{ signedIn, enter, disconnect }}>
       {children}
-      {signedIn && <LobbyTabs />}
+      <LobbyTabs />
       {status === 'ask' && <DeviceGamesSheet onChoice={choose} />}
     </SessionContext.Provider>
   )

@@ -3,6 +3,7 @@ import { useLocalSearchParams } from 'expo-router'
 import { View } from 'react-native'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
+import { useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { type Achievement, TBD } from '@/features/data/types'
 import { Page, Feedback, styles } from '@/features/profile/shared'
@@ -16,9 +17,11 @@ function progress({ state }: Achievement) {
 
 export default function Achievements() {
   const { slug } = useLocalSearchParams<{ slug?: string }>()
+  const signedIn = useSignedIn()
   const client = getClient()
   const { data, error, refetch } = useQuery({
     queryKey: ['achievement-list', slug],
+    enabled: signedIn,
     queryFn: async () => {
       const games = slug ? [await client.getGame(slug)] : await client.getGames()
       return Promise.all(games.map(async (game) => ({ game, items: await client.getAchievements(game.id) })))
@@ -26,7 +29,11 @@ export default function Achievements() {
   })
   return (
     <Page title="Achievements">
-      {!data ? (
+      {!signedIn ? (
+        <View style={styles.card}>
+          <Text variant="ui.body">Sign in with your Seeker wallet in Profile to view achievements.</Text>
+        </View>
+      ) : !data ? (
         <Feedback error={error} retry={refetch} />
       ) : (
         data.map(
