@@ -332,3 +332,12 @@ test('app composition wires live catalog only on canonical origins and keeps non
   assert.match(canonical.html(), /No published games found/);
   assert.doesNotMatch(canonical.html(), /Comet Courier|Block Bloom/);
 });
+
+test('Cloudflare Pages _headers is copied into dist/_headers with expected Cache-Control rules', async () => {
+  const srcHeaders = await readFile(new URL('./_headers', import.meta.url), 'utf8');
+  const distHeaders = await readFile(new URL('./dist/_headers', import.meta.url), 'utf8');
+  assert.equal(distHeaders, srcHeaders);
+  assert.match(distHeaders, /\/assets\/\*\r?\n  Cache-Control: public, max-age=31536000, immutable/);
+  assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
+  assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
+});

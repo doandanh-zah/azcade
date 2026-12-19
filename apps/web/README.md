@@ -338,3 +338,13 @@ routes and M1-BE-02 Privy JWT Bearer authentication on the Web Builder Portal:
 - **Lazy-Loaded Browser Bundle (`privy-browser-entry.mjs` -> `dist/privy-auth.mjs`):** `scripts/build.mjs` bundles `privy-browser-entry.mjs` via `esbuild` (`format: "esm"`, `platform: "browser"`, `minify: true`) into a single lazy-loaded module `dist/privy-auth.mjs`. `app.mjs` dynamically imports `/privy-auth.mjs` only on canonical portal origins when interacting with `/login` (Email OTP, OAuth, or Privy sign-out) and never loads it on `/` or `/catalog`.
 - **Interactive Primary Login (`studio.mjs`, `studio.css`, `builder-wallet.mjs`, `app.mjs`):** On canonical origins (`https://azcade.zahdoan.space`, `https://azcade-builder.vercel.app`), `/login` enables interactive Privy Email OTP (`auth.email.sendCode` -> 6-digit `auth.email.loginWithCode` -> `getAccessToken` -> `setSessionToken` -> `sessionStorage` + `/studio`) and OAuth (`Google`, `GitHub`, `X` via `auth.oauth.generateURL` + `/login?privy_oauth_code=...&privy_oauth_state=...` callback completion with `history.replaceState` cleanup). A collapsible `"Sign in with Privy token"` fallback remains available for manual testing, and Phantom Wallet (SIWS) remains the secondary option below `"Or continue with Solana wallet"`. Explicit Sign out and HTTP `401` clear `sessionStorage`, `builder-client`, and call Privy `auth.logout()` best-effort. Non-canonical origins remain read-only MOCK previews with zero Privy SDK initialization or network calls.
 - **Verification:** Run `npm ci` (once), `node scripts/build.mjs`, `node scripts/check.mjs`, and `node --test` from `apps/web`.
+
+## Cloudflare Pages deployment
+
+Deploy the static portal to Cloudflare Pages with these project settings:
+
+- Root directory: `apps/web`
+- Build command: `npm ci && node scripts/build.mjs`
+- Build output directory: `dist`
+- Environment variable: `NODE_VERSION=22`
+- SPA fallback: automatic in Cloudflare Pages (do not emit `404.html`). `apps/web/_headers` is copied to `dist/_headers` during the build to apply static `Cache-Control` rules for `/assets/*`, `/*.mjs`, and `/bundle.css`.
