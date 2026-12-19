@@ -99,49 +99,17 @@ await writeFile(
   ),
 );
 await esbuild.build({
-  entryPoints: [resolve(root, "privy-browser-entry.mjs")],
+  entryPoints: [resolve(root, "privy-browser-entry.jsx")],
   bundle: true,
   format: "esm",
   platform: "browser",
+  jsx: "automatic",
   minify: true,
+  define: {
+    "process.env.NODE_ENV": '"production"',
+    global: "globalThis",
+  },
   outfile: resolve(root, "dist/privy-auth.mjs"),
-  plugins: [
-    {
-      name: "viem-optional-peer-stub",
-      setup(build) {
-        build.onResolve({ filter: /^viem(\/.*)?$/ }, (args) => ({
-          path: args.path,
-          namespace: "viem-stub",
-        }));
-        build.onLoad({ filter: /.*/, namespace: "viem-stub" }, () => ({
-          contents: [
-            "const unsupported = () => { throw new Error('viem is not bundled for Privy auth'); };",
-            "export const concat = unsupported;",
-            "export const createPublicClient = unsupported;",
-            "export const decodeAbiParameters = unsupported;",
-            "export const decodeFunctionResult = unsupported;",
-            "export const encodeFunctionData = unsupported;",
-            "export const erc20Abi = [];",
-            "export const formatEther = unsupported;",
-            "export const formatUnits = unsupported;",
-            "export const getAddress = (value) => value;",
-            "export const hexToBigInt = unsupported;",
-            "export const http = unsupported;",
-            "export const isAddress = () => false;",
-            "export const isHex = () => false;",
-            "export const maxUint256 = 0n;",
-            "export const stringToHex = unsupported;",
-            "export const tempo = {};",
-            "export const tempoModerato = {};",
-            "export const toHex = unsupported;",
-            "export const trim = unsupported;",
-            "export const zeroAddress = '0x0000000000000000000000000000000000000000';",
-          ].join("\n"),
-          loader: "js",
-        }));
-      },
-    },
-  ],
 });
 console.log(
   "Built static site with local fonts, licenses, Privy auth bundle and mock art in apps/web/dist",

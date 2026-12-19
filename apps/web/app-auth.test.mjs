@@ -166,41 +166,39 @@ function portal({
         expiresAt: null,
       };
     },
-    async sendPrivyEmailCode(rawEmail) {
-      const email = String(rawEmail ?? "").trim();
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw Error("Enter a valid email address.");
-      const client = await context.getPrivyClient();
-      await client.sendEmailCode(email);
-      return { email };
-    },
-    async verifyPrivyEmailCode(rawEmail, rawCode) {
-      const email = String(rawEmail ?? "").trim();
-      const code = String(rawCode ?? "").trim();
-      if (!/^\d{6}$/.test(code)) throw Error("Enter the 6-digit verification code.");
-      const client = await context.getPrivyClient();
-      const auth = await client.loginWithEmailCode(email, code);
-      const token = auth?.token || (await client.getAccessToken());
+    async signInWithPrivy() {
+      const client = await context.getPrivyClient({ ifLoaded: false });
+      const auth = await client.openLogin();
+      const token = typeof auth?.accessToken === "string" ? auth.accessToken.trim() : "";
       if (!token) throw Error("Privy did not return an access token.");
       privyLogins++;
       lastPrivyToken = token;
       active = true;
-      const builder = { id: auth?.user?.id || "privy-session", wallet: email, email, authMethod: "privy" };
+      const email = auth?.email || null;
+      const builder = {
+        id: auth?.userId || "privy-session",
+        wallet: email || "Privy",
+        ...(email ? { email } : {}),
+        authMethod: "privy",
+      };
       storage.setItem(BUILDER_SESSION_KEY, JSON.stringify({ token, expiresAt: null, builder }));
       return { builder, expiresAt: null };
     },
-    async startPrivyOAuth(provider, redirectUri) {
-      const client = await context.getPrivyClient();
-      return await client.generateOAuthUrl(provider, redirectUri);
-    },
-    async completePrivyOAuth({ code, state: stateCode, provider }) {
-      const client = await context.getPrivyClient();
-      const auth = await client.loginWithOAuthCode(code, stateCode, provider);
-      const token = auth?.token || (await client.getAccessToken());
-      if (!token) throw Error("Privy did not return an access token.");
+    async restorePrivySession() {
+      const client = await context.getPrivyClient({ ifLoaded: false });
+      const auth = await client.restoreSession();
+      const token = typeof auth?.accessToken === "string" ? auth.accessToken.trim() : "";
+      if (!token) return null;
       privyLogins++;
       lastPrivyToken = token;
       active = true;
-      const builder = { id: auth?.user?.id || "privy-session", wallet: "Privy", authMethod: "privy" };
+      const email = auth?.email || null;
+      const builder = {
+        id: auth?.userId || "privy-session",
+        wallet: email || "Privy",
+        ...(email ? { email } : {}),
+        authMethod: "privy",
+      };
       storage.setItem(BUILDER_SESSION_KEY, JSON.stringify({ token, expiresAt: null, builder }));
       return { builder, expiresAt: null };
     },
@@ -219,7 +217,7 @@ function portal({
       storage.removeItem(BUILDER_SESSION_KEY);
       logouts++;
       if (privyAdapter) {
-        const client = await context.getPrivyClient({ ifLoaded: true });
+        const client = await context.getPrivyClient({ ifLoaded: false });
         if (client?.logout) await client.logout().catch(() => {});
       }
       if (failure || logoutFailure) throw Error("network");
@@ -1196,29 +1194,27 @@ test("Settings copy action copies Game ID with honest clipboard feedback", async
   assert.match(page.message(), /Could not access clipboard/);
 });
 
-test("interactive Privy Email OTP, OAuth redirect/callback, sign-out, and lazy-load isolation", async () => {
+test("official Privy embedded modal flow, cancel handling, reload restore, sign-out, and lazy-load isolation", async () => {
   const sdkEvents = [];
+  let modalMode = "success";
   const privyAdapter = {
-    async sendEmailCode(email) {
-      sdkEvents.push(["sendEmailCode", email]);
-      return { success: true };
+    async openLogin() {
+      sdkEvents.push(["openLogin", modalMode]);
+      if (modalMode === "cancel") throw new Error("Privy sign-in was cancelled.");
+      if (modalMode === "error") throw new Error("Privy sign-in failed (network_error).");
+      return {
+        accessToken: "eyJhbGciOiJFUzI1NiJ9.modal.jwt",
+        email: "builder@studio.com",
+        userId: "did:privy:dev1",
+      };
     },
-    async loginWithEmailCode(email, code) {
-      sdkEvents.push(["loginWithEmailCode", email, code]);
-      if (code !== "123456") throw new Error("Invalid verification code");
-      return { token: null, user: { id: "did:privy:dev1" } };
-    },
-    async generateOAuthUrl(provider, redirectUri) {
-      sdkEvents.push(["generateOAuthUrl", provider, redirectUri]);
-      return { url: `https://auth.privy.io/oauth/${provider}?redirect_to=${encodeURIComponent(redirectUri)}` };
-    },
-    async loginWithOAuthCode(code, stateCode, provider) {
-      sdkEvents.push(["loginWithOAuthCode", code, stateCode, provider]);
-      return { token: "eyJ.oauth.jwt", user: { id: "did:privy:oauth1" } };
-    },
-    async getAccessToken() {
-      sdkEvents.push(["getAccessToken"]);
-      return "eyJ.email.otp.jwt";
+    async restoreSession() {
+      sdkEvents.push(["restoreSession"]);
+      return {
+        accessToken: "eyJhbGciOiJFUzI1NiJ9.oauth.restored",
+        email: "oauth@studio.com",
+        userId: "did:privy:oauth1",
+      };
     },
     async logout() {
       sdkEvents.push(["logout"]);
@@ -1233,8 +1229,10 @@ test("interactive Privy Email OTP, OAuth redirect/callback, sign-out, and lazy-l
   });
   await pub.flush();
   assert.ok(!pub.loadedModules().includes("/privy-auth.mjs"));
+  await pub.routeNavigate("/catalog");
+  assert.ok(!pub.loadedModules().includes("/privy-auth.mjs"));
 
-  // Canonical /login: Email OTP invalid email & invalid code never fall back to mock
+  // Canonical /login renders clean Privy CTA (no custom email/OTP or custom OAuth buttons)
   const sharedStorage = createMemoryStorage();
   const page = portal({
     origin: "https://azcade.zahdoan.space",
@@ -1243,51 +1241,60 @@ test("interactive Privy Email OTP, OAuth redirect/callback, sign-out, and lazy-l
     privyAdapter,
   });
   await page.flush();
-  assert.match(page.html(), /data-builder-form="privy-email-send"/);
-  assert.match(page.html(), /data-privy-oauth="google"/);
+  assert.match(page.html(), /data-privy-action="login"/);
+  assert.doesNotMatch(page.html(), /data-builder-form="privy-email-send"/);
+  assert.doesNotMatch(page.html(), /data-privy-oauth=/);
+  assert.ok(!page.loadedModules().includes("/privy-auth.mjs"));
 
-  await page.builderSubmit("privy-email-send", { email: "bad-email" });
-  assert.match(page.message(), /valid email/i);
-  assert.equal(sdkEvents.length, 0);
-
-  // Email OTP happy path: send code -> OTP screen -> invalid code error -> valid code -> /studio
-  await page.builderSubmit("privy-email-send", { email: "builder@studio.com" });
+  // Cancel / error never falls back to mock and leaves sessionStorage empty
+  modalMode = "cancel";
+  await page.privyActionClick("login");
   assert.ok(page.loadedModules().includes("/privy-auth.mjs"));
-  assert.match(page.html(), /data-builder-form="privy-email-verify"/);
-  assert.match(page.html(), /builder@studio\.com/);
-
-  await page.builderSubmit("privy-email-verify", { email: "builder@studio.com", code: "000000" });
-  assert.match(page.message(), /Invalid verification code/);
+  assert.match(page.message(), /cancelled/i);
   assert.equal(page.path(), "/login");
   assert.equal(sharedStorage.getItem(BUILDER_SESSION_KEY), null);
 
-  await page.builderSubmit("privy-email-verify", { email: "builder@studio.com", code: "123456" });
+  modalMode = "error";
+  await page.privyActionClick("login");
+  assert.match(page.message(), /network_error/);
+  assert.equal(page.path(), "/login");
+  assert.equal(sharedStorage.getItem(BUILDER_SESSION_KEY), null);
+
+  // Official modal happy path: openLogin -> ES256 token -> sessionStorage -> /studio
+  modalMode = "success";
+  await page.privyActionClick("login");
   assert.equal(page.path(), "/studio");
-  assert.equal(page.privyState().lastPrivyToken, "eyJ.email.otp.jwt");
+  assert.equal(page.privyState().lastPrivyToken, "eyJhbGciOiJFUzI1NiJ9.modal.jwt");
   assert.ok(sharedStorage.getItem(BUILDER_SESSION_KEY));
 
-  // Sign out calls Privy adapter logout AND clears sessionStorage
-  await page.click("logout");
+  // Reload restores session from sessionStorage without loading /privy-auth.mjs
+  const reloaded = portal({
+    origin: "https://azcade.zahdoan.space",
+    initialUrl: "/account",
+    sharedStorage,
+    privyAdapter,
+  });
+  await reloaded.flush();
+  assert.match(reloaded.html(), /builder@studio\.com \(Privy\)/);
+  assert.ok(!reloaded.loadedModules().includes("/privy-auth.mjs"));
+
+  // Explicit Sign out calls Privy logout AND wipes sessionStorage
+  await reloaded.click("logout");
   assert.equal(sharedStorage.getItem(BUILDER_SESSION_KEY), null);
   assert.ok(sdkEvents.some(([name]) => name === "logout"));
 
-  // OAuth start redirects to Privy OAuth URL
-  await page.routeNavigate("/login");
-  await page.privyOAuthClick("google");
-  assert.equal(page.externalRedirects().length, 1);
-  assert.match(page.externalRedirects()[0], /^https:\/\/auth\.privy\.io\/oauth\/google/);
-
-  // OAuth callback completes login, cleans query params, persists sessionStorage, and navigates to /studio
+  // OAuth redirect return (?privy_oauth_code=...) invokes restoreSession(), cleans URL, and enters /studio
   const oauthStorage = createMemoryStorage();
   const callbackPage = portal({
     origin: "https://azcade.zahdoan.space",
-    initialUrl: "/login?privy_oauth_code=code123&privy_oauth_state=state456&privy_oauth_provider=google",
+    initialUrl: "/login?privy_oauth_code=code123&privy_oauth_state=state456",
     sharedStorage: oauthStorage,
     privyAdapter,
   });
   await callbackPage.flush();
+  assert.ok(callbackPage.loadedModules().includes("/privy-auth.mjs"));
   assert.equal(callbackPage.path(), "/studio");
-  assert.equal(callbackPage.privyState().lastPrivyToken, "eyJ.oauth.jwt");
+  assert.equal(callbackPage.privyState().lastPrivyToken, "eyJhbGciOiJFUzI1NiJ9.oauth.restored");
   assert.ok(oauthStorage.getItem(BUILDER_SESSION_KEY));
   assert.ok(!callbackPage.history().some((entry) => entry.includes("privy_oauth_code")));
 
@@ -1299,8 +1306,7 @@ test("interactive Privy Email OTP, OAuth redirect/callback, sign-out, and lazy-l
     privyAdapter,
   });
   await preview.flush();
-  await preview.builderSubmit("privy-email-send", { email: "builder@studio.com" });
-  await preview.privyOAuthClick("google");
+  await preview.privyActionClick("login");
   assert.equal(sdkEvents.length, previewEventsBefore);
   assert.ok(!preview.loadedModules().includes("/privy-auth.mjs"));
 });

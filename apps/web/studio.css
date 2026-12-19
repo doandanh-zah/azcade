@@ -618,10 +618,10 @@
   font-family: var(--web-type-mono);
   font-size: var(--web-dimension-n11);
 }
-.st-privy-methods {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: var(--web-dimension-n8);
+.st-privy-cta,
+.st-privy-form button,
+.st-wallet-secondary button {
+  width: 100%;
 }
 .st-privy-form {
   display: grid;
@@ -630,18 +630,6 @@
 }
 .st-privy-form p {
   margin: 0;
-}
-.st-privy-form button,
-.st-wallet-secondary button {
-  width: 100%;
-}
-.st-privy-otp-hint {
-  font-size: var(--web-dimension-n13);
-}
-.st-privy-otp-actions {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--web-dimension-n8);
 }
 .st-privy-manual {
   border-top: var(--web-dimension-hairline) solid var(--web-color-border);

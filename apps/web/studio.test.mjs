@@ -56,11 +56,12 @@ test("Privy is primary login above divider and Phantom is secondary; create pres
   const login = studioLogin({ allowPrivyToken: true });
   assert.equal((login.match(/ disabled/g) || []).length, 0);
   assert.match(login, /Continue with Privy/);
+  assert.match(login, /Email, Google, GitHub, or X/);
   assert.match(login, /cmxu4163r002u0hjo296jixkf/);
-  assert.match(login, /data-builder-form="privy-email-send"/);
-  assert.match(login, /data-privy-oauth="google"/);
-  assert.match(login, /data-privy-oauth="github"/);
-  assert.match(login, /data-privy-oauth="twitter"/);
+  assert.match(login, /data-privy-action="login"/);
+  assert.doesNotMatch(login, /data-builder-form="privy-email-send"/);
+  assert.doesNotMatch(login, /data-builder-form="privy-email-verify"/);
+  assert.doesNotMatch(login, /data-privy-oauth=/);
   assert.match(login, /<details class="st-privy-manual">/);
   assert.match(login, /Or continue with Solana wallet/);
   assert.match(login, /Continue with Phantom/);
@@ -73,21 +74,10 @@ test("Privy is primary login above divider and Phantom is secondary; create pres
     "Phantom must appear below the wallet divider as secondary option",
   );
 
-  // OTP step renders 6-digit verification form with resend and change-email controls
-  const otp = studioLogin({
-    allowPrivyToken: true,
-    privy: { step: "otp", email: "dev+<test>@studio.com" },
-  });
-  assert.match(otp, /data-builder-form="privy-email-verify"/);
-  assert.match(otp, /dev\+&lt;test&gt;@studio\.com/);
-  assert.match(otp, /Verify & sign in/);
-  assert.match(otp, /data-privy-action="resend-code"/);
-  assert.match(otp, /data-privy-action="change-email"/);
-
-  // Non-canonical preview disables OAuth buttons and hides interactive forms
+  // Non-canonical preview disables Privy CTA and hides manual token form
   const previewLogin = studioLogin({ allowPrivyToken: false });
-  assert.equal((previewLogin.match(/ disabled/g) || []).length, 3);
-  assert.doesNotMatch(previewLogin, /data-builder-form="privy-email-send"/);
+  assert.equal((previewLogin.match(/ disabled/g) || []).length, 1);
+  assert.match(previewLogin, /data-privy-action="login" disabled/);
   assert.doesNotMatch(previewLogin, /data-builder-form="privy-signin"/);
 
   assert.match(studioCreate({ name: "<draft>" }), /value="&lt;draft&gt;"/);
