@@ -36,6 +36,7 @@ export function discoverBuilderWallets(target = window) {
 export function createBuilderWalletController({ origin, fetch: send, now = Date.now }) {
   if (!isBuilderOrigin(origin) || typeof send !== 'function') throw new TypeError('Builder portal context required');
   let retryAt = 0, generation = 0, busy = false, stop = () => {};
+  let authMethod = null;
   let revocation = Promise.resolve();
   const client = createBuilderClient({ baseUrl: api, now, fetch: async (...args) => {
     const response = await send(...args);
@@ -52,20 +53,38 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
   }
   function invalidate() {
     generation += 1;
+    const prevMethod = authMethod;
+    authMethod = null;
     const unsubscribe = stop;
     stop = () => {};
     // Untrusted wallet cleanup must never prevent local/server session logout.
     try { if (typeof unsubscribe === 'function') unsubscribe(); } catch { /* Session cleanup continues. */ }
+    if (prevMethod === 'privy') {
+      client.clearSession();
+      revocation = Promise.resolve({ data: { revoked: false } });
+      return revocation;
+    }
     // logout clears local state synchronously, even while revocation is pending.
     revocation = client.logout();
     revocation.catch(() => {});
     return revocation;
   }
   return Object.freeze({
-    crud: Object.freeze(Object.fromEntries(["games","game","revision","review","metadataOptions","createGame","createRevision","mutate"].map(name => [name, (...args) => client[name](...args)]))),
+    crud: Object.freeze(Object.fromEntries(["games","game","revision","review","metadataOptions","createGame","createRevision","mutate","presignR2ApkUpload","confirmR2ApkUpload"].map(name => [name, (...args) => client[name](...args)]))),
     signedIn: () => client.signedIn(),
     retryAt: () => retryAt,
     logout: invalidate,
+    signInWithPrivyToken(token, options) {
+      if (busy) throw new Error('Sign-in already pending');
+      if (now() < retryAt) throw new Error('Auth cooldown active');
+      invalidate();
+      const result = client.setSessionToken(token, options);
+      authMethod = 'privy';
+      return {
+        builder: { id: 'privy-session', wallet: 'Privy', authMethod: 'privy' },
+        expiresAt: result.expiresAt,
+      };
+    },
     async signIn(wallet, address) {
       if (busy) throw new Error('Sign-in already pending');
       if (now() < retryAt) throw new Error('Auth cooldown active');

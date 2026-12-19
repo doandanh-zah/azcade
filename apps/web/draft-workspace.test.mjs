@@ -103,3 +103,251 @@ test('settled uncertain write keeps Retry same save enabled, locks edit fields, 
  model.action('settings');
  assert.match(model.render('7Gm4WalletOwner11111111111111111111111111111'),/7Gm4WalletOwner11111111111111111111111111111/);
 });
+
+test('Direct R2 APK upload UI completes full lifecycle, sends zero bearer to R2, and refreshes revision', async () => {
+  const gameId = '11111111-1111-4111-8111-111111111111';
+  const revisionId = '22222222-2222-4222-8222-222222222222';
+  const artifactId = '33333333-3333-4333-8333-333333333333';
+  const r2Origin = 'https://acct123456.r2.cloudflarestorage.com';
+  const apkBytes = new TextEncoder().encode('SIGNED-APK-BYTES');
+  const apkFile = new Blob([apkBytes], { type: 'application/vnd.android.package-archive' });
+  Object.defineProperty(apkFile, 'name', { value: 'game-release.apk' });
+
+  const phases = [];
+  const puts = [];
+  const presigns = [];
+  const confirms = [];
+  let revisionReads = 0;
+
+  const api = {
+    games: async () => ({ data: [] }),
+    game: async () => ({
+      data: {
+        game: {
+          id: gameId,
+          slug: 'r2-game',
+          draftRevisionId: revisionId,
+          publishedRevisionId: null,
+        },
+      },
+    }),
+    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    revision: async () => {
+      revisionReads += 1;
+      return {
+        data: { ...structuredClone(revision), id: revisionId, gameId },
+        etag: `"v${revisionReads}"`,
+      };
+    },
+    review: async () => ({ data: { review: revision.review, decisions: [] } }),
+    presignR2ApkUpload: async (args) => {
+      presigns.push(structuredClone(args));
+      const hashBytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) hashBytes[i] = parseInt(args.sha256.slice(i * 2, i * 2 + 2), 16);
+      const checksum = btoa(String.fromCharCode(...hashBytes));
+      const objectKey = `apks/${args.gameId}/${args.revisionId}/${args.sha256}.apk`;
+      return {
+        status: 201,
+        data: {
+          artifactId,
+          objectKey,
+          uploadUrl: `${r2Origin}/azcade-apks/${objectKey}?X-Amz-Signature=SECRET_SIG`,
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/vnd.android.package-archive',
+            'Content-Length': String(args.byteLength),
+            'x-amz-checksum-sha256': checksum,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          byteLength: args.byteLength,
+          sha256: args.sha256,
+        },
+      };
+    },
+    confirmR2ApkUpload: async (id) => {
+      confirms.push(id);
+      const last = presigns.at(-1);
+      return {
+        status: 200,
+        data: {
+          artifactId: id,
+          objectKey: `apks/${last.gameId}/${last.revisionId}/${last.sha256}.apk`,
+          byteLength: last.byteLength,
+          sha256: last.sha256,
+          status: 'uploaded',
+          confirmedAt: '2026-12-19T12:00:00.000Z',
+        },
+      };
+    },
+  };
+
+  let model;
+  model = createDraftWorkspace({
+    api,
+    changed: () => {
+      if (model) phases.push(model.snapshot().apkUpload.phase);
+    },
+    r2Enabled: true,
+    uploadFetch: async (url, init) => {
+      puts.push({ url, init });
+      return { ok: true, status: 200 };
+    },
+  });
+
+  await model.open(gameId, revisionId);
+  model.action('builds');
+  assert.equal(revisionReads, 1);
+
+  model.selectApkFile(apkFile);
+  assert.equal(model.snapshot().apkUpload.phase, 'selected');
+  assert.match(model.render(), /Selected \(16 B\)/);
+
+  await model.action('apk-upload');
+  assert.deepEqual(
+    phases.filter((p, i, arr) => i === 0 || p !== arr[i - 1]).slice(-6),
+    ['selected', 'hashing', 'presigning', 'uploading', 'confirming', 'uploaded'],
+  );
+  assert.equal(presigns.length, 1);
+  assert.equal(presigns[0].byteLength, apkBytes.byteLength);
+  assert.equal(presigns[0].sha256.length, 64);
+  assert.equal(puts.length, 1);
+  assert.equal(puts[0].init.method, 'PUT');
+  assert.equal(puts[0].init.credentials, 'omit');
+  assert.equal(puts[0].init.redirect, 'error');
+  assert.equal(puts[0].init.headers.Authorization, undefined);
+  assert.deepEqual(confirms, [artifactId]);
+  assert.equal(revisionReads, 2);
+
+  const html = model.render();
+  assert.match(html, />Uploaded</);
+  assert.match(html, new RegExp(artifactId));
+  assert.match(html, new RegExp(presigns[0].sha256));
+  assert.match(html, /2026-12-19T12:00:00\.000Z/);
+  assert.doesNotMatch(html, /SECRET_SIG/);
+});
+
+test('Direct R2 APK upload rejects > 512 MiB, non-draft revisions, untrusted origin, uncertain PUT auto-retry, and clears on logout or game switch', async () => {
+  const gameA = '11111111-1111-4111-8111-111111111111';
+  const gameB = '44444444-4444-4444-8444-444444444444';
+  const revA = '22222222-2222-4222-8222-222222222222';
+  const revB = '55555555-5555-4555-8555-555555555555';
+  let presignCalls = 0;
+  let putCalls = 0;
+  let untrusted = false;
+  let failPut = false;
+  let revState = 'draft';
+  let submittedAt = null;
+
+  const api = {
+    games: async () => ({ data: [] }),
+    game: async (id) => ({
+      data: {
+        game: {
+          id,
+          slug: id === gameA ? 'game-a' : 'game-b',
+          draftRevisionId: id === gameA ? revA : revB,
+          publishedRevisionId: null,
+        },
+      },
+    }),
+    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    revision: async (gId, rId) => ({
+      data: {
+        ...structuredClone(revision),
+        id: rId,
+        gameId: gId,
+        submittedAt,
+        review: { state: revState, feedback: [] },
+      },
+      etag: '"v1"',
+    }),
+    review: async () => ({ data: { review: { state: revState, feedback: [] }, decisions: [] } }),
+    presignR2ApkUpload: async (args) => {
+      presignCalls += 1;
+      const hashBytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) hashBytes[i] = parseInt(args.sha256.slice(i * 2, i * 2 + 2), 16);
+      const checksum = btoa(String.fromCharCode(...hashBytes));
+      const objectKey = `apks/${args.gameId}/${args.revisionId}/${args.sha256}.apk`;
+      return {
+        status: 201,
+        data: {
+          artifactId: '33333333-3333-4333-8333-333333333333',
+          objectKey,
+          uploadUrl: untrusted
+            ? `https://evil.example/${objectKey}`
+            : `https://acct123.r2.cloudflarestorage.com/bucket/${objectKey}?sig=1`,
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/vnd.android.package-archive',
+            'Content-Length': String(args.byteLength),
+            'x-amz-checksum-sha256': checksum,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          byteLength: args.byteLength,
+          sha256: args.sha256,
+        },
+      };
+    },
+    confirmR2ApkUpload: async () => ({ status: 200, data: {} }),
+  };
+
+  const model = createDraftWorkspace({
+    api,
+    changed: () => {},
+    r2Enabled: true,
+    uploadFetch: async () => {
+      putCalls += 1;
+      if (failPut) throw new Error('network drop');
+      return { ok: true, status: 200 };
+    },
+  });
+
+  await model.open(gameA, revA);
+  model.action('builds');
+
+  // > 512 MiB rejected before any API call
+  const oversized = new Blob(['x']);
+  Object.defineProperty(oversized, 'size', { value: 512 * 1024 * 1024 + 1 });
+  model.selectApkFile(oversized);
+  assert.equal(model.snapshot().apkUpload.phase, 'error');
+  assert.match(model.snapshot().apkUpload.error, /512 MiB/);
+  assert.equal(presignCalls, 0);
+
+  // Untrusted origin rejected with zero PUTs
+  untrusted = true;
+  model.selectApkFile(new Blob(['APK']));
+  await model.uploadApk();
+  assert.equal(model.snapshot().apkUpload.phase, 'error');
+  assert.match(model.snapshot().apkUpload.error, /untrusted origin/i);
+  assert.equal(putCalls, 0);
+
+  // Uncertain PUT fails once, never auto-retries, and offers manual new attempt
+  untrusted = false;
+  failPut = true;
+  await model.uploadApk();
+  assert.equal(putCalls, 1);
+  assert.equal(model.snapshot().apkUpload.phase, 'error');
+  assert.equal(model.snapshot().apkUpload.uncertainPut, true);
+  assert.match(model.render(), /Start new upload attempt/);
+
+  // Switching games clears upload state
+  await model.open(gameB, revB);
+  assert.equal(model.snapshot().apkUpload.phase, 'idle');
+  assert.equal(model.snapshot().apkUpload.error, '');
+
+  // Logout (clear) clears upload state
+  model.selectApkFile(new Blob(['APK']));
+  assert.equal(model.snapshot().apkUpload.phase, 'selected');
+  model.clear();
+  assert.equal(model.snapshot().apkUpload.phase, 'idle');
+
+  // Non-draft / submitted revision blocks file selection and upload
+  revState = 'inReview';
+  submittedAt = '2026-12-19T00:00:00Z';
+  await model.open(gameA, revA);
+  model.action('builds');
+  model.selectApkFile(new Blob(['APK']));
+  assert.equal(model.snapshot().apkUpload.phase, 'error');
+  assert.match(model.snapshot().apkUpload.error, /editable draft/i);
+  assert.match(model.render(), /data-apk-file disabled/);
+});

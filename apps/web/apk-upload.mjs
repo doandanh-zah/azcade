@@ -17,12 +17,17 @@ function digestHexAndBase64(hashBuffer) {
   const checksumSha256 = btoa(String.fromCharCode(...hashBytes));
   return { sha256, checksumSha256 };
 }
+function originAllowed(origin, allowedOrigins) {
+  return allowedOrigins.some((entry) =>
+    entry instanceof RegExp ? entry.test(origin) : entry === origin,
+  );
+}
 function validHttpsUploadUrl(uploadUrl, allowedOrigins) {
   if (typeof uploadUrl !== 'string' || !uploadUrl) return false;
   let url;
   try { url = new URL(uploadUrl); } catch { return false; }
   return url.protocol === 'https:' && !url.username && !url.password && !url.hash &&
-    allowedOrigins.includes(url.origin);
+    originAllowed(url.origin, allowedOrigins);
 }
 function validR2Headers(headers, attempt) {
   if (!headers || typeof headers !== 'object' || Array.isArray(headers)) return false;

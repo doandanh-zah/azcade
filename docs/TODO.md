@@ -13,11 +13,11 @@
 | M1-BE-03 | BE | P0 | DONE | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Merged in PR #334 |
 | M1-BE-04 | BE | P0 | DONE | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Merged in PR #335 |
 | M1-BE-05 | BE | P0 | IN_REVIEW | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | PR pending |
-| M1-FE-01 | FE | P0 | IN_REVIEW | M1-BE-04 | Web Public (Vercel): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Landing QR Waitlist, root OpenGraph tags & read-only Public Catalog wired in #344; awaiting live BE catalog seeding & custom waitlist URL |
-| M1-FE-02 | FE | P0 | IN_PROGRESS | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | R2 presign/confirm + Privy Bearer transport in #338; Privy login UI pending App ID |
-| M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Minimal 3-button Admin Console wired to M1-BE-05 in #341; awaiting live BE env acceptance |
-| M1-FE-04 | FE | P0 | IN_REVIEW | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | PR #333 (Lean v1 client ready; awaiting live BE env acceptance) |
-| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | R2 download + SHA-256 verify + PackageInstaller callback & com.azcade.GAME queries in PR; signed release APK build pending live dev acceptance |
+| M1-FE-01 | FE | P0 | IN_REVIEW | M1-BE-04 | Web Public (Vercel): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Merged in PR #345; awaiting live BE catalog seeding & custom waitlist URL acceptance |
+| M1-FE-02 | FE | P0 | IN_REVIEW | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Transport merged in PR #339; Direct R2 APK Upload UI + Privy Bearer token sign-in wired in #346; awaiting live BE dev env acceptance & Privy App ID |
+| M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Merged in PR #342; awaiting live BE dev env acceptance |
+| M1-FE-04 | FE | P0 | IN_REVIEW | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | Merged in PR #333; awaiting live BE dev env acceptance |
+| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Merged in PR #343; signed release APK build pending live BE dev env acceptance |
 
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 

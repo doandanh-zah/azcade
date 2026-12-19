@@ -19,7 +19,12 @@ const reviewLabels = {
 };
 const status = (value) => `<span class="st-status">${escape(value)}</span>`;
 export function studioHeader(identity) {
-  return `<header class="st-header"><a class="st-brand" href="#/"><img class="st-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE</a><span class="st-mode">/ <span class="st-full-mode">Builder Studio</span><span class="st-short-mode">Builders</span></span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identity ? link("account", `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`) : link("login", "Login")}</nav></header>`;
+  const identityLabel = identity
+    ? identity.authMethod === "privy"
+      ? "Privy session ▾"
+      : `${escape(identity.wallet.slice(0, 4))}...${escape(identity.wallet.slice(-4))} ▾`
+    : null;
+  return `<header class="st-header"><a class="st-brand" href="#/"><img class="st-brand-logo" src="assets/brand/azcade-logo.webp" alt="" width="24" height="24">AZCADE</a><span class="st-mode">/ <span class="st-full-mode">Builder Studio</span><span class="st-short-mode">Builders</span></span><nav aria-label="Builder navigation">${link("dashboard", "My games")}${link("guide", "Publishing guide")}${identityLabel ? link("account", identityLabel) : link("login", "Login")}</nav></header>`;
 }
 function sidebar(view) {
   const entries = [
@@ -55,27 +60,43 @@ function games(rows, busy) {
 function skeleton() {
   return `<div class="st-loading" role="status" aria-label="Loading owned games"><h2>Loading your games...</h2>${Array.from({ length: 3 }, () => '<div class="st-skeleton-row"><span></span><span></span><span></span></div>').join("")}</div>`;
 }
-export function studioLogin({ busy = false, message = "" } = {}) {
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="assets/brand/azcade-logo.webp" alt="" width="32" height="32"><span>AZCADE</span></div><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy)}<div class="st-social"><p>Turnkey social login · Coming soon · Not enabled</p><div>${["Google", "X", "GitHub"].map((name) => `<button class="st-button" disabled>${name}</button>`).join("")}</div></div><p class="st-secondary">Sessions stay in browser memory for 1 hour. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
+export function studioLogin({
+  busy = false,
+  message = "",
+  allowPrivyToken = false,
+} = {}) {
+  const privySection = allowPrivyToken
+    ? `<details class="st-privy-details"><summary>Sign in with Privy token</summary><form class="st-privy-form" data-builder-form="privy-signin"><p class="st-secondary">Paste a Privy JWT access token for this session. Kept in browser memory only and cleared on reload, Sign out, or 401.</p><label>Privy access token<input name="token" type="password" autocomplete="off" spellcheck="false" required placeholder="eyJ..."${busy ? " disabled" : ""}></label><button class="st-button" type="submit"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Privy token"}</button></form></details>`
+    : "";
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="assets/brand/azcade-logo.webp" alt="" width="32" height="32"><span>AZCADE</span></div><h1>Login to AZCADE</h1><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy)}${privySection}<div class="st-social"><p>Privy social login (Email, Google, GitHub) · Pending Privy App ID</p><div>${["Google", "X", "GitHub"].map((name) => `<button class="st-button" disabled>${name}</button>`).join("")}</div></div><p class="st-secondary">Sessions stay in browser memory only. Reloading requires Login again.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
 }
 export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
   const normalized = name.normalize("NFC").trim();
   return `<main id="main" tabindex="-1" class="st-login st-light st-create"><section><button type="button" class="st-button st-back" data-workspace-action="cancel"${busy ? " disabled" : ""}>← Back to My games</button><h1>Create a new game</h1><p>Create a private initial draft. You can complete your store listing and APK later.</p>${notice}<form data-workspace-form="create"><label>Game name<input name="name" value="${escape(name)}" required${busy ? " disabled" : ""}></label><p class="gw-helper">${[...normalized].length} / 80 • Required</p><div class="st-actions"><button class="st-button" type="button" data-workspace-action="cancel"${busy ? " disabled" : ""}>Cancel</button><button class="st-button st-primary" type="submit"${busy || !normalized || [...normalized].length > 80 ? " disabled" : ""}>Create draft</button></div></form></section></main>`;
 }
 function account(identity, expiresAt, now) {
+  const isPrivy = identity?.authMethod === "privy";
   const minutes = expiresAt
     ? Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 60000))
     : null;
   const fields = [
-    ["Connected wallet", identity?.wallet || "[TBD]"],
-    ["Auth method", "Phantom · solana:devnet (offchain SIWS)"],
+    [
+      isPrivy ? "Builder session" : "Connected wallet",
+      isPrivy ? "Privy JWT Bearer session" : identity?.wallet || "[TBD]",
+    ],
+    [
+      "Auth method",
+      isPrivy
+        ? "Privy access token (in-memory Bearer)"
+        : "Phantom · solana:devnet (offchain SIWS)",
+    ],
     ["Role", "Builder (game owner only, no admin access)"],
     [
       "Session",
       `In-memory only${minutes === null ? "" : ` · ${minutes} minutes remaining`}`,
     ],
   ];
-  return `<h1>Account & session</h1><p>Signing out is always an explicit action from here, never triggered by clicking your wallet address.</p><dl class="st-account">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl><button class="st-button" data-action="logout">Sign out of builder session</button><p class="st-secondary">Revokes the server session and clears browser memory.</p>`;
+  return `<h1>Account & session</h1><p>Signing out is always an explicit action from here, never triggered by clicking your wallet address.</p><dl class="st-account">${fields.map(([label, value]) => `<div><dt>${label}</dt><dd>${escape(value)}</dd></div>`).join("")}</dl><button class="st-button" data-action="logout">Sign out of builder session</button><p class="st-secondary">${isPrivy ? "Clears the Privy token and all loaded workspace data from browser memory." : "Revokes the server session and clears browser memory."}</p>`;
 }
 function assets(options, identity) {
   return `<h1>Studio assets & team</h1><p>Approved store artwork and studio ownership.</p><h2>Approved artwork registry</h2><div class="st-assets">${options?.assets?.length ? options.assets.map((asset) => `<figure><img src="${escape(asset.url)}" alt="Approved ${escape(asset.kind)}"><figcaption>${escape(asset.kind)}</figcaption></figure>`).join("") : "<p>No approved assets yet. Choose artwork inside a game draft once approved assets are available.</p>"}</div><h2>Studio ownership & team</h2><dl class="st-account"><div><dt>Owner wallet</dt><dd>${escape(identity?.wallet || "[TBD]")}</dd></div><div><dt>Distribution consent</dt><dd>[TBD] · Backend verification required</dd></div><div><dt>Team invitations</dt><dd>Stage 2 · Not enabled</dd></div></dl>`;
