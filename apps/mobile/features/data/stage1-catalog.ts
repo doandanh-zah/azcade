@@ -25,12 +25,16 @@ export interface CatalogGame {
   launch: CatalogLaunch
   rewardEligibility: { eligible: false }
 }
+export const MAX_APK_BYTE_LENGTH = 536_870_912
+
 export interface CatalogDownloadResolution {
+  gameId?: string
   publishedRevisionId: string
   downloadUrl: string
-  expiresAt: string
+  expiresAt?: string
   sha256: string
   byteLength: number
+  contentType?: string
 }
 
 export type Stage1CatalogErrorCode =
@@ -61,7 +65,7 @@ export interface Stage1CatalogClient {
   isEnabled(): boolean
   listGames(): Promise<CatalogGame[]>
   getGame(slug: string): Promise<CatalogGame>
-  resolveDownload(slug: string, publishedRevisionId: string): Promise<CatalogDownloadResolution>
+  resolveDownload(slug: string, publishedRevisionId?: string): Promise<CatalogDownloadResolution>
 }
 
 type ErrCode = Stage1CatalogErrorCode
@@ -80,7 +84,16 @@ const K_GAME =
   'id name maker category themeKey icon keyArt screenshots description publishedRevisionId launch rewardEligibility'
 const K_LAUNCH = 'packageName versionName versionCode sha256 signingCertificateSha256 destination'
 const K_DEST = 'kind artifactId publishedRevisionId'
-const K_DL = 'publishedRevisionId downloadUrl expiresAt sha256 byteLength'
+const DL_ALLOWED_KEYS = new Set([
+  'gameId',
+  'publishedRevisionId',
+  'downloadUrl',
+  'expiresAt',
+  'sha256',
+  'byteLength',
+  'contentType',
+])
+const DL_REQUIRED_KEYS = ['publishedRevisionId', 'downloadUrl', 'sha256', 'byteLength'] as const
 
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const isStr = (v: unknown): v is string => typeof v === 'string' && v.trim().length > 0
@@ -100,6 +113,15 @@ function reqHttps(v: unknown, msg: string): string {
   try {
     const u = new URL(v)
     if (u.protocol === 'https:' && !u.username && !u.password) return v
+  } catch {}
+  invalid(msg)
+}
+function reqDownloadUrl(v: unknown, msg: string): string {
+  if (!isStr(v)) invalid(msg)
+  try {
+    const u = new URL(v)
+    const ok = u.protocol === 'https:' || (u.protocol === 'http:' && LOCAL_HOSTS.has(u.hostname))
+    if (ok && !u.username && !u.password) return v
   } catch {}
   invalid(msg)
 }
@@ -164,18 +186,37 @@ function parseGame(v: unknown): CatalogGame {
   }
 }
 
-function parseDownload(v: unknown, expectedRev: string): CatalogDownloadResolution {
-  const d = reqObj(v, K_DL, 'Invalid download resolution.')
-  if (d.publishedRevisionId !== expectedRev) invalid('Mismatched download publishedRevisionId.')
-  const expiresAt = reqStr(d.expiresAt, 'Invalid download expiresAt.')
-  if (!Number.isFinite(Date.parse(expiresAt))) invalid('Invalid download expiresAt.')
-  return {
-    publishedRevisionId: expectedRev,
-    downloadUrl: reqHttps(d.downloadUrl, 'Invalid download URL.'),
-    expiresAt,
-    sha256: reqSha(d.sha256, 'Invalid download sha256.'),
-    byteLength: reqInt(d.byteLength, 'Invalid download byteLength.'),
+function parseDownload(v: unknown, expectedRev?: string): CatalogDownloadResolution {
+  if (!isObj(v)) invalid('Invalid download resolution.')
+  const keys = Object.keys(v)
+  if (keys.some((k) => !DL_ALLOWED_KEYS.has(k)) || !DL_REQUIRED_KEYS.every((k) => Object.hasOwn(v, k))) {
+    invalid('Invalid download resolution.')
   }
+  const publishedRevisionId = reqStr(v.publishedRevisionId, 'Invalid download publishedRevisionId.')
+  if (publishedRevisionId.trim() !== publishedRevisionId) invalid('Invalid download publishedRevisionId.')
+  if (expectedRev !== undefined && publishedRevisionId !== expectedRev) {
+    invalid('Mismatched download publishedRevisionId.')
+  }
+  const byteLength = reqInt(v.byteLength, 'Invalid download byteLength.')
+  if (byteLength > MAX_APK_BYTE_LENGTH) invalid('Download byteLength exceeds maximum allowed size.')
+  const resolution: CatalogDownloadResolution = {
+    publishedRevisionId,
+    downloadUrl: reqDownloadUrl(v.downloadUrl, 'Invalid download URL.'),
+    sha256: reqSha(v.sha256, 'Invalid download sha256.'),
+    byteLength,
+  }
+  if (v.expiresAt !== undefined) {
+    const expiresAt = reqStr(v.expiresAt, 'Invalid download expiresAt.')
+    if (!Number.isFinite(Date.parse(expiresAt))) invalid('Invalid download expiresAt.')
+    resolution.expiresAt = expiresAt
+  }
+  if (v.gameId !== undefined) {
+    resolution.gameId = reqStr(v.gameId, 'Invalid download gameId.')
+  }
+  if (v.contentType !== undefined) {
+    resolution.contentType = reqStr(v.contentType, 'Invalid download contentType.')
+  }
+  return resolution
 }
 
 async function mapHttpError(res: Response): Promise<Stage1CatalogError> {
@@ -232,10 +273,13 @@ export function createStage1CatalogClient(options: Stage1CatalogClientOptions): 
     async resolveDownload(slug, publishedRevisionId) {
       checkEnabled()
       const encoded = parseSlug(slug)
-      if (!isStr(publishedRevisionId) || publishedRevisionId.trim() !== publishedRevisionId) {
-        throw new Stage1CatalogError('BAD_REQUEST', 'Invalid publishedRevisionId.')
+      let body: string | undefined
+      if (publishedRevisionId !== undefined) {
+        if (!isStr(publishedRevisionId) || publishedRevisionId.trim() !== publishedRevisionId) {
+          throw new Stage1CatalogError('BAD_REQUEST', 'Invalid publishedRevisionId.')
+        }
+        body = JSON.stringify({ publishedRevisionId })
       }
-      const body = JSON.stringify({ publishedRevisionId })
       return parseDownload(
         await requestJson(`v1/catalog/games/${encoded}/downloads`, 'POST', body),
         publishedRevisionId,

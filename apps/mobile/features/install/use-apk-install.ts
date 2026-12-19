@@ -1,0 +1,64 @@
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useState } from 'react'
+import type { Game } from '@/features/data/types'
+import { getApkInstaller, isApkInstallerError, type DiscoveredAzcadeGame, type InstallStage } from './apk-installer'
+
+export const INSTALLED_GAMES_QUERY_KEY = ['installed-azcade-games'] as const
+
+export function matchesInstalledGame(game: Pick<Game, 'id' | 'packageName'>, entry: DiscoveredAzcadeGame): boolean {
+  if (entry.gameId && entry.gameId === game.id) return true
+  if (game.packageName && entry.packageName && entry.packageName === game.packageName) return true
+  return false
+}
+
+export function useInstalledAzcadeGames() {
+  return useQuery({
+    queryKey: INSTALLED_GAMES_QUERY_KEY,
+    queryFn: () => getApkInstaller().queryAzcadeGames(),
+    retry: false,
+  })
+}
+
+export function useGameInstall(game: Game) {
+  const cache = useQueryClient()
+  const [stage, setStage] = useState<InstallStage>('idle')
+  const [errorMessage, setErrorMessage] = useState<string | null>(null)
+  const { data: installedGames = [] } = useInstalledAzcadeGames()
+
+  const matched = installedGames.find((entry) => matchesInstalledGame(game, entry))
+  const installed = game.installed || Boolean(matched) || stage === 'installed'
+
+  const install = useCallback(async () => {
+    setErrorMessage(null)
+    try {
+      await getApkInstaller().downloadAndInstall({
+        slug: game.id,
+        packageName: game.packageName,
+        publishedRevisionId: game.publishedRevisionId,
+        onStage: setStage,
+      })
+      await Promise.all([
+        cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }),
+        cache.invalidateQueries({ queryKey: ['library'] }),
+        cache.invalidateQueries({ queryKey: ['game', game.id] }),
+      ])
+    } catch (error) {
+      setStage('error')
+      setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
+    }
+  }, [cache, game.id, game.packageName, game.publishedRevisionId])
+
+  const launch = useCallback(async () => {
+    const targetPackage = matched?.packageName ?? game.packageName
+    if (!targetPackage) return false
+    return getApkInstaller().launchGame(targetPackage)
+  }, [game.packageName, matched?.packageName])
+
+  return {
+    stage,
+    installed,
+    errorMessage,
+    install,
+    launch,
+  }
+}

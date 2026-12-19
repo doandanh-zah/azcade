@@ -17,7 +17,7 @@
 | M1-FE-02 | FE | P0 | IN_PROGRESS | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | R2 presign/confirm + Privy Bearer transport in #338; Privy login UI pending App ID |
 | M1-FE-03 | FE | P1 | TODO | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Co the duyet tam bang CLI truoc |
 | M1-FE-04 | FE | P0 | IN_REVIEW | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | PR #333 (Lean v1 client ready; awaiting live BE env acceptance) |
-| M1-FE-05 | FE | P0 | TODO | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Cam `QUERY_ALL_PACKAGES`; build signed release APK |
+| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | R2 download + SHA-256 verify + PackageInstaller callback & com.azcade.GAME queries in PR; signed release APK build pending live dev acceptance |
 
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 

@@ -11,6 +11,7 @@ import { Text } from '@/components/ui/text'
 import { Toast } from '@/components/ui/toast'
 import { getClient } from '@/features/data/client'
 import { type Game, TBD } from '@/features/data/types'
+import { useGameInstall } from '@/features/install/use-apk-install'
 import { gameArt, imageSource, useStoreLink } from '@/features/store/catalog'
 import { RoundNotice, useRound } from '@/features/store/round'
 import { cardMetrics as m, colors, radius, spacing as s } from '@/theme'
@@ -57,6 +58,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
   const link = useStoreLink()
   const [compact, setCompact] = useState(false)
   const round = useRound(game)
+  const installer = useGameInstall(game)
   const art = gameArt(game)
   const seeAll = link('/achievements', game.id)
   const { data: achievements = [] } = useQuery({
@@ -66,7 +68,25 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
   })
   const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: client.getCategories, retry: false })
   const unlocked = achievements.filter((a) => a.state.kind === 'unlocked')
-  const playable = game.owned && game.installed
+  const playable = game.owned && (game.installed || installer.installed)
+  const installBusy =
+    installer.stage === 'downloading' || installer.stage === 'verifying' || installer.stage === 'installing'
+  const installLabel =
+    installer.stage === 'downloading'
+      ? 'Downloading APK...'
+      : installer.stage === 'verifying'
+        ? 'Verifying SHA-256...'
+        : installer.stage === 'installing'
+          ? 'Installing...'
+          : installer.stage === 'error'
+            ? 'Retry install'
+            : 'Install'
+  const onPlay = useCallback(() => {
+    void (async () => {
+      const launched = await installer.launch()
+      if (!launched) void round.play()
+    })()
+  }, [installer, round])
   const categoryName = categories?.find((c) => c.id === game.category)?.name ?? TBD
   const stats = [
     ['Category', categoryName],
@@ -86,9 +106,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
           <Text variant="ui.title" numberOfLines={1} style={{ flex: 1 }}>
             {game.name}
           </Text>
-          {playable && (
-            <PillButton label="Play" tone="solid" disabled={offline || round.checking} onPress={round.play} />
-          )}
+          {playable && <PillButton label="Play" tone="solid" disabled={offline || round.checking} onPress={onPlay} />}
         </View>
       )}
       <ScrollView onScroll={(e) => setCompact(e.nativeEvent.contentOffset.y > m.featureGlow)}>
@@ -133,12 +151,22 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
               label={round.checking ? 'Checking your round' : 'Play'}
               loading={round.checking}
               disabled={offline}
-              onPress={round.play}
+              onPress={onPlay}
             />
           ) : (
             <>
-              <Button fullWidth label="Install coming soon" disabled />
-              <Text variant="ui.caption">APK install lands in the next release.</Text>
+              <Button
+                fullWidth
+                label={installLabel}
+                loading={installBusy}
+                disabled={offline || installBusy}
+                onPress={() => void installer.install()}
+              />
+              {installer.stage === 'error' && installer.errorMessage && (
+                <Text variant="ui.caption" accessibilityRole="alert" style={{ textAlign: 'center' }}>
+                  {installer.errorMessage}
+                </Text>
+              )}
             </>
           )}
           {round.achievement}
