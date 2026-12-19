@@ -147,7 +147,9 @@ it.each(['Allow', 'Not now'])(
   'completes optional SIWS + SGT sign-in in Profile after %s and unlocks player profile',
   async (choice) => {
     const screen = await renderProfile()
-    expect(screen.getByTestId('signin-map').props.resizeMode).toBe('contain')
+    expect(screen.getByTestId('azcade-logo')).toBeTruthy()
+    expect(screen.queryByTestId('signin-map')).toBeNull()
+    expect(screen.getByText('Seeker Game Hub')).toBeTruthy()
     const calledBeforeSignIn = fetchSpy.mock.calls.map(([url]) => String(url))
     expect(calledBeforeSignIn.some((url) => url.includes('/v1/me'))).toBe(false)
 

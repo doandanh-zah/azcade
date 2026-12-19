@@ -2,7 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import type { QueryClient } from '@tanstack/react-query'
 import { setDeviceGamesEnabled } from '@/features/auth/device-games'
 
-export const notifications = ['Paint reminders', 'Season news', 'Achievements'] as const
+export const notifications = ['$AZC reminders', 'Season news', 'Achievements'] as const
 export type Preference = (typeof notifications)[number]
 const key = (name: Preference) => 'azcade.notifications.' + name
 

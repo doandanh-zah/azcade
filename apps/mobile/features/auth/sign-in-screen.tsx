@@ -197,32 +197,22 @@ export function SignIn({
     <SafeAreaView style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.page}>
         <View style={styles.row}>
+          <Image
+            testID="azcade-logo"
+            source={require('../../assets/images/icon.png')}
+            style={styles.logo}
+            resizeMode="cover"
+          />
           <Text variant="wordmark">AZCADE</Text>
-          <View style={{ gap: s[1] }}>
-            {[0, 1].map((i) => (
-              <View key={i} style={{ flexDirection: 'row', gap: s[1] }}>
-                <View style={styles.pixel} />
-                <View style={styles.pixel} />
-              </View>
-            ))}
-          </View>
           <View style={{ flex: 1 }} />
           <StatusChip kind="neutral" label="Devnet" />
         </View>
         <View style={{ gap: s[3] }}>
-          <Text variant="display.md">Many games. One world.</Text>
+          <Text variant="display.md">Seeker Game Hub</Text>
           <Text variant="ui.body" color={colors.text.muted}>
-            Discover and install Seeker games verified with your Seeker Genesis Token.
+            Sign in with your Seeker wallet to sync your profile and future $AZC rewards.
           </Text>
         </View>
-        {!wallet && (
-          <Image
-            testID="signin-map"
-            source={require('../../assets/auth/signin.png')}
-            style={styles.map}
-            resizeMode="contain"
-          />
-        )}
         <Steps step={step} />
         {!!wallet && (
           <>
@@ -273,6 +263,5 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: s[4] },
   card: { padding: s[5], gap: s[5], backgroundColor: colors.surface.default, borderRadius: radius.cardLarge },
   badge: { width: s[8], height: s[8], borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  pixel: { width: s[3], height: s[3], backgroundColor: colors.paint.accent },
-  map: { width: '100%', height: undefined, aspectRatio: 380 / 180 },
+  logo: { width: s[7] + s[2], height: s[7] + s[2], borderRadius: s[3] },
 })

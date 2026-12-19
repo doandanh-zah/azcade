@@ -131,8 +131,8 @@ export function Wallet({ profile = false }: { profile?: boolean }) {
           },
           {
             key: 'paint',
-            name: 'Paint',
-            detail: "Can't be transferred",
+            name: '$AZC',
+            detail: 'Seeker rewards',
             amount: String(funds.paint.amount),
             badge: <Icon name="paint" color={colors.paint.text} />,
           },

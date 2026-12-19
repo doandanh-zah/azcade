@@ -10,7 +10,7 @@ import { colors, metrics, spacing } from '@/theme'
 const notes = [
   ['shield', 'The list stays on your phone. It is never uploaded.'],
   ['check', 'We only read which games are installed, never the data inside them.'],
-  ['paint', 'Device games do not earn paint. Only AZCADE games do.'],
+  ['paint', 'Device games do not earn $AZC rewards. Only AZCADE games do.'],
 ] as const
 
 export function DeviceGamesSheet({ onChoice }: { onChoice: (enabled: boolean) => Promise<void> }) {

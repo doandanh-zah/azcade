@@ -44,7 +44,7 @@ export default function Settings() {
           <SettingsRow
             key={name}
             title={name}
-            icon={name === 'Paint reminders' ? 'paint' : 'bell'}
+            icon={name === '$AZC reminders' ? 'paint' : 'bell'}
             kind="toggle"
             value={!!prefs.data?.[name]}
             onValueChange={(enabled) => notification.mutate({ name, enabled })}
