@@ -211,3 +211,56 @@ it('fails closed when the auth API is unavailable and still allows browsing game
   await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
   expect(replace).toHaveBeenLastCalledWith('/home')
 })
+
+it('completes non-SGT SIWS sign-in in Profile and shows neutral Wallet connected status', async () => {
+  const nonSgtPlayer: Player = {
+    sgtMint: null,
+    wallet: WALLET_OK,
+    seekerVerified: false,
+    displayName: 'Player',
+    paint: { balance: 0, earnedToday: 0, dailyCap: null },
+    rank: null,
+    pixelsSprayed: 0,
+    hasSeasonPass: false,
+  }
+  setAuthApiClient({
+    requestChallenge: vi.fn(async (wallet: string) => ({
+      message: `Sign in ${wallet}`,
+      nonce: 'a'.repeat(32),
+      expiresAt: '2026-12-20T00:05:00.000Z',
+    })),
+    verifySignature: vi.fn(async ({ wallet }) => ({
+      token: 'non-sgt-token',
+      player: { sgtMint: null, wallet, seekerVerified: false, hasPlayerAccount: false },
+    })),
+    getMe: vi.fn(async () => nonSgtPlayer),
+  })
+  fetchSpy = vi.fn<typeof fetch>(async (url) => {
+    const target = String(url)
+    if (target.endsWith('/v1/me')) return new Response(JSON.stringify(nonSgtPlayer), { status: 200 })
+    if (target.endsWith('/v1/me/wallet')) {
+      return new Response(
+        JSON.stringify({ solLamports: '1000000000', usdc: '0', paint: { amount: 0, transferable: false } }),
+        { status: 200 },
+      )
+    }
+    return new Response('[]', { status: 200 })
+  })
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchSpy }))
+
+  const screen = await renderProfile()
+  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findAllByText('Wallet connected')).toHaveLength(2)
+  expect(
+    screen.getAllByText('Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.').length,
+  ).toBeGreaterThanOrEqual(1)
+  expect(screen.queryByText('Seeker verified')).toBeNull()
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Continue to lobby' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }))
+
+  expect(await screen.findByText('Wallet connected')).toBeTruthy()
+  expect(screen.getByText('SGT unverified (needed for $AZC rewards)')).toBeTruthy()
+  expect(screen.queryByText('Seeker verified')).toBeNull()
+})

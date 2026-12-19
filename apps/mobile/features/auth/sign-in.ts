@@ -24,8 +24,9 @@ export interface AuthChallenge {
 export interface AuthVerifyResult {
   token: string
   player: {
-    sgtMint: string
+    sgtMint: string | null
     wallet: string
+    seekerVerified?: boolean
     hasPlayerAccount: boolean
   }
 }
@@ -135,22 +136,27 @@ export function createAuthApiClient(options: { baseUrl: string; fetch?: typeof f
         throw new ClientError('BAD_REQUEST', 'Incomplete sign-in proof.')
       }
       const payload = await requestJson('v1/auth/verify', 'POST', { body: proof })
+      if (!isObject(payload) || !isNonEmptyString(payload.token) || !isObject(payload.player)) {
+        throw new ClientError('INTERNAL', 'Invalid verification response.')
+      }
+      const { sgtMint: rawSgtMint, wallet, seekerVerified, hasPlayerAccount } = payload.player
+      const sgtMint = isNonEmptyString(rawSgtMint) ? rawSgtMint : null
       if (
-        !isObject(payload) ||
-        !isNonEmptyString(payload.token) ||
-        !isObject(payload.player) ||
-        !isNonEmptyString(payload.player.sgtMint) ||
-        !isNonEmptyString(payload.player.wallet) ||
-        typeof payload.player.hasPlayerAccount !== 'boolean'
+        (rawSgtMint !== null && sgtMint === null) ||
+        !isNonEmptyString(wallet) ||
+        (seekerVerified !== undefined && typeof seekerVerified !== 'boolean') ||
+        (seekerVerified === true && sgtMint === null) ||
+        typeof hasPlayerAccount !== 'boolean'
       ) {
         throw new ClientError('INTERNAL', 'Invalid verification response.')
       }
       return {
         token: payload.token,
         player: {
-          sgtMint: payload.player.sgtMint,
-          wallet: payload.player.wallet,
-          hasPlayerAccount: payload.player.hasPlayerAccount,
+          sgtMint,
+          wallet,
+          ...(typeof seekerVerified === 'boolean' ? { seekerVerified } : {}),
+          hasPlayerAccount,
         },
       }
     },
@@ -221,7 +227,6 @@ export async function completeSiwsSignIn(params: {
       return { status: 'error', message: 'Verified wallet does not match the connected wallet.' }
     }
     const me = await client.getMe(verified.token)
-    if (!me.seekerVerified) return { status: 'noSeeker' }
     if (me.wallet !== params.wallet) {
       return { status: 'error', message: 'Player profile wallet mismatch.' }
     }

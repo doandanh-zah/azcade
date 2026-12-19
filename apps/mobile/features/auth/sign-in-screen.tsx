@@ -36,7 +36,7 @@ const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> =
   ],
 }
 
-function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
+function Steps({ step, seekerVerified }: { step: Exclude<SignInStep, 'error'>; seekerVerified: boolean }) {
   const active = ['idle', 'connecting', 'cancelled', 'unavailable'].includes(step)
     ? 0
     : ['connected', 'signing'].includes(step)
@@ -58,7 +58,9 @@ function Steps({ step }: { step: Exclude<SignInStep, 'error'> }) {
         ? 'Sign the message in your wallet app. It is free.'
         : 'A free message signature. No transaction, no fee.',
     step === 'create'
-      ? 'Seeker verified. One Seeker is one player.'
+      ? seekerVerified
+        ? 'Seeker verified. One Seeker is one player.'
+        : 'Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.'
       : step === 'noSeeker'
         ? 'No Seeker Genesis Token in this wallet.'
         : step === 'checking'
@@ -120,6 +122,7 @@ export function SignIn({
   const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
+  const [seekerVerified, setSeekerVerified] = useState(false)
   const [errorMessage, setErrorMessage] = useState('Check your connection and try again.')
   const [busy, setBusy] = useState(false)
   const browseGames = onBrowse ?? (() => router.replace('/home'))
@@ -140,20 +143,24 @@ export function SignIn({
         })
         if (result.status === 'authenticated') {
           setAuthToken(result.token)
+          setSeekerVerified(result.player.seekerVerified)
           if (result.mode === 'returning') await enter('returning')
           else setStep('create')
         } else if (result.status === 'noSeeker') {
           setAuthToken(null)
+          setSeekerVerified(false)
           setStep('noSeeker')
         } else if (result.status === 'cancelled') {
           setStep('cancelled')
         } else {
           setAuthToken(null)
+          setSeekerVerified(false)
           setErrorMessage(result.message)
           setStep('error')
         }
       } else {
         setAuthToken(null)
+        setSeekerVerified(false)
         setWallet('')
         setStep('connecting')
         try {
@@ -192,7 +199,10 @@ export function SignIn({
       </SafeAreaView>
     )
 
-  const [label, hint, title] = actions[step]
+  const [label, hint, title] =
+    step === 'create' && !seekerVerified
+      ? ['Continue to lobby', 'Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.', 'Wallet connected']
+      : actions[step]
   return (
     <SafeAreaView style={{ flex: 1 }}>
       <ScrollView contentContainerStyle={styles.page}>
@@ -213,7 +223,7 @@ export function SignIn({
             Sign in with your Seeker wallet to sync your profile and future $AZC rewards.
           </Text>
         </View>
-        <Steps step={step} />
+        <Steps step={step} seekerVerified={seekerVerified} />
         {!!wallet && (
           <>
             <View style={styles.row}>
@@ -232,7 +242,11 @@ export function SignIn({
             </View>
             {step === 'create' && (
               <View style={styles.row}>
-                <StatusChip kind="success" label="Seeker verified" />
+                {seekerVerified ? (
+                  <StatusChip kind="success" label="Seeker verified" />
+                ) : (
+                  <StatusChip kind="neutral" label="Wallet connected" />
+                )}
               </View>
             )}
           </>

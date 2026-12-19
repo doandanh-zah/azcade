@@ -135,7 +135,7 @@ export interface PaintStatus {
 }
 
 export interface Player {
-  sgtMint: Base58
+  sgtMint: Base58 | null
   wallet: Base58
   seekerVerified: boolean
   displayName: OrTbd<string>

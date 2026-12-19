@@ -2,7 +2,14 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { setAuthToken } from './auth-token'
-import { createApiClient, DEFAULT_API_BASE, getClient, parseClientConfig, setClient } from './client'
+import {
+  createApiClient,
+  DEFAULT_API_BASE,
+  getClient,
+  parseClientConfig,
+  parsePlayerResponse,
+  setClient,
+} from './client'
 import { isClientError } from './client-error'
 import type { CatalogGame } from './stage1-catalog'
 
@@ -164,6 +171,43 @@ describe('createApiClient', () => {
     const custom = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() })
     setClient(custom)
     expect(getClient()).toBe(custom)
+  })
+})
+
+describe('parsePlayerResponse', () => {
+  const basePlayer = {
+    sgtMint: null as string | null,
+    wallet: '11111111111111111111111111111111',
+    seekerVerified: false,
+    displayName: null,
+    azc: { balance: 0, earnedToday: 0, dailyCap: null },
+    rank: null,
+    pixelsSprayed: 0,
+    hasSeasonPass: false,
+  }
+
+  it('accepts sgtMint null when seekerVerified is false', () => {
+    expect(parsePlayerResponse(basePlayer)).toMatchObject({
+      sgtMint: null,
+      wallet: basePlayer.wallet,
+      seekerVerified: false,
+      displayName: '[TBD]',
+    })
+  })
+
+  it('rejects seekerVerified true when sgtMint is null or empty, and rejects invalid sgtMint values', () => {
+    expect(() => parsePlayerResponse({ ...basePlayer, seekerVerified: true, sgtMint: null })).toThrow(
+      'Invalid player profile response.',
+    )
+    expect(() => parsePlayerResponse({ ...basePlayer, seekerVerified: true, sgtMint: '   ' })).toThrow(
+      'Invalid player profile response.',
+    )
+    expect(() => parsePlayerResponse({ ...basePlayer, seekerVerified: false, sgtMint: '' })).toThrow(
+      'Invalid player profile response.',
+    )
+    expect(() => parsePlayerResponse({ ...basePlayer, seekerVerified: false, sgtMint: 123 })).toThrow(
+      'Invalid player profile response.',
+    )
   })
 })
 

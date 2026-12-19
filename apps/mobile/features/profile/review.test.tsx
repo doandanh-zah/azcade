@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CanvasScreen from '@/app/canvas'
+import Profile from '@/app/profile'
 import Purchase from '@/app/purchase'
 import Settings from '@/app/settings'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
@@ -23,7 +24,7 @@ vi.mock('expo-constants', () => ({ default: {} }))
 vi.mock('@/features/auth/session', () => ({ useSession: () => session }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 
-const screenFor = (Component: typeof Settings | typeof Purchase | typeof CanvasScreen) =>
+const screenFor = (Component: typeof Settings | typeof Purchase | typeof CanvasScreen | typeof Profile) =>
   render(
     <QueryClientProvider client={new QueryClient()}>
       <Component />
@@ -97,4 +98,21 @@ it('skips player and wallet queries in Settings when signed out', async () => {
   expect(screen.queryByText('Disconnect')).toBeNull()
   expect(playerSpy).not.toHaveBeenCalled()
   expect(walletSpy).not.toHaveBeenCalled()
+})
+
+it('renders Profile cleanly for non-SGT players without claiming Seeker verified', async () => {
+  vi.spyOn(getClient(), 'getPlayer').mockResolvedValue({
+    sgtMint: null,
+    wallet: 'SeekerWa11et11111111111111111111111111111111',
+    seekerVerified: false,
+    displayName: 'Player',
+    paint: { balance: 0, earnedToday: 0, dailyCap: null },
+    rank: null,
+    pixelsSprayed: 0,
+    hasSeasonPass: false,
+  })
+  const screen = await screenFor(Profile)
+  expect(await screen.findByText('Wallet connected')).toBeTruthy()
+  expect(screen.getByText('SGT unverified (needed for $AZC rewards)')).toBeTruthy()
+  expect(screen.queryByText('Seeker verified')).toBeNull()
 })
