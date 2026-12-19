@@ -1,9 +1,12 @@
+import { createR2ApkUpload, MAX_APK_BYTES } from "./apk-upload.mjs";
 import {
   draftMetadata,
   renderCreateGame,
   renderGameWorkspace,
 } from "./game-workspace.mjs";
 import { createOwnedGames } from "./owned-games.mjs";
+
+const DEFAULT_R2_ORIGINS = [/^https:\/\/[a-z0-9-]{1,64}\.r2\.cloudflarestorage\.com$/];
 
 const escape = (value) =>
   String(value ?? "").replace(
@@ -46,10 +49,38 @@ export function createDraftWorkspace({
   changed,
   key = () => crypto.randomUUID(),
   now = Date.now,
+  r2Enabled = false,
+  uploadFetch = null,
+  allowedR2Origins = DEFAULT_R2_ORIGINS,
+  digest = (bytes) => crypto.subtle.digest("SHA-256", bytes),
 }) {
+  const canUploadR2 = Boolean(
+    r2Enabled &&
+      typeof uploadFetch === "function" &&
+      typeof api?.presignR2ApkUpload === "function" &&
+      typeof api?.confirmR2ApkUpload === "function",
+  );
+  function initialApkUpload() {
+    return {
+      enabled: canUploadR2,
+      phase: "idle",
+      fileName: "",
+      byteLength: 0,
+      sha256: null,
+      artifact: null,
+      error: "",
+      canRetryConfirm: false,
+      canRetryUpload: false,
+      uncertainPut: false,
+    };
+  }
   let epoch = 0,
     pending = null,
-    cooldown = 0;
+    cooldown = 0,
+    selectedFile = null,
+    lastApiError = null,
+    lastPutStatus = null,
+    lastPutNetworkError = false;
   let state = {
     games: [],
     busy: false,
@@ -57,8 +88,53 @@ export function createDraftWorkspace({
     conflict: false,
     message: "",
     section: "overview",
+    apkUpload: initialApkUpload(),
   };
+  const r2Upload = canUploadR2
+    ? createR2ApkUpload({
+        api: {
+          async presignR2ApkUpload(args) {
+            try {
+              return await api.presignR2ApkUpload(args);
+            } catch (error) {
+              lastApiError = error;
+              throw error;
+            }
+          },
+          async confirmR2ApkUpload(artifactId) {
+            try {
+              return await api.confirmR2ApkUpload(artifactId);
+            } catch (error) {
+              lastApiError = error;
+              throw error;
+            }
+          },
+        },
+        fetch: async (url, init) => {
+          try {
+            const response = await uploadFetch(url, init);
+            if (!response?.ok) lastPutStatus = response?.status ?? null;
+            return response;
+          } catch (error) {
+            lastPutNetworkError = true;
+            throw error;
+          }
+        },
+        allowedOrigins: allowedR2Origins,
+        enabled: true,
+        now,
+        digest,
+      })
+    : null;
   const emit = () => changed();
+  function resetUpload(nextOwner = null) {
+    r2Upload?.clear(nextOwner);
+    selectedFile = null;
+    lastApiError = null;
+    lastPutStatus = null;
+    lastPutNetworkError = false;
+    state.apkUpload = initialApkUpload();
+  }
   const owned = createOwnedGames({
     api,
     changed: emit,
@@ -74,6 +150,11 @@ export function createDraftWorkspace({
 
   function clear() {
     owned.clear();
+    r2Upload?.clear(null);
+    selectedFile = null;
+    lastApiError = null;
+    lastPutStatus = null;
+    lastPutNetworkError = false;
     epoch++;
     pending = null;
     cooldown = 0;
@@ -84,6 +165,7 @@ export function createDraftWorkspace({
       conflict: false,
       message: "",
       section: "overview",
+      apkUpload: initialApkUpload(),
     };
   }
 
@@ -163,6 +245,11 @@ export function createDraftWorkspace({
     if (!/^"[^"\r\n]+"$/.test(result.etag ?? ""))
       throw new Error("Missing revision validator");
     const revision = { ...result.data, review: history.data.review };
+    const sameTarget =
+      state.game?.id === detail.game.id && state.revision?.id === revision.id;
+    if (!sameTarget) {
+      resetUpload(`${detail.game.id}:${revision.id}`);
+    }
     state = {
       ...state,
       message: "",
@@ -226,9 +313,274 @@ export function createDraftWorkspace({
     await load(gameId, revisionId, guard);
   }
 
+  function isUploadBusy() {
+    return ["hashing", "presigning", "uploading", "confirming"].includes(
+      state.apkUpload.phase,
+    );
+  }
+
+  function isEditableDraft() {
+    return Boolean(
+      state.game &&
+        state.revision &&
+        state.revision.submittedAt === null &&
+        state.revision.review?.state === "draft",
+    );
+  }
+
+  function selectApkFile(file) {
+    if (!canUploadR2 || isUploadBusy() || !state.game || !state.revision) return;
+    if (!isEditableDraft()) {
+      state.apkUpload = {
+        ...initialApkUpload(),
+        phase: "error",
+        error: "Only editable draft revisions accept APK uploads.",
+      };
+      emit();
+      return;
+    }
+    if (!file) {
+      resetUpload(`${state.game.id}:${state.revision.id}`);
+      emit();
+      return;
+    }
+    const fileName = typeof file.name === "string" && file.name ? file.name : "build.apk";
+    if (!(file instanceof Blob) || !Number.isSafeInteger(file.size) || file.size < 1) {
+      resetUpload(`${state.game.id}:${state.revision.id}`);
+      state.apkUpload = {
+        ...initialApkUpload(),
+        phase: "error",
+        fileName,
+        error: "Select a non-empty .apk file.",
+      };
+      emit();
+      return;
+    }
+    if (file.size > MAX_APK_BYTES) {
+      resetUpload(`${state.game.id}:${state.revision.id}`);
+      state.apkUpload = {
+        ...initialApkUpload(),
+        phase: "error",
+        fileName,
+        byteLength: file.size,
+        error: "APK file exceeds the 512 MiB maximum size limit.",
+      };
+      emit();
+      return;
+    }
+    resetUpload(`${state.game.id}:${state.revision.id}`);
+    selectedFile = file;
+    state.apkUpload = {
+      ...initialApkUpload(),
+      phase: "selected",
+      fileName,
+      byteLength: file.size,
+    };
+    emit();
+  }
+
+  async function uploadApk({ retryConfirmOnly = false } = {}) {
+    if (!canUploadR2) {
+      state.apkUpload = {
+        ...state.apkUpload,
+        phase: "error",
+        error: "Direct R2 APK upload is unavailable on this origin.",
+      };
+      emit();
+      return;
+    }
+    if (!state.game || !state.revision || isUploadBusy()) return;
+    if (!isEditableDraft()) {
+      state.apkUpload = {
+        ...initialApkUpload(),
+        phase: "error",
+        error: "Only editable draft revisions accept APK uploads.",
+      };
+      emit();
+      return;
+    }
+    if (!retryConfirmOnly) {
+      if (!selectedFile) {
+        state.apkUpload = {
+          ...state.apkUpload,
+          phase: "error",
+          error: "Select an .apk file before uploading.",
+        };
+        emit();
+        return;
+      }
+      if (selectedFile.size > MAX_APK_BYTES) {
+        state.apkUpload = {
+          ...initialApkUpload(),
+          phase: "error",
+          fileName: state.apkUpload.fileName,
+          byteLength: selectedFile.size,
+          error: "APK file exceeds the 512 MiB maximum size limit.",
+        };
+        selectedFile = null;
+        emit();
+        return;
+      }
+    } else if (!state.apkUpload.canRetryConfirm) {
+      return;
+    }
+
+    const capturedEpoch = epoch;
+    const gameId = state.game.id;
+    const revisionId = state.revision.id;
+    const stale = () =>
+      capturedEpoch !== epoch ||
+      state.game?.id !== gameId ||
+      state.revision?.id !== revisionId;
+    let activeStep = retryConfirmOnly ? "confirming" : "hashing";
+    lastApiError = null;
+    lastPutStatus = null;
+    lastPutNetworkError = false;
+
+    try {
+      if (!retryConfirmOnly) {
+        r2Upload.clear(`${gameId}:${revisionId}`);
+        activeStep = "hashing";
+        state.apkUpload = {
+          ...state.apkUpload,
+          phase: "hashing",
+          error: "",
+          artifact: null,
+          canRetryConfirm: false,
+          canRetryUpload: false,
+          uncertainPut: false,
+        };
+        emit();
+        await r2Upload.prepare({ gameId, revisionId, file: selectedFile });
+        if (stale()) return;
+
+        activeStep = "presigning";
+        state.apkUpload = { ...state.apkUpload, phase: "presigning", error: "" };
+        emit();
+        await r2Upload.presign();
+        if (stale()) return;
+
+        activeStep = "uploading";
+        state.apkUpload = { ...state.apkUpload, phase: "uploading", error: "" };
+        emit();
+        await r2Upload.put();
+        if (stale()) return;
+      }
+
+      activeStep = "confirming";
+      state.apkUpload = {
+        ...state.apkUpload,
+        phase: "confirming",
+        error: "",
+        canRetryConfirm: false,
+      };
+      emit();
+      await r2Upload.confirm();
+      if (stale()) return;
+
+      const confirmed = r2Upload.snapshot().artifact;
+      selectedFile = null;
+      state.apkUpload = {
+        ...state.apkUpload,
+        phase: "uploaded",
+        artifact: confirmed,
+        sha256: confirmed.sha256,
+        byteLength: confirmed.byteLength,
+        error: "",
+        canRetryConfirm: false,
+        canRetryUpload: false,
+        uncertainPut: false,
+      };
+      emit();
+
+      try {
+        await load(gameId, revisionId, () => {
+          if (stale()) throw new Error("Session changed");
+        });
+        if (!stale()) emit();
+      } catch (refreshError) {
+        if (stale()) return;
+        if (
+          refreshError.status === 401 ||
+          refreshError.kind === "signed-out" ||
+          refreshError.kind === "session-changed"
+        ) {
+          clear();
+          state.message = "Your session ended. Sign in again.";
+          emit();
+        }
+      }
+    } catch {
+      if (stale()) return;
+      if (
+        lastApiError?.status === 401 ||
+        lastApiError?.kind === "signed-out" ||
+        lastApiError?.kind === "session-changed"
+      ) {
+        clear();
+        state.message = "Your session ended. Sign in again.";
+        emit();
+        return;
+      }
+      const serverMsg =
+        typeof lastApiError?.payload?.error?.message === "string" &&
+        lastApiError.payload.error.message.trim()
+          ? lastApiError.payload.error.message.trim()
+          : "";
+      let errorText;
+      let uncertainPut = false;
+      if (activeStep === "hashing") {
+        errorText =
+          "Could not read or hash the selected APK file. Check the file and try again.";
+      } else if (activeStep === "presigning") {
+        if (serverMsg) errorText = serverMsg;
+        else if (lastApiError?.kind === "uncertain")
+          errorText = "Network error while requesting upload URL. Try again.";
+        else if (lastApiError?.status)
+          errorText = `Server rejected upload presign request (HTTP ${lastApiError.status}).`;
+        else
+          errorText =
+            "Upload URL failed security validation (untrusted origin or invalid upload grant).";
+      } else if (activeStep === "uploading") {
+        uncertainPut =
+          lastPutNetworkError ||
+          r2Upload.snapshot().phase === "uploading-uncertain";
+        if (uncertainPut)
+          errorText =
+            "Network error during direct R2 upload. Outcome is uncertain and was not retried automatically. Start a new upload attempt to retry.";
+        else if (lastPutStatus)
+          errorText = `R2 storage rejected the APK upload (HTTP ${lastPutStatus}). Start a new upload attempt.`;
+        else
+          errorText =
+            "Direct R2 upload failed. Start a new upload attempt.";
+      } else {
+        if (serverMsg) errorText = serverMsg;
+        else if (lastApiError?.kind === "uncertain")
+          errorText =
+            "Network error while confirming upload. Click Retry confirm to verify.";
+        else if (lastApiError?.status)
+          errorText = `Server rejected upload confirmation (HTTP ${lastApiError.status}).`;
+        else
+          errorText =
+            "Upload confirmation response was invalid. Click Retry confirm to try again.";
+      }
+      state.apkUpload = {
+        ...state.apkUpload,
+        phase: "error",
+        error: errorText,
+        canRetryConfirm: activeStep === "confirming",
+        canRetryUpload: activeStep !== "confirming" && Boolean(selectedFile),
+        uncertainPut,
+      };
+      emit();
+    }
+  }
+
   return {
     clear,
     presentation: () => ({ pending: Boolean(pending) }),
+    selectApkFile,
+    uploadApk,
     loadOptions: () =>
       run(async (guard) => {
         const { data } = await api.metadataOptions();
@@ -254,6 +606,7 @@ export function createDraftWorkspace({
       run(async (guard) => {
         const { data } = await api.games();
         guard();
+        resetUpload(null);
         state.games = data;
         state.game = null;
         state.creating = false;
@@ -296,6 +649,7 @@ export function createDraftWorkspace({
     },
     action(action) {
       if ((action === "cancel" || action === "back") && !pending && !state.busy) {
+        resetUpload(null);
         state.creating = false;
         state.game = null;
         state.artOpen = false;
@@ -303,6 +657,9 @@ export function createDraftWorkspace({
         emit();
         return;
       }
+      if (action === "apk-upload") return uploadApk();
+      if (action === "apk-retry-confirm")
+        return uploadApk({ retryConfirmOnly: true });
       if (action === "artwork") {
         if (
           !state.busy &&
@@ -323,6 +680,7 @@ export function createDraftWorkspace({
         return;
       }
       if (action === "new" && !pending && !state.busy) {
+        resetUpload(null);
         state.creating = true;
         state.game = null;
         emit();
@@ -439,6 +797,7 @@ export function createDraftWorkspace({
           message: state.message,
           artOpen: Boolean(state.artOpen),
           ownerWallet,
+          apkUpload: state.apkUpload,
         });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;

@@ -853,3 +853,41 @@
   --web-color-selectedPreviewCard: var(--web-color-gamePreview-runeRunner-card);
   --web-color-selectedPreviewBar: var(--web-color-gamePreview-runeRunner-bar);
 }
+.gw-upload-card {
+  padding: var(--web-dimension-n20);
+  margin-bottom: var(--web-dimension-n24);
+  border: var(--web-dimension-hairline) solid var(--web-color-border);
+  border-radius: var(--web-dimension-n12);
+  background: var(--web-color-background);
+}
+.gw-upload-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: var(--web-dimension-n16);
+  margin-top: var(--web-dimension-n16);
+}
+.gw-upload-controls .gw-field {
+  flex: 1 1 var(--web-dimension-n240);
+  margin-bottom: 0;
+}
+.gw-upload-card .gw-banner {
+  margin-top: var(--web-dimension-n16);
+  margin-bottom: 0;
+}
+.gw-upload-card .gw-kv {
+  margin-top: var(--web-dimension-n16);
+}
+.gw-copy-row {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: var(--web-dimension-n10);
+}
+.gw-copy-btn {
+  min-height: var(--web-dimension-n28);
+  padding: var(--web-dimension-n4) var(--web-dimension-n10);
+  font-size: var(--web-dimension-n12);
+}

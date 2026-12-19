@@ -153,11 +153,100 @@ export function renderPricing() {
     </div>`;
 }
 
+function formatApkBytes(bytes) {
+  if (!Number.isSafeInteger(bytes) || bytes < 0) return "0 B";
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KiB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MiB`;
+}
+
+function renderR2UploadPanel({ apkUpload, readonly }) {
+  const enabled = Boolean(apkUpload?.enabled);
+  const phase = apkUpload?.phase ?? "idle";
+  const uploadBusy = ["hashing", "presigning", "uploading", "confirming"].includes(phase);
+  const hasFile = phase === "selected" || (phase === "error" && Boolean(apkUpload?.canRetryUpload));
+  const inputDisabled = !enabled || readonly || uploadBusy;
+  const statusMap = {
+    idle: { label: "Idle", tone: "neutral" },
+    selected: {
+      label: `Selected (${formatApkBytes(apkUpload?.byteLength ?? 0)})`,
+      tone: "info",
+    },
+    hashing: { label: "Hashing SHA-256...", tone: "info" },
+    presigning: { label: "Requesting upload URL...", tone: "info" },
+    uploading: { label: "Uploading to R2...", tone: "info" },
+    confirming: { label: "Confirming upload...", tone: "info" },
+    uploaded: { label: "Uploaded", tone: "success" },
+    error: { label: "Error", tone: "danger" },
+  };
+  const statusInfo = statusMap[phase] ?? statusMap.idle;
+  let actionButton;
+  if (!enabled || readonly) {
+    actionButton = button("Upload APK to R2", "upload", {
+      disabled: true,
+      primary: true,
+    });
+  } else if (phase === "error" && apkUpload?.canRetryConfirm) {
+    actionButton = button("Retry confirm", "apk-retry-confirm", {
+      primary: true,
+    });
+  } else if (phase === "error" && apkUpload?.canRetryUpload) {
+    actionButton = button(
+      apkUpload.uncertainPut ? "Start new upload attempt" : "Retry upload",
+      "apk-upload",
+      { primary: true },
+    );
+  } else {
+    actionButton = button(
+      uploadBusy ? statusInfo.label : "Upload APK to R2",
+      "apk-upload",
+      { disabled: uploadBusy || !hasFile, primary: true },
+    );
+  }
+  const reasonNote = readonly
+    ? "This revision is immutable. Create a new draft revision to upload an APK."
+    : !enabled
+      ? "Direct R2 APK upload is available only on the signed-in canonical Builder Portal."
+      : "Direct browser upload to Cloudflare R2 via presigned PUT (max 512 MiB). SHA-256 is verified before upload.";
+  const confirmed = phase === "uploaded" ? apkUpload?.artifact : null;
+  return `
+    <section class="gw-upload-card" aria-label="Direct R2 APK upload">
+      <div class="gw-art-bar">
+        <h2>Direct R2 APK upload</h2>
+        <span role="status">${dot(statusInfo.label, statusInfo.tone)}</span>
+      </div>
+      <p class="gw-row-desc">${escape(reasonNote)}</p>
+      <div class="gw-upload-controls">
+        <label class="gw-field">Signed Android APK (.apk)
+          <input type="file" accept=".apk,application/vnd.android.package-archive" data-apk-file${inputDisabled ? " disabled" : ""}>
+          <span class="gw-helper">${apkUpload?.fileName ? `${escape(apkUpload.fileName)} · ${escape(formatApkBytes(apkUpload.byteLength))}` : "Select a signed .apk file up to 512 MiB."}</span>
+        </label>
+        <div class="gw-header-actions">${actionButton}</div>
+      </div>
+      ${
+        phase === "error" && apkUpload?.error
+          ? `<div class="gw-banner gw-banner-danger" role="status"><p>${escape(apkUpload.error)}</p></div>`
+          : ""
+      }
+      ${
+        confirmed
+          ? `<dl class="gw-kv">
+              <div><dt>Artifact ID</dt><dd>${escape(confirmed.artifactId)}</dd></div>
+              <div><dt>Bytes</dt><dd>${escape(confirmed.byteLength)}</dd></div>
+              <div><dt>SHA-256</dt><dd>${escape(confirmed.sha256)}</dd></div>
+              <div><dt>Confirmed at</dt><dd>${escape(confirmed.confirmedAt)}</dd></div>
+            </dl>`
+          : ""
+      }
+    </section>`;
+}
+
 export function renderBuilds({
   revision,
   publishedRevision,
   liveUnverified = false,
   readonly,
+  apkUpload = null,
 }) {
   const artifact = revision.artifact;
   const status = artifactStatusInfo(artifact);
@@ -198,12 +287,10 @@ export function renderBuilds({
     <div class="gw-header">
       <div>
         <h1>Builds &amp; Android APK</h1>
-        <p class="gw-subtitle">APK uploads activate after storage policy approval [TBD]. Each submitted revision keeps its own immutable APK.</p>
-      </div>
-      <div class="gw-header-actions">
-        ${button("Upload signed APK (Pilot)", "upload", { disabled: true, primary: true })}
+        <p class="gw-subtitle">Upload a signed .apk directly to Cloudflare R2 (max 512 MiB). Each submitted revision keeps its own immutable APK.</p>
       </div>
     </div>
+    ${renderR2UploadPanel({ apkUpload, readonly })}
     <div class="gw-art-bar">
       <p class="gw-eyebrow">Revision ${escape(revision.id)} artifact identity</p>
       ${dot(status.label, status.tone)}
@@ -211,7 +298,7 @@ export function renderBuilds({
     ${
       artifact
         ? `<dl class="gw-kv">${identityRows.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}</dl>`
-        : `<div class="gw-callout"><div><p class="gw-callout-title">No APK attached to this revision</p><p class="gw-callout-desc">Uploads are not available yet. You can still edit and save your store listing draft.</p></div></div>`
+        : `<div class="gw-callout"><div><p class="gw-callout-title">No APK attached to this revision</p><p class="gw-callout-desc">${apkUpload?.enabled && !readonly ? "Choose a signed .apk above to upload directly to Cloudflare R2." : "Uploads are unavailable for this view. You can still inspect the revision."}</p></div></div>`
     }
     ${artifact?.validationStatus === "pending" ? `<div class="gw-banner" role="status"><p>APK validation is pending (HTTP 202). Refresh after the server Retry-After window.</p></div>` : ""}
     ${artifact?.validationStatus === "failed" ? `<div class="gw-banner gw-banner-danger" role="status"><p>${artifact.failure?.code === "security" ? "APK security validation failed." : "APK validation failed."} Currently live builds remain unaffected.</p></div>` : ""}
@@ -473,19 +560,27 @@ export function renderSettings({ game, revision, publishedRevision, ownerWallet 
       ? publishedRevision.artifact.signingCertificateSha256
       : null) ??
     "[TBD] (Single signer policy)";
+  const gameKey = isNonEmptyString(game.gameKey)
+    ? game.gameKey
+    : isNonEmptyString(game.publicKey)
+      ? game.publicKey
+      : null;
   const rows = [
-    ["Game ID (opaque)", game.id ?? "[TBD]"],
-    ["Catalog slug", `${game.slug ?? "[TBD]"} (server-controlled)`],
+    ["Game ID (opaque)", game.id ?? "[TBD]", isNonEmptyString(game.id) ? { value: game.id, label: "Game ID" } : null],
+    ["Public Game Key (X-Game-Key)", gameKey ?? "[TBD: Issued on SDK approval]", gameKey ? { value: gameKey, label: "Game Key" } : null],
+    ["Catalog slug", `${game.slug ?? "[TBD]"} (server-controlled)`, null],
     [
       "Owner wallet",
       ownerWallet || game.ownerId || "[TBD] (Single owner · No transfer in pilot)",
+      null,
     ],
-    ["Bound Android package", pkg],
-    ["Signing cert SHA-256", cert],
-    ["Owner distribution consent", "[TBD] · Backend verification required"],
+    ["Bound Android package", pkg, null],
+    ["Signing cert SHA-256", cert, null],
+    ["Owner distribution consent", "[TBD] · Backend verification required", null],
     [
       "Stage 2 SDK / Paint status",
       "Not activated in Stage 1 pilot (eligible: false)",
+      null,
     ],
   ];
   return `
@@ -496,6 +591,15 @@ export function renderSettings({ game, revision, publishedRevision, ownerWallet 
       </div>
     </div>
     <dl class="gw-kv">
-      ${rows.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}
+      ${rows
+        .map(
+          ([k, v, copy]) =>
+            `<div><dt>${escape(k)}</dt><dd>${
+              copy
+                ? `<span class="gw-copy-row"><span>${escape(v)}</span><button type="button" class="gw-button gw-copy-btn" data-copy-value="${escape(copy.value)}" data-copy-label="${escape(copy.label)}" aria-label="Copy ${escape(copy.label)}">Copy</button></span>`
+                : escape(v)
+            }</dd></div>`,
+        )
+        .join("")}
     </dl>`;
 }

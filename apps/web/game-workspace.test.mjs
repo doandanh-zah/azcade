@@ -367,3 +367,91 @@ test('valid previous livePublication stays protected during pending or failed re
   }
  }
 });
+
+test('Builds tab renders R2 APK upload lifecycle states, disables readonly revisions, and escapes errors', () => {
+  const baseUpload = {
+    enabled: true,
+    phase: 'idle',
+    fileName: '',
+    byteLength: 0,
+    sha256: null,
+    artifact: null,
+    error: '',
+    canRetryConfirm: false,
+    canRetryUpload: false,
+    uncertainPut: false,
+  };
+  const idleHtml = render({}, { section: 'builds', apkUpload: baseUpload });
+  assert.match(idleHtml, /accept="\.apk,application\/vnd\.android\.package-archive"/);
+  assert.match(idleHtml, />Idle</);
+  assert.match(idleHtml, /data-workspace-action="apk-upload" disabled/);
+
+  for (const [phase, label] of [
+    ['selected', 'Selected \\(2\\.00 MiB\\)'],
+    ['hashing', 'Hashing SHA-256\\.\\.\\.'],
+    ['presigning', 'Requesting upload URL\\.\\.\\.'],
+    ['uploading', 'Uploading to R2\\.\\.\\.'],
+    ['confirming', 'Confirming upload\\.\\.\\.'],
+  ]) {
+    const html = render({}, {
+      section: 'builds',
+      apkUpload: { ...baseUpload, phase, fileName: 'release.apk', byteLength: 2 * 1024 * 1024 },
+    });
+    assert.match(html, new RegExp(label));
+  }
+
+  const uploadedHtml = render({}, {
+    section: 'builds',
+    apkUpload: {
+      ...baseUpload,
+      phase: 'uploaded',
+      artifact: {
+        artifactId: '33333333-3333-4333-8333-333333333333',
+        byteLength: 4096,
+        sha256: validSha,
+        confirmedAt: '2026-12-19T12:00:00.000Z',
+      },
+    },
+  });
+  assert.match(uploadedHtml, />Uploaded</);
+  assert.match(uploadedHtml, /33333333-3333-4333-8333-333333333333/);
+  assert.match(uploadedHtml, /4096/);
+  assert.match(uploadedHtml, new RegExp(validSha));
+  assert.match(uploadedHtml, /2026-12-19T12:00:00\.000Z/);
+
+  const errorHtml = render({}, {
+    section: 'builds',
+    apkUpload: {
+      ...baseUpload,
+      phase: 'error',
+      error: '<script>bad</script> exceeds 512 MiB',
+      canRetryUpload: true,
+      uncertainPut: true,
+    },
+  });
+  assert.match(errorHtml, /&lt;script&gt;bad&lt;\/script&gt; exceeds 512 MiB/);
+  assert.doesNotMatch(errorHtml, /<script>/);
+  assert.match(errorHtml, /Start new upload attempt/);
+
+  const readonlyHtml = render(
+    { submittedAt: '2026-12-19T00:00:00Z', review: { state: 'inReview', feedback: [] } },
+    { section: 'builds', apkUpload: { ...baseUpload, phase: 'selected', byteLength: 1024 } },
+  );
+  assert.match(readonlyHtml, /data-apk-file disabled/);
+  assert.match(readonlyHtml, /data-workspace-action="upload" disabled/);
+});
+
+test('Settings & IDs exposes copy buttons for Game ID and Public Game Key', () => {
+  const html = render({}, {
+    section: 'settings',
+    game: {
+      id: 'game-uuid-123',
+      slug: 'my-game',
+      gameKey: 'azc_pub_live_key_999',
+    },
+  });
+  assert.match(html, /data-copy-value="game-uuid-123"/);
+  assert.match(html, /data-copy-label="Game ID"/);
+  assert.match(html, /data-copy-value="azc_pub_live_key_999"/);
+  assert.match(html, /data-copy-label="Game Key"/);
+});

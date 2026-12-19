@@ -598,3 +598,24 @@
 .st-login:not(.st-create) .st-social > p {
   margin-bottom: var(--web-dimension-n20);
 }
+.st-privy-details {
+  border-top: var(--web-dimension-hairline) solid var(--web-color-border);
+  padding-top: var(--web-dimension-n16);
+}
+.st-privy-details summary {
+  cursor: pointer;
+  font-size: var(--web-dimension-n13);
+  font-weight: 600;
+  color: var(--web-color-text-primary);
+}
+.st-privy-form {
+  display: grid;
+  gap: var(--web-dimension-n12);
+  margin-top: var(--web-dimension-n12);
+}
+.st-privy-form p {
+  margin: 0;
+}
+.st-privy-form button {
+  width: 100%;
+}

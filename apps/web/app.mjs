@@ -53,7 +53,12 @@ const controller = realAuth
     })
   : null;
 const drafts = realAuth
-  ? createDraftWorkspace({ api: controller.crud, changed: () => render() })
+  ? createDraftWorkspace({
+      api: controller.crud,
+      changed: () => render(),
+      r2Enabled: true,
+      uploadFetch: window.fetch.bind(window),
+    })
   : null;
 const adminLive = isAdminOrigin(location.origin);
 const adminClient = adminLive
@@ -135,6 +140,47 @@ const signButton = () =>
     "primary",
     blocked() ? 'disabled aria-busy="true"' : "",
   );
+async function authenticatePrivyToken(rawToken) {
+  if (!realAuth || authPending || blocked()) return;
+  const token = String(rawToken ?? "").trim();
+  if (!token || /\s/.test(token)) {
+    authMessage = "Enter a valid Privy access token.";
+    render();
+    announce(authMessage);
+    return;
+  }
+  authPending = true;
+  authMessage = "";
+  drafts.clear();
+  render();
+  try {
+    const result = controller.signInWithPrivyToken(token);
+    if (!controller.signedIn()) throw new Error("session-changed");
+    identity = result.builder;
+    expiresAt = result.expiresAt;
+    await drafts.list();
+    if (!controller.signedIn()) {
+      identity = null;
+      expiresAt = null;
+      authMessage = "Privy token was rejected. Sign in again.";
+    } else {
+      authMessage = "Signed in with Privy token.";
+      history.replaceState(null, "", "#/studio");
+    }
+  } catch {
+    identity = null;
+    expiresAt = null;
+    drafts.clear();
+    authMessage =
+      Date.now() < controller.retryAt()
+        ? "Too many requests. Wait before trying again."
+        : "Privy token sign-in failed. Check the token and try again.";
+  } finally {
+    authPending = false;
+    render();
+    announce(authMessage);
+  }
+}
 async function authenticate(action) {
   if (authPending || (action === "signin" && blocked())) return;
   authPending = true;
@@ -229,7 +275,12 @@ const wordmark = () =>
     "brand",
   );
 function header() {
-  return `<header class="site-header"><div class="header-inner">${wordmark()}<nav aria-label="Main navigation">${link("quickstart", "Quickstart")}${link("quickstart", "Docs")}${link("dashboard", "Dashboard")}${realAuth ? (identity && controller.signedIn() ? button("logout", escape(identity.wallet.slice(0, 4) + "..." + identity.wallet.slice(-4)), "wallet", authPending ? "disabled" : 'aria-label="Sign out of builder session"') : signButton()) : state.signedIn ? button("logout", `${icon("wallet")}<span>7Gm4…Qx9P</span>`, "wallet", 'aria-label="Disconnect mock wallet"') : signButton()}</nav></div></header>`;
+  const walletLabel = identity
+    ? identity.authMethod === "privy"
+      ? "Privy session"
+      : escape(identity.wallet.slice(0, 4) + "..." + identity.wallet.slice(-4))
+    : "";
+  return `<header class="site-header"><div class="header-inner">${wordmark()}<nav aria-label="Main navigation">${link("quickstart", "Quickstart")}${link("quickstart", "Docs")}${link("dashboard", "Dashboard")}${realAuth ? (identity && controller.signedIn() ? button("logout", walletLabel, "wallet", authPending ? "disabled" : 'aria-label="Sign out of builder session"') : signButton()) : state.signedIn ? button("logout", `${icon("wallet")}<span>7Gm4…Qx9P</span>`, "wallet", 'aria-label="Disconnect mock wallet"') : signButton()}</nav></div></header>`;
 }
 function codeBlock(key, label) {
   return `<div class="code-block"><div class="code-header"><span>${label}</span>${button("copy", `${icon("doc")}<span>Copy</span>`, "copy", `data-example="${key}" aria-label="Copy ${label} placeholder"`)}</div><pre><code>${escape(examples[key])}</code></pre></div>`;
@@ -458,6 +509,10 @@ function render() {
     ].includes(studioView) ||
     (realAuth && location.hash.startsWith("#/game/"))
   ) {
+    if (realAuth && identity && !controller.signedIn()) {
+      identity = null;
+      expiresAt = null;
+    }
     const connected = realAuth
       ? identity && controller.signedIn()
       : state.signedIn;
@@ -471,7 +526,11 @@ function render() {
       Boolean(snapshot.game) &&
       !snapshot.creating;
     if (!connected)
-      body = studioLogin({ busy: blocked(), message: authMessage });
+      body = studioLogin({
+        busy: blocked(),
+        message: snapshot.message || authMessage,
+        allowPrivyToken: realAuth,
+      });
     else if (inGameWorkspace) body = drafts.render(identity?.wallet || "");
     else if (studioView === "new") {
       const pending = realAuth && drafts.presentation().pending;
@@ -591,6 +650,14 @@ app.addEventListener("submit", async (event) => {
     render();
     return;
   }
+  const builderForm = event.target.closest("[data-builder-form]");
+  if (builderForm?.dataset?.builderForm === "privy-signin") {
+    event.preventDefault();
+    if (!realAuth) return;
+    const values = Object.fromEntries(new FormData(builderForm));
+    await authenticatePrivyToken(values.token);
+    return;
+  }
   const form = event.target.closest("[data-workspace-form]");
   if (!realAuth || !form) return;
   event.preventDefault();
@@ -675,6 +742,22 @@ app.addEventListener("click", async (event) => {
     if (route?.page === "catalog") {
       loadLivePublicCatalog(route.section, route.text || "", { force: true });
       render();
+    }
+    return;
+  }
+  const copyBtn = event.target.closest("[data-copy-value]");
+  if (copyBtn?.dataset?.copyValue) {
+    const label = copyBtn.dataset.copyLabel || "Value";
+    try {
+      await navigator.clipboard.writeText(copyBtn.dataset.copyValue);
+      copyBtn.textContent = "Copied";
+      announce(`${label} copied`);
+      setTimeout(() => {
+        if (copyBtn.isConnected) copyBtn.textContent = "Copy";
+      }, 1600);
+    } catch {
+      announce(`Could not access clipboard. Copy the ${label} manually.`);
+      copyBtn.textContent = "Copy failed";
     }
     return;
   }
@@ -790,6 +873,10 @@ app.addEventListener("change", (event) => {
     state = { ...state, preview: event.target.value };
     render();
     document.querySelector("#preview")?.focus();
+    return;
+  }
+  if (realAuth && event.target.matches?.("[data-apk-file]")) {
+    drafts.selectApkFile(event.target.files?.[0] ?? null);
   }
 });
 window.addEventListener("hashchange", () => {

@@ -49,9 +49,13 @@ function portal({
     clicks,
     input,
     submits,
+    changes,
     hashchange,
     verifies = 0,
-    logouts = 0;
+    privyLogins = 0,
+    lastPrivyToken = null,
+    logouts = 0,
+    storageWrites = 0;
   const screen = {
     querySelector: () => null,
     innerHTML: "",
@@ -59,6 +63,7 @@ function portal({
       if (type === "click") clicks = fn;
       if (type === "input") input = fn;
       if (type === "submit") submits = fn;
+      if (type === "change") changes = fn;
     },
   };
   const announcement = { textContent: "" };
@@ -89,6 +94,16 @@ function portal({
     crud: crud || { games: async () => ({ data: [] }) },
     signedIn: () => active,
     retryAt: () => (cooldown ? Date.now() + 60000 : 0),
+    signInWithPrivyToken(token) {
+      privyLogins++;
+      lastPrivyToken = token;
+      if (failure) throw Error("invalid-token");
+      active = true;
+      return {
+        builder: { id: "privy-session", wallet: "Privy", authMethod: "privy" },
+        expiresAt: null,
+      };
+    },
     async signIn() {
       verifies++;
       if (failure) throw Error("cancelled");
@@ -97,10 +112,18 @@ function portal({
     },
     async logout() {
       active = false;
+      lastPrivyToken = null;
       logouts++;
       if (failure || logoutFailure) throw Error("network");
       return logoutResult;
     },
+  };
+  let clipboardText = null;
+  let clipboardFail = false;
+  const storageSpy = {
+    setItem() { storageWrites++; },
+    getItem() { return null; },
+    removeItem() {},
   };
   const context = {
     history: {
@@ -136,7 +159,16 @@ function portal({
     createDraftWorkspace,
     document,
     location,
-    navigator: {},
+    localStorage: storageSpy,
+    sessionStorage: storageSpy,
+    navigator: {
+      clipboard: {
+        async writeText(value) {
+          if (clipboardFail) throw new Error("clipboard denied");
+          clipboardText = value;
+        },
+      },
+    },
     Date,
     URLSearchParams,
     setTimeout() {},
@@ -231,11 +263,45 @@ function portal({
               : null,
         },
       }),
+    builderSubmit: (builderForm, values = {}) =>
+      submits({
+        preventDefault() {},
+        target: {
+          closest: (selector) =>
+            selector === "[data-builder-form]"
+              ? { dataset: { builderForm }, values }
+              : null,
+        },
+      }),
+    copyValue: (copyValue, copyLabel = "Game ID", { fail = false } = {}) => {
+      clipboardFail = fail;
+      const btn = {
+        dataset: { copyValue, copyLabel },
+        textContent: "Copy",
+        isConnected: true,
+      };
+      return clicks({
+        target: {
+          closest: (selector) => (selector === "[data-copy-value]" ? btn : null),
+        },
+      }).then(() => ({ buttonText: btn.textContent, clipboardText }));
+    },
+    selectApk: (file) =>
+      changes({
+        target: {
+          matches: (sel) => sel === "[data-apk-file]",
+          files: file ? [file] : [],
+        },
+      }),
     expire() {
       active = false;
       ticks();
     },
+    force401() {
+      active = false;
+    },
     counts: () => ({ verifies, logouts }),
+    privyState: () => ({ privyLogins, lastPrivyToken, storageWrites }),
   };
 }
 test("stable portal authenticates, hides mock data and revokes logout", async () => {
@@ -654,4 +720,89 @@ test("canonical admin console is isolated from builder session and wires live 3-
   await preview.hashNavigate("#/admin/queue");
   assert.match(preview.html(), /Proposed Admin API · Backend dependency/);
   assert.equal(previewCalls, 0);
+});
+
+test("canonical builder login supports in-memory Privy token sign-in and sign-out with zero storage persistence and non-canonical isolation", async () => {
+  let gamesCalls = 0;
+  const page = portal({
+    origin: "https://azcade.zahdoan.space",
+    crud: {
+      games: async () => {
+        gamesCalls += 1;
+        return { data: [] };
+      },
+    },
+  });
+
+  await page.hashNavigate("#/login");
+  assert.match(page.html(), /Continue with Phantom/);
+  assert.match(page.html(), /Sign in with Privy token/);
+  assert.match(page.html(), /data-builder-form="privy-signin"/);
+
+  // Reject whitespace/empty tokens without touching controller or storage
+  await page.builderSubmit("privy-signin", { token: "   " });
+  assert.equal(page.privyState().privyLogins, 0);
+  assert.match(page.message(), /valid Privy access token/i);
+
+  // Valid Privy token authenticates in-memory only and loads dashboard
+  await page.builderSubmit("privy-signin", { token: "eyJhbGciOiJFUzI1NiJ9.payload.sig" });
+  assert.equal(page.privyState().privyLogins, 1);
+  assert.equal(page.privyState().lastPrivyToken, "eyJhbGciOiJFUzI1NiJ9.payload.sig");
+  assert.equal(page.privyState().storageWrites, 0);
+  assert.equal(gamesCalls, 1);
+  assert.equal(page.hash(), "#/studio");
+  assert.match(page.html(), /Privy session/);
+
+  await page.hashNavigate("#/account");
+  assert.match(page.html(), /Privy access token \(in-memory Bearer\)/);
+
+  // Sign out clears in-memory session
+  await page.click("logout");
+  assert.equal(page.privyState().lastPrivyToken, null);
+  assert.equal(page.privyState().storageWrites, 0);
+  assert.match(page.html(), /Login to AZCADE/);
+
+  // 401 during initial games read clears Privy session immediately
+  let rejectedPage;
+  rejectedPage = portal({
+    origin: "https://azcade.zahdoan.space",
+    crud: {
+      games: async () => {
+        rejectedPage.force401();
+        throw { status: 401 };
+      },
+    },
+  });
+  await rejectedPage.hashNavigate("#/login");
+  await rejectedPage.builderSubmit("privy-signin", { token: "expired.jwt.token" });
+  assert.match(rejectedPage.message(), /rejected/i);
+  assert.match(rejectedPage.html(), /Login to AZCADE/);
+  assert.equal(rejectedPage.privyState().storageWrites, 0);
+
+  // Non-canonical origin hides Privy token form and makes zero network calls
+  let previewCalls = 0;
+  const preview = portal({
+    real: false,
+    fetch: async () => {
+      previewCalls += 1;
+      throw new Error("unexpected fetch on non-canonical origin");
+    },
+  });
+  await preview.hashNavigate("#/login");
+  assert.doesNotMatch(preview.html(), /data-builder-form="privy-signin"/);
+  await preview.builderSubmit("privy-signin", { token: "ignored.token" });
+  assert.equal(preview.privyState().privyLogins, 0);
+  assert.equal(previewCalls, 0);
+});
+
+test("Settings copy action copies Game ID with honest clipboard feedback", async () => {
+  const page = portal({ origin: "https://azcade.zahdoan.space" });
+  const ok = await page.copyValue("11111111-1111-4111-8111-111111111111", "Game ID");
+  assert.equal(ok.buttonText, "Copied");
+  assert.equal(ok.clipboardText, "11111111-1111-4111-8111-111111111111");
+  assert.equal(page.message(), "Game ID copied");
+
+  const denied = await page.copyValue("11111111-1111-4111-8111-111111111111", "Game ID", { fail: true });
+  assert.equal(denied.buttonText, "Copy failed");
+  assert.match(page.message(), /Could not access clipboard/);
 });

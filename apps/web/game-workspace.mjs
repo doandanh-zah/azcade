@@ -569,6 +569,7 @@ export function renderGameWorkspace({
   message = "",
   artOpen = false,
   ownerWallet = "",
+  apkUpload = null,
 }) {
   const activeView =
     artOpen && section === "listing"
@@ -637,6 +638,7 @@ export function renderGameWorkspace({
       publishedRevision,
       liveUnverified,
       readonly,
+      apkUpload,
     });
   else if (activeView === "builds-upload") body = renderBuildsUploadRef();
   else if (activeView === "builds-security")
