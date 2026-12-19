@@ -108,7 +108,7 @@ it('renders Game detail from stage1 catalog with no Buy or mock price controls',
     </QueryClientProvider>,
   )
   expect(await screen.findByText('Comet Courier')).toBeTruthy()
-  expect(screen.getByText('Install coming soon')).toBeTruthy()
+  expect(screen.getByText('Install')).toBeTruthy()
   expect(screen.queryByText('Buy')).toBeNull()
   expect(screen.queryByText(/Price is MOCK/)).toBeNull()
 })

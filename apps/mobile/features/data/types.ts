@@ -98,6 +98,10 @@ export interface Game {
   installed: boolean
   /** Bought by this player. Always true for free games. */
   owned: boolean
+  /** Android package name when provided by the catalog. */
+  packageName?: string
+  /** Published revision identifier used for R2 download resolution. */
+  publishedRevisionId?: string
 }
 
 // Discovery

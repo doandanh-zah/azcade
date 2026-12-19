@@ -2,6 +2,8 @@
  * The one place screens get data from. Uses the real AZCADE API client by default (no mock fallback).
  * `EXPO_PUBLIC_API_BASE` overrides the default Supabase Edge Functions API base URL.
  */
+import { getApkInstaller } from '../install/apk-installer'
+import { matchesInstalledGame } from '../install/use-apk-install'
 import { STAGE1_CATEGORY_LABELS, toStage1GameDetail, type Stage1GameDetail } from '../store/stage1-adapter'
 import { getAuthToken } from './auth-token'
 import { ClientError } from './client-error'
@@ -101,6 +103,8 @@ function toGame(detail: Stage1GameDetail): Game {
     price: { kind: 'free' },
     installed: false,
     owned: true,
+    packageName: detail.packageName,
+    publishedRevisionId: detail.publishedRevisionId,
   }
 }
 
@@ -371,7 +375,12 @@ export function createApiClient(options: ApiClientOptions): AzcadeClient {
   }
 
   async function getLibrary(): Promise<Game[]> {
-    return []
+    const discovered = await getApkInstaller().queryAzcadeGames()
+    if (discovered.length === 0) return []
+    const games = await getGames()
+    return games
+      .filter((game) => discovered.some((entry) => matchesInstalledGame(game, entry)))
+      .map((game) => ({ ...game, installed: true }))
   }
 
   const unavailable = (feature: string) => () =>

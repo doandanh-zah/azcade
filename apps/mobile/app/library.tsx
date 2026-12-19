@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { router } from 'expo-router'
-import { useState } from 'react'
+import { router, useFocusEffect } from 'expo-router'
+import { useCallback, useState } from 'react'
 import { View } from 'react-native'
 import { RowCard } from '@/components/ui/cards'
 import { ChipRow } from '@/components/ui/chip'
@@ -27,6 +27,12 @@ export default function Library() {
   const [alphabetical, setAlphabetical] = useState(false)
   const cache = useQueryClient()
   const library = useQuery({ queryKey: ['library'], queryFn: getClient().getLibrary, retry: false })
+  const { refetch: refetchLibrary } = library
+  useFocusEffect(
+    useCallback(() => {
+      void refetchLibrary()
+    }, [refetchLibrary]),
+  )
   const device = useDeviceGames()
   function sorted<T extends { name: string }>(games: T[]) {
     return alphabetical ? [...games].sort((a, b) => a.name.localeCompare(b.name)) : games

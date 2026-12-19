@@ -1,0 +1,467 @@
+import { createHash } from 'node:crypto'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { cleanup, fireEvent, render } from '@testing-library/react-native'
+import { createElement } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import GameRoute from '@/app/game'
+import Library from '@/app/library'
+import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import type { CatalogGame } from '@/features/data/stage1-catalog'
+import {
+  AZCADE_GAME_INTENT_ACTION,
+  createApkInstaller,
+  INSTALLED_GAMES_STORAGE_KEY,
+  MAX_APK_BYTE_LENGTH,
+  setApkInstaller,
+  verifyApkSha256,
+  type InstallStage,
+  type InstallStorage,
+  type NativeApkInstaller,
+  type PackageInstallerStatus,
+} from './apk-installer'
+import { createNativeApkInstaller } from './native-installer'
+
+const API_BASE = 'https://api.example.invalid/functions/v1/api'
+const APK_BYTES = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00])
+const APK_SHA256 = createHash('sha256').update(APK_BYTES).digest('hex')
+const WRONG_SHA256 = 'f'.repeat(64)
+
+function createMemoryStorage(): InstallStorage & { dump(): Record<string, string> } {
+  const map = new Map<string, string>()
+  return {
+    async getItem(key) {
+      return map.get(key) ?? null
+    },
+    async setItem(key, value) {
+      map.set(key, value)
+    },
+    dump() {
+      return Object.fromEntries(map.entries())
+    },
+  }
+}
+
+function makeCatalogGame(id = 'comet-courier', name = 'Comet Courier'): CatalogGame {
+  return {
+    id,
+    name,
+    maker: 'Orbit Studio',
+    category: 'action',
+    themeKey: 'cometCourier',
+    icon: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/icon.png` },
+    keyArt: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/key.png` },
+    screenshots: [{ kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/shot1.png` }],
+    description: 'Deliver payloads across low orbit.',
+    publishedRevisionId: 'rev-1',
+    launch: {
+      packageName: `com.azcade.${id.replace(/-/g, '')}`,
+      versionName: '1.0.0',
+      versionCode: 1,
+      sha256: APK_SHA256,
+      signingCertificateSha256: 'b'.repeat(64),
+      destination: { kind: 'azcadeApk', artifactId: `art-${id}`, publishedRevisionId: 'rev-1' },
+    },
+    rewardEligibility: { eligible: false },
+  }
+}
+
+const routeParams = vi.hoisted(() => ({ slug: 'comet-courier' }))
+vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
+vi.mock('expo-image', () => ({ Image: () => null }))
+vi.mock('expo-router', () => ({
+  router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true, replace: vi.fn() },
+  useFocusEffect: () => undefined,
+  useLocalSearchParams: () => routeParams,
+  useSitemap: () => ({ children: [{ href: '/search' }, { href: '/categories' }, { href: '/library' }] }),
+}))
+
+afterEach(async () => {
+  await cleanup()
+  setApkInstaller(undefined)
+  setClient(undefined)
+  routeParams.slug = 'comet-courier'
+  vi.clearAllMocks()
+})
+
+describe('verifyApkSha256', () => {
+  it('verifies exact byteLength and lowercase 64-hex SHA-256', async () => {
+    await expect(verifyApkSha256(APK_BYTES, APK_SHA256, APK_BYTES.byteLength)).resolves.toEqual({
+      sha256: APK_SHA256,
+      byteLength: APK_BYTES.byteLength,
+    })
+  })
+
+  it('fails closed on size mismatch and hash mismatch', async () => {
+    await expect(verifyApkSha256(APK_BYTES, APK_SHA256, APK_BYTES.byteLength + 1)).rejects.toMatchObject({
+      code: 'SIZE_MISMATCH',
+    })
+    await expect(verifyApkSha256(APK_BYTES, WRONG_SHA256, APK_BYTES.byteLength)).rejects.toMatchObject({
+      code: 'HASH_MISMATCH',
+    })
+  })
+})
+
+describe('createApkInstaller', () => {
+  it('completes happy path: R2 download -> SHA-256 verify -> PackageInstaller STATUS_SUCCESS -> persisted', async () => {
+    const storage = createMemoryStorage()
+    const stages: InstallStage[] = []
+    const installApk = vi.fn<NativeApkInstaller['installApk']>().mockResolvedValueOnce({
+      sessionId: 42,
+      packageName: 'com.azcade.cometcourier',
+      status: 'STATUS_SUCCESS',
+    })
+    const queryAzcadeGames = vi.fn<NativeApkInstaller['queryAzcadeGames']>().mockResolvedValue([])
+    const launchPackage = vi.fn<NativeApkInstaller['launchPackage']>().mockResolvedValue(true)
+
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk?sig=abc',
+            sha256: APK_SHA256,
+            byteLength: APK_BYTES.byteLength,
+            contentType: 'application/vnd.android.package-archive',
+            expiresAt: '2026-12-20T00:00:00Z',
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 }))
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk,
+        queryAzcadeGames,
+        launchPackage,
+      },
+      now: () => new Date('2026-12-19T12:00:00Z'),
+    })
+
+    const tracked = await installer.downloadAndInstall({
+      slug: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      publishedRevisionId: 'rev-1',
+      onStage: (stage) => stages.push(stage),
+    })
+
+    expect(stages).toEqual(['downloading', 'verifying', 'installing', 'installed'])
+    expect(installApk).toHaveBeenCalledTimes(1)
+    expect(tracked).toEqual({
+      gameId: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      publishedRevisionId: 'rev-1',
+      sha256: APK_SHA256,
+      byteLength: APK_BYTES.byteLength,
+      installedAt: '2026-12-19T12:00:00.000Z',
+    })
+    expect(await installer.getTrackedInstalls()).toEqual([tracked])
+    expect(await installer.isGameInstalled('comet-courier', 'com.azcade.cometcourier')).toBe(true)
+    expect(JSON.parse(storage.dump()[INSTALLED_GAMES_STORAGE_KEY])).toHaveLength(1)
+  })
+
+  it('fails closed on SHA-256 mismatch and never invokes installApk', async () => {
+    const storage = createMemoryStorage()
+    const installApk = vi.fn<NativeApkInstaller['installApk']>()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: WRONG_SHA256,
+            byteLength: APK_BYTES.byteLength,
+            contentType: 'application/vnd.android.package-archive',
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 }))
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk,
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => false,
+      },
+    })
+
+    await expect(installer.downloadAndInstall({ slug: 'comet-courier' })).rejects.toMatchObject({
+      code: 'HASH_MISMATCH',
+    })
+    expect(installApk).not.toHaveBeenCalled()
+    expect(await installer.getTrackedInstalls()).toEqual([])
+  })
+
+  it('fails closed on byteLength mismatch and never invokes installApk', async () => {
+    const storage = createMemoryStorage()
+    const installApk = vi.fn<NativeApkInstaller['installApk']>()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: APK_SHA256,
+            byteLength: APK_BYTES.byteLength + 10,
+            contentType: 'application/vnd.android.package-archive',
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 }))
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk,
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => false,
+      },
+    })
+
+    await expect(installer.downloadAndInstall({ slug: 'comet-courier' })).rejects.toMatchObject({
+      code: 'SIZE_MISMATCH',
+    })
+    expect(installApk).not.toHaveBeenCalled()
+    expect(await installer.getTrackedInstalls()).toEqual([])
+  })
+
+  it('handles 409 CONFLICT stale revision cleanly and rejects oversized byteLength', async () => {
+    const installApk = vi.fn<NativeApkInstaller['installApk']>()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ error: { code: 'CONFLICT', message: 'Published revision has changed' } }), {
+          status: 409,
+        }),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-2',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: APK_SHA256,
+            byteLength: MAX_APK_BYTE_LENGTH + 1,
+            contentType: 'application/vnd.android.package-archive',
+          }),
+          { status: 200 },
+        ),
+      )
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage: createMemoryStorage(),
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk,
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => false,
+      },
+    })
+
+    await expect(installer.requestDownload('comet-courier', 'rev-old')).rejects.toMatchObject({ code: 'CONFLICT' })
+    await expect(installer.requestDownload('comet-courier', 'rev-2')).rejects.toMatchObject({
+      code: 'INVALID_DOWNLOAD',
+    })
+    expect(installApk).not.toHaveBeenCalled()
+  })
+
+  it.each<[PackageInstallerStatus, string]>([
+    ['STATUS_PENDING_USER_ACTION', 'INSTALL_PENDING_USER_ACTION'],
+    ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED'],
+    ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR'],
+    ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK'],
+    ['STATUS_FAILURE', 'INSTALL_FAILED'],
+  ])('does not mark game installed when PackageInstaller returns %s', async (status, expectedCode) => {
+    const storage = createMemoryStorage()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: APK_SHA256,
+            byteLength: APK_BYTES.byteLength,
+          }),
+          { status: 200 },
+        ),
+      )
+      .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 }))
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk: async () => ({ status }),
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => false,
+      },
+    })
+
+    await expect(installer.downloadAndInstall({ slug: 'comet-courier' })).rejects.toMatchObject({
+      code: expectedCode,
+    })
+    expect(await installer.getTrackedInstalls()).toEqual([])
+  })
+
+  it('merges com.azcade.GAME intent queries with Lobby-tracked PackageInstaller installs', async () => {
+    const storage = createMemoryStorage()
+    await storage.setItem(
+      INSTALLED_GAMES_STORAGE_KEY,
+      JSON.stringify([
+        {
+          gameId: 'comet-courier',
+          packageName: 'com.azcade.cometcourier',
+          publishedRevisionId: 'rev-1',
+          sha256: APK_SHA256,
+          byteLength: APK_BYTES.byteLength,
+          installedAt: '2026-12-19T12:00:00.000Z',
+        },
+        {
+          gameId: 'ember-run',
+          packageName: 'com.azcade.emberrun',
+          publishedRevisionId: 'rev-1',
+          sha256: APK_SHA256,
+          byteLength: APK_BYTES.byteLength,
+          installedAt: '2026-12-19T12:05:00.000Z',
+        },
+      ]),
+    )
+
+    const nativeQuery = vi.fn().mockResolvedValue([
+      { packageName: 'com.azcade.cometcourier', name: 'Comet Courier' },
+      { packageName: 'com.azcade.orbit', name: 'Orbit Hop' },
+    ])
+    const native = createNativeApkInstaller({
+      installApk: vi.fn(),
+      queryAzcadeGames: nativeQuery,
+      launchPackage: vi.fn().mockResolvedValue(true),
+    })
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      storage,
+      nativeInstaller: native,
+    })
+
+    const discovered = await installer.queryAzcadeGames()
+    expect(nativeQuery).toHaveBeenCalledWith(AZCADE_GAME_INTENT_ACTION)
+    expect(discovered).toEqual([
+      {
+        gameId: 'comet-courier',
+        packageName: 'com.azcade.cometcourier',
+        name: 'Comet Courier',
+        publishedRevisionId: 'rev-1',
+        source: 'both',
+      },
+      {
+        gameId: 'ember-run',
+        packageName: 'com.azcade.emberrun',
+        publishedRevisionId: 'rev-1',
+        source: 'packageInstaller',
+      },
+      {
+        packageName: 'com.azcade.orbit',
+        name: 'Orbit Hop',
+        source: 'intentQuery',
+      },
+    ])
+  })
+
+  it('fails honestly on unsupported runtime without crashing', async () => {
+    const native = createNativeApkInstaller(undefined)
+    expect(native.isSupported()).toBe(false)
+    expect(await native.queryAzcadeGames()).toEqual([])
+    expect(await native.launchPackage('com.azcade.cometcourier')).toBe(false)
+    await expect(
+      native.installApk({
+        gameId: 'comet-courier',
+        bytes: APK_BYTES,
+        sha256: APK_SHA256,
+        byteLength: APK_BYTES.byteLength,
+      }),
+    ).rejects.toMatchObject({ code: 'UNSUPPORTED_RUNTIME' })
+  })
+
+  it('wires GameRoute and Library to show Install -> Play after PackageInstaller STATUS_SUCCESS', async () => {
+    const storage = createMemoryStorage()
+    const game = makeCatalogGame('comet-courier', 'Comet Courier')
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const target = String(url)
+      if (target.endsWith('/v1/catalog/games/comet-courier/downloads') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: APK_SHA256,
+            byteLength: APK_BYTES.byteLength,
+            contentType: 'application/vnd.android.package-archive',
+          }),
+          { status: 200 },
+        )
+      }
+      if (target === 'https://r2.azcade.invalid/apks/comet-courier.apk') {
+        return new Response(APK_BYTES, { status: 200 })
+      }
+      if (target.endsWith('/v1/catalog/games/comet-courier')) {
+        return new Response(JSON.stringify(game), { status: 200 })
+      }
+      if (target.endsWith('/v1/catalog/games')) {
+        return new Response(JSON.stringify([game]), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 })
+    })
+
+    const installer = createApkInstaller({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk: async () => ({ status: 'STATUS_SUCCESS', packageName: 'com.azcade.cometcourier' }),
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => true,
+      },
+    })
+    setApkInstaller(installer)
+    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
+    const cache = new QueryClient()
+    const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))
+
+    const installBtn = await gameScreen.findByText('Install')
+    await fireEvent.press(installBtn)
+    expect(await gameScreen.findByText('Play')).toBeTruthy()
+
+    const libScreen = await render(
+      createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Library)),
+    )
+    expect(await libScreen.findByText('Comet Courier')).toBeTruthy()
+    expect(libScreen.getByText('Play')).toBeTruthy()
+  })
+})
