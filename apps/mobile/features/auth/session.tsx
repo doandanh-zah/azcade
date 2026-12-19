@@ -1,13 +1,13 @@
-import AsyncStorage from '@react-native-async-storage/async-storage'
 import { useQueryClient } from '@tanstack/react-query'
 import { type Href, router, usePathname, useSitemap } from 'expo-router'
 import { createContext, type PropsWithChildren, useContext, useState } from 'react'
 import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { TabBar, type TabKey } from '@/components/ui/chrome'
+import { setAuthToken } from '@/features/data/auth-token'
 import { spacing } from '@/theme'
 import { restoreDeviceGames, setDeviceGamesEnabled } from './device-games'
-import { mockPlayerCreated } from './sign-in'
 import { DeviceGamesSheet } from './device-games-sheet'
 
 interface Session {
@@ -25,24 +25,30 @@ export function useSession() {
 export function SessionProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<'out' | 'ask' | 'in'>('out')
   const cache = useQueryClient()
+  const seekerWallet = useSeekerWallet()
   const signedIn = status !== 'out'
+
   async function enter(mode: 'create' | 'returning') {
     const choice = await restoreDeviceGames()
     if (mode === 'create') {
-      await AsyncStorage.setItem(mockPlayerCreated, 'true')
       cache.setQueryData(['played-games'], [])
     }
     setStatus(choice === null ? 'ask' : 'in')
   }
+
   async function choose(enabled: boolean) {
     await setDeviceGamesEnabled(enabled)
     await cache.invalidateQueries({ queryKey: ['device-games'] })
     setStatus('in')
   }
+
   function disconnect() {
+    setAuthToken(null)
+    void seekerWallet.disconnect?.().catch(() => undefined)
     setStatus('out')
     cache.clear()
   }
+
   return (
     <SessionContext.Provider value={{ signedIn, enter, disconnect }}>
       {children}
@@ -52,11 +58,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
   )
 }
 
+const LEAN_V1_TABS: readonly TabKey[] = ['home', 'library', 'profile']
+
 function LobbyTabs() {
   const pathname = usePathname()
   const routes = useSitemap()?.children
   const { bottom } = useSafeAreaInsets()
-  const active = (['home', 'canvas', 'library', 'search'] as TabKey[]).find((key) => '/' + key === pathname)
+  const active = LEAN_V1_TABS.find((key) => '/' + key === pathname)
   if (!active && pathname !== '/') return null
   function select(tab: TabKey) {
     const path = '/' + tab

@@ -1,8 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient } from '@tanstack/react-query'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getClient, setClient } from '@/features/data/client'
-import { createMockClient } from '@/features/data/mock/mock-client'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { readPreferences, savePreference, updateDeviceGames } from './preferences'
 
 afterEach(async () => {
@@ -12,13 +11,13 @@ afterEach(async () => {
 })
 
 it('drops cached titles and stops a stale response even if saving the new choice fails', async () => {
-  setClient(createMockClient({ latencyMs: 0 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn() }))
   const cache = new QueryClient()
   const queryKey = ['device-games']
   await updateDeviceGames(cache, true)
   const source = getClient().deviceGames
   const titles = await source.list()
-  expect(titles.games.length).toBeGreaterThan(0)
+  expect(titles).toEqual({ enabled: true, games: [] })
   cache.setQueryData(queryKey, titles)
   let finish = () => {}
   const delayed = new Promise<typeof titles>((resolve) => {

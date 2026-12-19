@@ -4,15 +4,14 @@ import { router, useFocusEffect, useLocalSearchParams } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Button, IconButton, PriceButton } from '@/components/ui/button'
-import { StatusChip } from '@/components/ui/chip'
+import { Button, IconButton } from '@/components/ui/button'
 import { PillButton } from '@/components/ui/pill-button'
 import { SectionHeader } from '@/components/ui/section-header'
 import { Text } from '@/components/ui/text'
 import { Toast } from '@/components/ui/toast'
 import { getClient } from '@/features/data/client'
 import { type Game, TBD } from '@/features/data/types'
-import { formatPrice, gameArt, imageSource, useStoreLink } from '@/features/store/catalog'
+import { gameArt, imageSource, useStoreLink } from '@/features/store/catalog'
 import { RoundNotice, useRound } from '@/features/store/round'
 import { cardMetrics as m, colors, radius, spacing as s } from '@/theme'
 import { gameHeader } from '@/theme/gradients'
@@ -59,27 +58,23 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
   const [compact, setCompact] = useState(false)
   const round = useRound(game)
   const art = gameArt(game)
-  const buy = link('/purchase', game.id)
   const seeAll = link('/achievements', game.id)
   const { data: achievements = [] } = useQuery({
     queryKey: ['achievements', game.id],
     queryFn: () => client.getAchievements(game.id),
+    retry: false,
   })
-  const { data: player } = useQuery({ queryKey: ['player'], queryFn: client.getPlayer })
-  const { data: season } = useQuery({ queryKey: ['season'], queryFn: client.getCurrentSeason })
-  const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: client.getCategories })
+  const { data: categories } = useQuery({ queryKey: ['categories'], queryFn: client.getCategories, retry: false })
   const unlocked = achievements.filter((a) => a.state.kind === 'unlocked')
-  const playable = game.owned && (game.installed || game.price.kind === 'paid')
-  const paint = `+${game.paintPerRound}`
+  const playable = game.owned && game.installed
+  const categoryName = categories?.find((c) => c.id === game.category)?.name ?? TBD
   const stats = [
-    ['Paint per round', paint],
-    ['Category', categories?.find((c) => c.id === game.category)?.name ?? TBD],
-    ['Season', season?.id ?? TBD],
+    ['Category', categoryName],
+    ['Made by', game.maker],
   ]
   const info = [
     ['Made by', game.maker],
-    stats[0],
-    ['Daily cap (all games)', player?.paint.dailyCap ?? TBD],
+    ['Category', categoryName],
     ['Size', TBD],
     ['Version', TBD],
   ]
@@ -132,7 +127,6 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
             {game.name}
           </Text>
           <Text variant="ui.body">Made by {game.maker}</Text>
-          <StatusChip kind="onColor" label={`${paint} paint per round`} />
           {playable ? (
             <Button
               fullWidth
@@ -141,15 +135,10 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
               disabled={offline}
               onPress={round.play}
             />
-          ) : game.price.kind === 'paid' ? (
-            <>
-              <PriceButton label="Buy" price={formatPrice(game.price)} disabled={!buy || offline} onPress={buy} />
-              <Text variant="ui.caption">Price is MOCK. Currency [TBD]. Pay once, then play.</Text>
-            </>
           ) : (
             <>
-              <Button fullWidth label="Get on dApp Store" disabled />
-              <Text variant="ui.caption">Solana dApp Store listing [TBD].</Text>
+              <Button fullWidth label="Install coming soon" disabled />
+              <Text variant="ui.caption">APK install lands in the next release.</Text>
             </>
           )}
           {round.achievement}
@@ -159,7 +148,7 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
             {stats.map(([label, value]) => (
               <View key={label} style={{ alignItems: 'center' }}>
                 <Text variant="ui.caption">{label}</Text>
-                <Text variant={label === 'Category' ? 'ui.body' : 'mono.value'}>{value}</Text>
+                <Text variant="ui.body">{value}</Text>
               </View>
             ))}
           </View>
@@ -181,7 +170,6 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
                   }}
                 />
               </View>
-              <Text variant="ui.body">Paint from achievements: [TBD]</Text>
             </View>
           )}
           <SectionHeader title="Screenshots" />
@@ -212,12 +200,13 @@ function GameDetail({ game, offline }: { game: Game; offline: boolean }) {
           </View>
         </View>
       </ScrollView>
-      {offline && <Toast kind="offline" title="You are offline" body="Reconnect to play and earn paint." />}
+      {offline && <Toast kind="offline" title="You are offline" body="Reconnect to load this game." />}
       <RoundNotice owner={round.owner} />
       {round.overlay}
     </SafeAreaView>
   )
 }
+
 const styles = StyleSheet.create({
   header: { alignItems: 'center', padding: s[5], gap: s[4] },
   content: { padding: s[5], gap: s[5] },

@@ -24,6 +24,7 @@ export type ClientErrorCode =
   | 'NO_SGT'
   | 'FORBIDDEN'
   | 'NOT_FOUND'
+  | 'WALLET_BINDING_CONFLICT'
   | 'SEASON_NOT_ACTIVE'
   | 'SESSION_REJECTED'
   | 'RATE_LIMITED'
@@ -72,8 +73,8 @@ export interface Category {
   gameCount: number
 }
 
-/** Art is local MOCK art until the API serves URLs. */
-export type ImageRef = { kind: 'mock'; key: string } | { kind: 'url'; url: string }
+/** Remote artwork URL served by the API. */
+export type ImageRef = { kind: 'url'; url: string }
 
 export type PriceCurrency = 'USDC' | 'SOL' // [TBD: USDC or SOL] (decision 0007)
 export type PaidPrice = { kind: 'paid'; currency: PriceCurrency; amount: BaseUnits }
@@ -122,11 +123,11 @@ export interface SearchQuery {
 
 // Player and wallet
 
-/** Mirrors `paint` in `GET /v1/me`. */
+/** Mirrors `azc` in `GET /v1/me` (M1-BE-03). `dailyCap` is null before Season 0 caps are active. */
 export interface PaintStatus {
   balance: number
   earnedToday: number
-  dailyCap: number
+  dailyCap: number | null
 }
 
 export interface Player {
@@ -134,6 +135,7 @@ export interface Player {
   wallet: Base58
   seekerVerified: boolean
   displayName: OrTbd<string>
+  azc?: PaintStatus
   paint: PaintStatus
   /** Rank by pixels sprayed this season, null before the first spray. */
   rank: number | null

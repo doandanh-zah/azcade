@@ -86,11 +86,6 @@ export function StatusChip({ kind, label }: { kind: StatusKind; label: string })
   )
 }
 
-/** Marks Figma mock content (names, art, prices) until real data exists. */
-export function MockBadge() {
-  return <StatusChip kind="neutral" label="MOCK" />
-}
-
 /** A device game (not an AZCADE game). `onIcon` is the glass dot over a game icon. */
 export function OnDeviceBadge({ style = 'inline' }: { style?: 'inline' | 'onIcon' }) {
   if (style === 'onIcon') {

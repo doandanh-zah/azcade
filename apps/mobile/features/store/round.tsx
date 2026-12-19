@@ -4,7 +4,6 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Modal, ScrollView, View } from 'react-native'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Button, IconButton } from '@/components/ui/button'
-import { MockBadge } from '@/components/ui/chip'
 import { Text } from '@/components/ui/text'
 import { AchievementToast, Toast, type ToastKind } from '@/components/ui/toast'
 import { getClient } from '../data/client'
@@ -140,15 +139,13 @@ export function useRound(game: Game) {
             <Text variant="ui.bodyStrong" numberOfLines={1} style={{ flex: 1 }}>
               {game.name}
             </Text>
-            <MockBadge />
           </View>
         )}
         <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', alignItems: 'center', gap: s[5] }}>
           <Image source={art.icon} style={{ width: m.liveArt, height: m.liveArt, backgroundColor: art.colors.base }} />
-          <Text variant="ui.sectionTitle">Mock round</Text>
+          <Text variant="ui.sectionTitle">Round in progress</Text>
           <Text variant="ui.body" color={colors.text.muted} style={{ textAlign: 'center' }}>
-            Gate 1 runs a mock round in place of the real game (decision 0004). The SDK reports the result when the
-            round ends.
+            Your game session is active. Results are verified when the round ends.
           </Text>
         </ScrollView>
         <Button

@@ -6,16 +6,15 @@ import { Icon, type IconName } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { cardMetrics as m, colors, effects, metrics, radius, spacing } from '@/theme'
 
-export type TabKey = 'home' | 'canvas' | 'library' | 'search'
+export type TabKey = 'home' | 'library' | 'profile'
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
   { key: 'home', label: 'Home', icon: 'home' },
-  { key: 'canvas', label: 'Canvas', icon: 'canvas' },
   { key: 'library', label: 'Library', icon: 'library' },
-  { key: 'search', label: 'Search', icon: 'search' },
+  { key: 'profile', label: 'Profile', icon: 'me' },
 ]
 
-/** Floating glass capsule with 4 tabs. Search is a tab, not a separate button. */
+/** Floating glass capsule with Lean v1 tabs (Home, Library, Profile). Events and Canvas are hidden in Lean v1. */
 export function TabBar({ active, onSelect }: { active: TabKey; onSelect: (key: TabKey) => void }) {
   return (
     <View accessibilityRole="tablist" style={styles.tabBar}>

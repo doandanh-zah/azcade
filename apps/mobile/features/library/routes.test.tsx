@@ -2,14 +2,40 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { afterEach, expect, it, vi } from 'vitest'
-import { deviceIcon, categoryIcons } from './shared'
-import { colors } from '@/theme'
-import { imageSource } from '@/features/store/catalog'
 import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
-import { setClient } from '@/features/data/client'
-import { createMockClient } from '@/features/data/mock/mock-client'
+import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import type { CatalogGame } from '@/features/data/stage1-catalog'
+import { colors } from '@/theme'
+import { categoryIcons, deviceIcon } from './shared'
+
+const HASH_A = 'a'.repeat(64)
+const HASH_B = 'b'.repeat(64)
+
+function makeCatalogGame(id: string, name: string, category: CatalogGame['category']): CatalogGame {
+  return {
+    id,
+    name,
+    maker: 'Studio',
+    category,
+    themeKey: 'emberRun',
+    icon: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/icon.png` },
+    keyArt: { kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/key.png` },
+    screenshots: [{ kind: 'url', url: `https://cdn.azcade.zahdoan.space/${id}/shot1.png` }],
+    description: `Play ${name}.`,
+    publishedRevisionId: 'rev-1',
+    launch: {
+      packageName: `com.azcade.${id.replace(/-/g, '')}`,
+      versionName: '1.0.0',
+      versionCode: 1,
+      sha256: HASH_A,
+      signingCertificateSha256: HASH_B,
+      destination: { kind: 'azcadeApk', artifactId: `art-${id}`, publishedRevisionId: 'rev-1' },
+    },
+    rewardEligibility: { eligible: false },
+  }
+}
 
 const params = vi.hoisted(() => ({ slug: '' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -28,7 +54,12 @@ afterEach(async () => {
 })
 
 it('routes from Categories through filtered Search into the selected game', async () => {
-  setClient(createMockClient({ latencyMs: 0 }))
+  const catalog = [
+    makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+    makeCatalogGame('ember-run', 'Ember Run', 'action'),
+  ]
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
   const cache = new QueryClient()
   const screen = await render(
     <QueryClientProvider client={cache}>
@@ -48,35 +79,33 @@ it('routes from Categories through filtered Search into the selected game', asyn
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
 })
 
-it('offers Play from Library after buying a paid game without installing it', async () => {
-  const client = createMockClient({ latencyMs: 0 })
+it('shows clean empty states in Library when no games are installed yet', async () => {
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }))
+  const client = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock })
   setClient(client)
-  const cache = new QueryClient()
   const screen = await render(
-    <QueryClientProvider client={cache}>
+    <QueryClientProvider client={new QueryClient()}>
       <Library />
     </QueryClientProvider>,
   )
-  await screen.findByText('Block Bloom')
-  expect(screen.queryByText('Ember Run')).toBeNull()
-  const quote = await client.quotePurchase('ember-run')
-  await client.confirmPurchase(quote.quoteId)
-  await cache.invalidateQueries({ queryKey: ['library'] })
-  const row = await screen.findByLabelText(/^Ember Run,/)
-  await fireEvent.press(within(row).getByText('Play'))
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
+  expect(await screen.findByText('No games yet')).toBeTruthy()
+  expect(await screen.findByText('Device games are off')).toBeTruthy()
 })
 
-it('uses local device art only and keeps empty category tints distinct', async () => {
-  const client = createMockClient({ latencyMs: 0 })
+it('never triggers remote art requests for device games and keeps empty category tints distinct', async () => {
+  const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 }))
+  const client = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock })
   await client.deviceGames.setEnabled(true)
-  const { games } = await client.deviceGames.list()
-  expect(games).toHaveLength(6)
-  for (const game of games) {
-    expect(deviceIcon(game)).toBeDefined()
-    expect(deviceIcon(game)).toEqual(imageSource(game.icon))
-  }
-  expect(deviceIcon({ ...games[0], icon: { kind: 'url', url: 'https://example.org/icon.png' } })).toBeUndefined()
+  expect(await client.deviceGames.list()).toEqual({ enabled: true, games: [] })
+  expect(
+    deviceIcon({
+      packageName: 'com.example.local',
+      name: 'Local',
+      icon: { kind: 'url', url: 'https://example.org/icon.png' },
+      earnsPaint: false,
+    }),
+  ).toBeUndefined()
   const [back, front] = categoryIcons(await client.getGames(), 'sports')
   expect(back.colors.base).toBe(colors.category.sports.cardTop)
   expect(front.colors.base).toBe(colors.category.sports.card)

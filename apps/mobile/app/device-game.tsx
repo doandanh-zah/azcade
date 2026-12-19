@@ -38,7 +38,7 @@ export default function DeviceGame() {
           </Text>
           {opened && (
             <Text variant="ui.caption" accessibilityLiveRegion="polite">
-              MOCK: Device launch unavailable
+              Device launch is not available yet.
             </Text>
           )}
         </>

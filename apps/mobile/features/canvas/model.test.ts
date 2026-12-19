@@ -1,9 +1,39 @@
 import { expect, it } from 'vitest'
-import { createMockClient } from '../data/mock/mock-client'
-import { MOCK_CANVAS_GRID as grid } from '../data/mock/fixtures'
+import type { CanvasGrid, PlayerRank } from '../data/types'
 import { decode, move, project, sortRanks } from './model'
 
-it('decodes MOCK chunk offsets and row order without confusing empty pixels with index zero', () => {
+const grid: CanvasGrid = {
+  width: 256,
+  height: 256,
+  chunkSize: 64,
+  bounds: { west: -180, south: -85, east: 180, north: 85 },
+}
+
+const sampleRanks: PlayerRank[] = [
+  {
+    rank: 1,
+    wallet: 'Wallet1111111111111111111111111111111111111',
+    displayName: 'One',
+    pixelsSprayed: 30,
+    isYou: false,
+  },
+  {
+    rank: 2,
+    wallet: 'Wallet2222222222222222222222222222222222222',
+    displayName: 'You',
+    pixelsSprayed: 20,
+    isYou: true,
+  },
+  {
+    rank: 3,
+    wallet: 'Wallet3333333333333333333333333333333333333',
+    displayName: 'Three',
+    pixelsSprayed: 10,
+    isYou: false,
+  },
+]
+
+it('decodes chunk offsets and row order without confusing empty pixels with index zero', () => {
   const chunk = { cx: 2, cy: 1, pixels: Uint8Array.from([255, 0, 31, 255]) }
   const result = decode({ ...grid, chunkSize: 2 }, [chunk])
   expect(result.colors[0]).toEqual([{ x: 5, y: 2 }])
@@ -14,15 +44,16 @@ it('decodes MOCK chunk offsets and row order without confusing empty pixels with
   chunk.pixels[0] = 32
   expect(() => decode({ ...grid, chunkSize: 2 }, [chunk])).toThrow()
 })
-it('ranks by pixels sprayed, preserving ties and the mock player', async () => {
-  const rows = await createMockClient().getPlayerRanks()
-  const shuffled = rows.slice().reverse()
-  expect(sortRanks(shuffled)).toEqual(rows)
-  expect(shuffled[0]).toEqual(rows.at(-1))
+
+it('ranks by pixels sprayed, preserving ties and the current player', () => {
+  const shuffled = sampleRanks.slice().reverse()
+  expect(sortRanks(shuffled)).toEqual(sampleRanks)
+  expect(shuffled[0]).toEqual(sampleRanks.at(-1))
   expect(sortRanks([])).toEqual([])
-  const tied = rows.map((row) => ({ ...row, pixelsSprayed: 0 }))
+  const tied = sampleRanks.map((row) => ({ ...row, pixelsSprayed: 0 }))
   expect(sortRanks([...tied].reverse())).toEqual(tied)
 })
+
 it('keeps taps aligned through a pinch and clamps a pan', () => {
   const view = { x: -80, y: -60, scale: 2 },
     from = { x: 20, y: 40 },
