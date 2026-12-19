@@ -31,7 +31,7 @@ test("built admin previews retain all context and actions with smaller artwork",
     await verifyArtworkOnly(sourceAdmin(page), builtAdmin(page));
 });
 
-test("dist/index.html wires single bundle.css, root-absolute assets, and vercel.json SPA/cache rules", async () => {
+test("dist/index.html wires single bundle.css, root-absolute assets, and Cloudflare Pages _headers/SPA rules", async () => {
   const html = await readFile(new URL("./dist/index.html", import.meta.url), "utf8");
   for (const href of [
     "/assets/brand/favicon-32.png",
@@ -49,16 +49,21 @@ test("dist/index.html wires single bundle.css, root-absolute assets, and vercel.
   assert.match(bundleCss, /url\("\/assets\/fonts\/BeVietnamPro-Regular\.ttf"\)/);
   assert.doesNotMatch(bundleCss, /url\("assets\/fonts\//);
 
-  const vercelConfig = JSON.parse(await readFile(new URL("./dist/vercel.json", import.meta.url), "utf8"));
-  assert.equal(vercelConfig.rewrites[0].destination, "/index.html");
-  assert.match(vercelConfig.rewrites[0].source, /assets\//);
-  assert.equal(
-    vercelConfig.headers.find((h) => h.source === "/assets/(.*)")?.headers[0]?.value,
-    "public, max-age=31536000, immutable",
+  const sourceHeaders = await readFile(new URL("./_headers", import.meta.url), "utf8");
+  const distHeaders = await readFile(new URL("./dist/_headers", import.meta.url), "utf8");
+  assert.equal(distHeaders, sourceHeaders, "dist/_headers must match apps/web/_headers");
+  assert.match(distHeaders, /^\/assets\/\*\r?\n\s+Cache-Control:\s*public, max-age=31536000, immutable$/m);
+  assert.match(distHeaders, /^\/\*\.mjs\r?\n\s+Cache-Control:\s*public, max-age=300, stale-while-revalidate=86400$/m);
+  assert.match(distHeaders, /^\/bundle\.css\r?\n\s+Cache-Control:\s*public, max-age=300, stale-while-revalidate=86400$/m);
+  await assert.rejects(
+    stat(new URL("./dist/404.html", import.meta.url)),
+    { code: "ENOENT" },
+    "dist/404.html must not exist so Cloudflare Pages automatic SPA fallback serves index.html on clean /URL routes",
   );
-  assert.equal(
-    vercelConfig.headers.find((h) => h.source === "/(.*\\.mjs|bundle\\.css)")?.headers[0]?.value,
-    "public, max-age=300, stale-while-revalidate=86400",
+  await assert.rejects(
+    stat(new URL("./dist/vercel.json", import.meta.url)),
+    { code: "ENOENT" },
+    "dist/vercel.json must not exist after migrating hosting to Cloudflare Pages",
   );
 
   for (const file of [
