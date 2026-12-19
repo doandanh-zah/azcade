@@ -9,10 +9,10 @@
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
 | M1-DOC-01 | All | P0 | DONE | None | Commit Decision 0011 va dong bang nhanh SSD Intake (Decision 0010) | Completed in `docs/decision-0011-and-todo` |
 | M1-BE-01 | BE | P0 | DONE | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Merged in PR #331 |
-| M1-BE-02 | BE | P0 | TODO | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Chi dung cho Web Builder Portal |
+| M1-BE-02 | BE | P0 | DONE | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Merged in PR #332 |
 | M1-BE-03 | BE | P0 | DONE | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Merged in PR #334 |
 | M1-BE-04 | BE | P0 | DONE | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Merged in PR #335 |
-| M1-BE-05 | BE | P0 | IN_REVIEW | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | PR pending |
+| M1-BE-05 | BE | P0 | DONE | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | Merged in PR #337 |
 | M1-FE-01 | FE | P0 | IN_REVIEW | M1-BE-04 | Web Public (Vercel): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Merged in PR #345; awaiting live BE catalog seeding & custom waitlist URL acceptance |
 | M1-FE-02 | FE | P0 | IN_REVIEW | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Transport merged in PR #339; Direct R2 APK Upload UI + Privy Bearer token sign-in wired in #346; awaiting live BE dev env acceptance & Privy App ID |
 | M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Merged in PR #342; awaiting live BE dev env acceptance |
