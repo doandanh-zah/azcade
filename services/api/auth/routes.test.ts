@@ -60,35 +60,62 @@ async function generateSyntheticWallet() {
 }
 
 function createMemoryProfileStore(): PlayerProfileStore {
-  const byMint = new Map<string, PlayerProfile>()
-  const byWallet = new Map<string, string>()
+  const byWallet = new Map<string, PlayerProfile>()
+  const byMint = new Map<string, string>()
   return {
-    upsert(sgtMint: string, wallet: string) {
-      const existingMint = byMint.get(sgtMint)
-      if (existingMint) {
-        if (existingMint.wallet !== wallet) {
+    upsert(sgtMint: string | null, wallet: string) {
+      const now = new Date(1800000000000).toISOString()
+      if (sgtMint !== null) {
+        const boundWallet = byMint.get(sgtMint)
+        if (boundWallet && boundWallet !== wallet) {
           return Promise.reject(new PlayerBindingConflictError())
         }
-        return Promise.resolve(existingMint)
+        const existing = byWallet.get(wallet)
+        if (existing) {
+          if (existing.sgtMint === null) {
+            const upgraded: PlayerProfile = {
+              ...existing,
+              sgtMint,
+              updatedAt: now,
+            }
+            byWallet.set(wallet, upgraded)
+            byMint.set(sgtMint, wallet)
+            return Promise.resolve(upgraded)
+          }
+          if (existing.sgtMint !== sgtMint) {
+            return Promise.reject(new PlayerBindingConflictError())
+          }
+          return Promise.resolve(existing)
+        }
+        const profile: PlayerProfile = {
+          sgtMint,
+          wallet,
+          displayName: null,
+          createdAt: now,
+          updatedAt: now,
+        }
+        byWallet.set(wallet, profile)
+        byMint.set(sgtMint, wallet)
+        return Promise.resolve(profile)
       }
-      const existingWalletMint = byWallet.get(wallet)
-      if (existingWalletMint && existingWalletMint !== sgtMint) {
-        return Promise.reject(new PlayerBindingConflictError())
-      }
-      const now = new Date(1800000000000).toISOString()
+      const existing = byWallet.get(wallet)
+      if (existing) return Promise.resolve(existing)
       const profile: PlayerProfile = {
-        sgtMint,
+        sgtMint: null,
         wallet,
         displayName: null,
         createdAt: now,
         updatedAt: now,
       }
-      byMint.set(sgtMint, profile)
-      byWallet.set(wallet, sgtMint)
+      byWallet.set(wallet, profile)
       return Promise.resolve(profile)
     },
     get(sgtMint: string) {
-      return Promise.resolve(byMint.get(sgtMint) ?? null)
+      const wallet = byMint.get(sgtMint)
+      return Promise.resolve(wallet ? (byWallet.get(wallet) ?? null) : null)
+    },
+    getByWallet(wallet: string) {
+      return Promise.resolve(byWallet.get(wallet) ?? null)
     },
   }
 }
@@ -96,6 +123,7 @@ function createMemoryProfileStore(): PlayerProfileStore {
 async function setupFixture(options: {
   sgtByWallet?: Map<string, string | null>
   heliusMode?: 'ok' | 'http500' | 'invalidJson'
+  requireSgt?: boolean
 } = {}) {
   const challenges = new Map<string, Challenge>()
   const profiles = createMemoryProfileStore()
@@ -157,6 +185,7 @@ async function setupFixture(options: {
       },
     },
     verifySgt,
+    requireSgt: options.requireSgt,
   })
 
   const app = createApp(
@@ -233,6 +262,7 @@ Deno.test('full SIWS challenge -> Ed25519 sign -> verify -> /v1/me flow', async 
   assert(typeof verified.token === 'string')
   assert(verified.player.sgtMint === SGT_MINT_A)
   assert(verified.player.wallet === player.wallet)
+  assert(verified.player.seekerVerified === true)
   assert(verified.player.hasPlayerAccount === false)
 
   // Replay of the consumed challenge must return 401 UNAUTHORIZED.
@@ -480,4 +510,154 @@ Deno.test('challenge and verify reject malformed request bodies with 400 BAD_REQ
   })
   assert(wrongType.status === 400)
   assert((await wrongType.json()).error.code === 'BAD_REQUEST')
+})
+
+Deno.test('Milestone 1 requireSgt false allows non-SGT wallet sign-in and /v1/me with seekerVerified false', async () => {
+  const player = await generateSyntheticWallet()
+  const { app } = await setupFixture({
+    sgtByWallet: new Map([[player.wallet, null]]),
+    requireSgt: false,
+  })
+
+  const challenge = await (await app.request('/api/v1/auth/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ wallet: player.wallet }),
+  })).json()
+  const signature = await player.sign(challenge.message)
+
+  const verifyRes = await app.request('/api/v1/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      wallet: player.wallet,
+      message: challenge.message,
+      signature,
+    }),
+  })
+  assert(verifyRes.status === 200)
+  const verified = await verifyRes.json()
+  assert(typeof verified.token === 'string')
+  assert(verified.player.sgtMint === null)
+  assert(verified.player.wallet === player.wallet)
+  assert(verified.player.seekerVerified === false)
+  assert(verified.player.hasPlayerAccount === false)
+
+  const meRes = await app.request('/api/v1/me', {
+    headers: { Authorization: `Bearer ${verified.token}` },
+  })
+  assert(meRes.status === 200)
+  const me = await meRes.json()
+  assert(me.sgtMint === null)
+  assert(me.wallet === player.wallet)
+  assert(me.seekerVerified === false)
+  assert(me.displayName === null)
+  assert(
+    me.azc.balance === 0 && me.azc.earnedToday === 0 &&
+      me.azc.dailyCap === null,
+  )
+  assert(me.rank === null)
+  assert(me.pixelsSprayed === 0)
+  assert(me.hasSeasonPass === false)
+})
+
+Deno.test('Milestone 1 requireSgt false still fails closed with 500 INTERNAL on Helius RPC errors', async () => {
+  for (const heliusMode of ['http500', 'invalidJson'] as const) {
+    const player = await generateSyntheticWallet()
+    const { app } = await setupFixture({ heliusMode, requireSgt: false })
+
+    const challenge = await (await app.request('/api/v1/auth/challenge', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ wallet: player.wallet }),
+    })).json()
+    const signature = await player.sign(challenge.message)
+
+    const verifyRes = await app.request('/api/v1/auth/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        wallet: player.wallet,
+        message: challenge.message,
+        signature,
+      }),
+    })
+    assert(verifyRes.status === 500)
+    assert((await verifyRes.json()).error.code === 'INTERNAL')
+  }
+})
+
+Deno.test('non-SGT profile upgrades cleanly to SGT and rejects cross-wallet conflict with 409', async () => {
+  const walletA = await generateSyntheticWallet()
+  const walletB = await generateSyntheticWallet()
+  const sgtByWallet = new Map<string, string | null>([
+    [walletA.wallet, null],
+    [walletB.wallet, null],
+  ])
+  const { app } = await setupFixture({ sgtByWallet, requireSgt: false })
+
+  // 1. walletA signs in without SGT.
+  const c1 = await (await app.request('/api/v1/auth/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ wallet: walletA.wallet }),
+  })).json()
+  const v1 = await app.request('/api/v1/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      wallet: walletA.wallet,
+      message: c1.message,
+      signature: await walletA.sign(c1.message),
+    }),
+  })
+  assert(v1.status === 200)
+  assert((await v1.json()).player.seekerVerified === false)
+
+  // 2. walletA later verifies with SGT_MINT_A and upgrades seamlessly.
+  sgtByWallet.set(walletA.wallet, SGT_MINT_A)
+  const c2 = await (await app.request('/api/v1/auth/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ wallet: walletA.wallet }),
+  })).json()
+  const v2 = await app.request('/api/v1/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      wallet: walletA.wallet,
+      message: c2.message,
+      signature: await walletA.sign(c2.message),
+    }),
+  })
+  assert(v2.status === 200)
+  const body2 = await v2.json()
+  assert(body2.player.sgtMint === SGT_MINT_A)
+  assert(body2.player.seekerVerified === true)
+
+  const meRes = await app.request('/api/v1/me', {
+    headers: { Authorization: `Bearer ${body2.token}` },
+  })
+  assert(meRes.status === 200)
+  const me = await meRes.json()
+  assert(me.sgtMint === SGT_MINT_A && me.seekerVerified === true)
+
+  // 3. walletB attempting to bind the same SGT_MINT_A gets 409 WALLET_BINDING_CONFLICT.
+  sgtByWallet.set(walletB.wallet, SGT_MINT_A)
+  const c3 = await (await app.request('/api/v1/auth/challenge', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ wallet: walletB.wallet }),
+  })).json()
+  const v3 = await app.request('/api/v1/auth/verify', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      wallet: walletB.wallet,
+      message: c3.message,
+      signature: await walletB.sign(c3.message),
+    }),
+  })
+  assert(v3.status === 409)
+  assert((await v3.json()).error.code === 'WALLET_BINDING_CONFLICT')
 })

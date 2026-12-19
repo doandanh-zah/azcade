@@ -24,7 +24,7 @@ export interface ChallengeStore {
 }
 export interface Session {
   wallet: string
-  sgtMint: string
+  sgtMint: string | null
   iat: number
   exp: number
   jti: string
@@ -38,6 +38,8 @@ export interface AuthOptions {
   store: ChallengeStore
   /** Verify genuine ownership server-side for this exact proven wallet. */
   verifySgt(wallet: string): Promise<string | null>
+  /** When false, wallets without an SGT still sign in with sgtMint: null. Defaults to true. */
+  requireSgt?: boolean
   now?: () => number
 }
 function deny(): never {
@@ -176,11 +178,14 @@ export async function createAuth(options: AuthOptions) {
       } catch {
         throw new AuthError('INTERNAL')
       }
-      if (sgtMint === null) throw new AuthError('NO_SGT')
-      try {
-        decode58(sgtMint, 32)
-      } catch {
-        throw new AuthError('INTERNAL')
+      if (sgtMint === null) {
+        if (options.requireSgt !== false) throw new AuthError('NO_SGT')
+      } else {
+        try {
+          decode58(sgtMint, 32)
+        } catch {
+          throw new AuthError('INTERNAL')
+        }
       }
       const iat = Math.floor(clock() / 1000)
       const session: Session = {
@@ -226,7 +231,7 @@ export async function createAuth(options: AuthOptions) {
             'aud,exp,iat,iss,jti,sgtMint,wallet'
         ) deny()
         decode58(value.wallet, 32)
-        decode58(value.sgtMint, 32)
+        if (value.sgtMint !== null) decode58(value.sgtMint, 32)
       } catch {
         deny()
       }

@@ -3,7 +3,7 @@ import { postgresConnectionConfig } from '../builder/auth/postgres.ts'
 import { AuthError, type Challenge, type ChallengeStore } from './core.ts'
 
 export interface PlayerProfile {
-  sgtMint: string
+  sgtMint: string | null
   wallet: string
   displayName: string | null
   createdAt: string
@@ -17,8 +17,9 @@ export class PlayerBindingConflictError extends Error {
 }
 
 export interface PlayerProfileStore {
-  upsert(sgtMint: string, wallet: string): Promise<PlayerProfile>
+  upsert(sgtMint: string | null, wallet: string): Promise<PlayerProfile>
   get(sgtMint: string): Promise<PlayerProfile | null>
+  getByWallet(wallet: string): Promise<PlayerProfile | null>
 }
 
 type Row = Record<string, unknown>
@@ -73,7 +74,7 @@ function toChallenge(row: Row): Challenge {
 
 function toProfile(row: Row): PlayerProfile {
   return {
-    sgtMint: requiredText(row, 'sgt_mint'),
+    sgtMint: optionalText(row, 'sgt_mint'),
     wallet: requiredText(row, 'wallet'),
     displayName: optionalText(row, 'display_name'),
     createdAt: isoTime(row, 'created_at'),
@@ -138,7 +139,7 @@ export function createPlayerPostgresStore(
   }
 
   const profiles: PlayerProfileStore = {
-    upsert(sgtMint: string, wallet: string) {
+    upsert(sgtMint: string | null, wallet: string) {
       return mapped(async () => {
         const [row] = await query(
           'select * from azcade_player.upsert_player_profile($1, $2)',
@@ -153,6 +154,15 @@ export function createPlayerPostgresStore(
         const [row] = await query(
           'select * from azcade_player.get_player_profile($1)',
           [sgtMint],
+        )
+        return row ? toProfile(row) : null
+      })
+    },
+    getByWallet(wallet: string) {
+      return mapped(async () => {
+        const [row] = await query(
+          'select * from azcade_player.get_player_profile_by_wallet($1)',
+          [wallet],
         )
         return row ? toProfile(row) : null
       })
