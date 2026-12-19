@@ -265,6 +265,27 @@ Deno.test('valid M1 env wires R2 (Privy), Catalog, Player Auth, and Admin Review
   } finally {
     await runtime.close()
   }
+
+  // Explicit PLAYER_REQUIRE_SGT=true opt-in also wires player auth cleanly.
+  const strictEnv: Record<string, string> = {
+    ...env,
+    PLAYER_REQUIRE_SGT: 'true',
+  }
+  const strictRuntime = await createBuilderRuntime((key) => strictEnv[key], {
+    localTest: true,
+  })
+  try {
+    const strictChallenge = await strictRuntime.fetch(
+      new Request('http://localhost/api/v1/auth/challenge', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }),
+    )
+    assert(strictChallenge.status === 400)
+  } finally {
+    await strictRuntime.close()
+  }
 })
 
 Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expiry', async () => {

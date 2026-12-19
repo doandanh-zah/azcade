@@ -473,6 +473,7 @@ export async function createBuilderRuntime(
         sessionSecret,
         store: playerStore,
         verifySgt,
+        requireSgt: read('PLAYER_REQUIRE_SGT') === 'true',
       })
       playerAuthOptions = {
         enabled: true,

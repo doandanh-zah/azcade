@@ -30,7 +30,8 @@ function configured(
     typeof options.auth?.verify === 'function' &&
     typeof options.auth?.session === 'function' &&
     typeof options.profiles?.upsert === 'function' &&
-    typeof options.profiles?.get === 'function'
+    typeof options.profiles?.get === 'function' &&
+    typeof options.profiles?.getByWallet === 'function'
 }
 
 function failure(
@@ -154,6 +155,7 @@ export function installPlayerAuthRoutes(
           player: {
             sgtMint: session.sgtMint,
             wallet: session.wallet,
+            seekerVerified: session.sgtMint !== null,
             hasPlayerAccount: false,
           },
         },
@@ -196,11 +198,15 @@ export function installPlayerAuthRoutes(
     }
     try {
       const session = await options.auth.session(authorization.slice(7))
-      const profile = await options.profiles.get(session.sgtMint)
+      const profile = await options.profiles.getByWallet(session.wallet)
       if (!profile) {
         return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       }
-      if (profile.wallet !== session.wallet) {
+      if (
+        profile.wallet !== session.wallet ||
+        (session.sgtMint !== null && profile.sgtMint !== null &&
+          profile.sgtMint !== session.sgtMint)
+      ) {
         return failure(
           c,
           'WALLET_BINDING_CONFLICT',
@@ -212,7 +218,7 @@ export function installPlayerAuthRoutes(
         {
           sgtMint: session.sgtMint,
           wallet: session.wallet,
-          seekerVerified: true,
+          seekerVerified: session.sgtMint !== null,
           displayName: profile.displayName,
           azc: {
             balance: 0,

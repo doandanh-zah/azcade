@@ -28,7 +28,7 @@ async function rejected(work: () => Promise<unknown>, code = 'UNAUTHORIZED') {
   throw new Error('Expected rejection')
 }
 // Synthetic ephemeral signing material, never used as a real player or secret.
-async function fixture() {
+async function fixture(overrides: { requireSgt?: boolean } = {}) {
   const keys = await crypto.subtle.generateKey('Ed25519', true, [
     'sign',
     'verify',
@@ -45,6 +45,7 @@ async function fixture() {
     domain: 'example.invalid',
     uri: 'https://example.invalid/auth',
     sessionSecret: crypto.randomUUID() + crypto.randomUUID(),
+    requireSgt: overrides.requireSgt,
     now: () => now,
     store: {
       put(record: Challenge) {
@@ -231,4 +232,20 @@ Deno.test('session rejects tampering wrong secret and wrong audience', async () 
   await rejected(() => audience.session(token))
   const context = await f.proof()
   await rejected(() => audience.verify(context))
+})
+Deno.test('requireSgt false allows non-SGT sign-in with sgtMint null while failing closed on RPC errors', async () => {
+  const f = await fixture({ requireSgt: false })
+  f.missing()
+  const result = await f.auth.verify(await f.proof())
+  assert(result.session.wallet === f.wallet && result.session.sgtMint === null)
+  const verified = await f.auth.session(result.token)
+  assert(verified.wallet === f.wallet && verified.sgtMint === null)
+  assert(verified.exp - verified.iat === 86400 && f.lookups === 1)
+
+  for (const mode of ['broken', 'invalid'] as const) {
+    const g = await fixture({ requireSgt: false })
+    g[mode]()
+    await rejected(async () => g.auth.verify(await g.proof()), 'INTERNAL')
+    assert(g.lookups === 1)
+  }
 })
