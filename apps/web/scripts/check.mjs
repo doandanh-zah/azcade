@@ -48,6 +48,7 @@ for (const file of [
   "assets/store/block-bloom-icon.png",
   "assets/admin/5502b1f39635e81d.png",
   "bundle.css",
+  "_headers",
   "vercel.json",
   "qr.mjs",
   "admin-client.mjs",
