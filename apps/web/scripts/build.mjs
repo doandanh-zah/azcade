@@ -58,11 +58,11 @@ const fonts = [
 ];
 const faces = fonts.map(
   ([file, family, weight]) =>
-    `@font-face{font-family:"${family}";font-weight:${weight};font-style:normal;font-display:swap;src:url("assets/fonts/${file}.ttf") format("truetype")}`,
+    `@font-face{font-family:"${family}";font-weight:${weight};font-style:normal;font-display:swap;src:url("/assets/fonts/${file}.ttf") format("truetype")}`,
 );
 await rm(resolve(root, "dist"), { recursive: true, force: true });
 await mkdir(resolve(root, "dist/assets/store"), { recursive: true });
-for (const file of ["qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "apk-upload.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
+for (const file of ["vercel.json", "qr.mjs", "public-pages.mjs", "public.css", "studio.mjs", "studio.css", "workspace.css", "admin-client.mjs", "admin-console.mjs", "admin.css", "owned-games.mjs", "apk-upload.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs", "index.html", "styles.css", "app.mjs", "state.mjs", "builder-client.mjs", "builder-wallet.mjs"])
   await cp(resolve(root, file), resolve(root, "dist", file));
 await cp(
   resolve(root, "../mobile/assets/fonts"),
@@ -81,10 +81,13 @@ for (const [file, fallback] of [
     resolve(root, "dist/assets/store", file),
   );
 }
-await writeFile(
-  resolve(root, "dist/tokens.css"),
-  [...faces, `:root{${vars.join(";")}}`, ...styles].join("\n"),
-);
+const tokensCss = [...faces, `:root{${vars.join(";")}}`, ...styles].join("\n");
+await writeFile(resolve(root, "dist/tokens.css"), tokensCss);
+const cssParts = [tokensCss];
+for (const file of ["styles.css", "public.css", "studio.css", "workspace.css", "admin.css"]) {
+  cssParts.push(await readFile(resolve(root, file), "utf8"));
+}
+await writeFile(resolve(root, "dist/bundle.css"), cssParts.join("\n"));
 await writeFile(
   resolve(root, "dist/icons.mjs"),
   stripTypeScriptTypes(

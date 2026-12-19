@@ -26,12 +26,17 @@ import {
 } from './admin-client.mjs';
 
 test('public routes do not intercept owned game, dashboard or admin paths', () => {
-  for (const path of ['#/dashboard', '#/game/id/rev/listing', '#/admin']) assert.equal(publicRoute(path), null);
+  for (const path of ['/dashboard', '/game/id/rev/listing', '/admin', '#/dashboard', '#/game/id/rev/listing', '#/admin']) {
+    assert.equal(publicRoute(path), null);
+  }
+  assert.equal(publicRoute('/quickstart?section=published').page, 'guide');
   assert.equal(publicRoute('#/quickstart?section=published').page, 'guide');
-  assert.equal(publicRoute('#/catalog?section=Puzzle').section, 'Puzzle');
+  assert.equal(publicRoute('/catalog?section=Puzzle').section, 'Puzzle');
+  assert.equal(publicRoute('/catalog?section=Puzzle&text=bloom').text, 'bloom');
   assert.equal(publicRoute('#/catalog?section=Puzzle&text=bloom').text, 'bloom');
+  assert.deepEqual(publicRoute('/#waitlist'), { page: 'home', section: 'waitlist', text: '' });
   assert.deepEqual(publicRoute('#waitlist'), { page: 'home', section: 'waitlist', text: '' });
-  assert.equal(publicRoute('#/catalog/unknown'), null);
+  assert.equal(publicRoute('/catalog/unknown'), null);
 });
 
 test('catalog filters actual labeled MOCK records without inventing downloads', () => {
@@ -60,7 +65,8 @@ test('readiness and non-executable SDK examples stay honest', () => {
 test('all referenced approved static assets exist locally and are nonempty', async () => {
   const markup = ['home', 'catalog', 'tools'].map((p) => renderPublic(p)).join('');
   for (const m of markup.matchAll(/src="([^"]+)"/g)) {
-    assert.ok((await stat(new URL(m[1], import.meta.url))).size > 0);
+    assert.ok(m[1].startsWith('/assets/'), `expected root-absolute asset path, got ${m[1]}`);
+    assert.ok((await stat(new URL(`.${m[1]}`, import.meta.url))).size > 0);
   }
   assert.equal(publicGames.length, 6);
   const css = await readFile(new URL('./public.css', import.meta.url), 'utf8');
@@ -69,7 +75,7 @@ test('all referenced approved static assets exist locally and are nonempty', asy
 });
 
 test('public current page has semantic state and mobile home includes approved compact copy', () => {
-  assert.match(renderPublic('catalog'), /href="#\/catalog" aria-current="page"/);
+  assert.match(renderPublic('catalog'), /href="\/catalog" aria-current="page"/);
   assert.match(renderPublic('home'), /Publish your mobile game on AZCADE for Seeker/);
   assert.match(renderPublic('reference', 'setup'), /shared round-result example/);
 });
@@ -195,8 +201,9 @@ test('app composition wires live catalog only on canonical origins and keeps non
   const source = (await readFile(new URL('./app.mjs', import.meta.url), 'utf8'))
     .replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g, '');
 
-  function mountApp({ origin, fetchImpl }) {
-    let clicks, hashchange;
+  function mountApp({ origin, fetchImpl, initialUrl = '/catalog' }) {
+    let clicks, popstate;
+    const loadedModules = [];
     const screen = {
       innerHTML: '',
       querySelector: () => null,
@@ -204,7 +211,19 @@ test('app composition wires live catalog only on canonical origins and keeps non
         if (type === 'click') clicks = fn;
       },
     };
-    const location = { origin, hash: '#/catalog' };
+    const parsedInitial = new URL(initialUrl, origin);
+    const location = {
+      origin,
+      pathname: parsedInitial.pathname,
+      search: parsedInitial.search,
+      hash: parsedInitial.hash,
+    };
+    function applyLocation(url) {
+      const parsed = new URL(url, `${origin}${location.pathname}`);
+      location.pathname = parsed.pathname;
+      location.search = parsed.search;
+      location.hash = parsed.hash;
+    }
     const document = {
       querySelector: (selector) =>
         selector === '#app' ? screen
@@ -214,27 +233,29 @@ test('app composition wires live catalog only on canonical origins and keeps non
       body: { classList: { toggle() {} } },
     };
     const context = {
-      history: { replaceState() {}, pushState() {} },
+      history: { replaceState(_a, _b, url) { applyLocation(url); }, pushState(_a, _b, url) { applyLocation(url); } },
       FormData: function FormDataMock(form) { return Object.entries(form.values || {}); },
-      renderStorePreview,
-      updateMetadataCounters,
-      renderStudio,
-      studioHeader,
-      studioLogin,
-      studioCreate,
-      renderAdminConsole,
-      adminApiBaseUrl,
-      isAdminOrigin,
-      createAdminClient,
-      createAdminController,
+      __azcadeLoadModule: async (specifier) => {
+        loadedModules.push(specifier);
+        const map = {
+          './studio.mjs': { renderStudio, studioHeader, studioLogin, studioCreate },
+          './draft-workspace.mjs': { createDraftWorkspace },
+          './game-workspace.mjs': { renderStorePreview, updateMetadataCounters },
+          './admin-console.mjs': { renderAdminConsole },
+          './admin-client.mjs': { adminApiBaseUrl, isAdminOrigin, createAdminClient, createAdminController },
+        };
+        if (!map[specifier]) throw new Error(`Unexpected lazy module: ${specifier}`);
+        return map[specifier];
+      },
       publicRoute,
       renderPublic,
       fetchPublicCatalog,
       PUBLIC_CATALOG_API_BASE,
       ...state,
-      createDraftWorkspace,
       document,
       location,
+      URL,
+      URLSearchParams,
       navigator: {},
       Date,
       setTimeout() {},
@@ -243,7 +264,7 @@ test('app composition wires live catalog only on canonical origins and keeps non
       window: {
         fetch: fetchImpl,
         addEventListener(type, fn) {
-          if (type === 'hashchange') hashchange = fn;
+          if (type === 'popstate') popstate = fn;
         },
         scrollTo() {},
       },
@@ -259,15 +280,16 @@ test('app composition wires live catalog only on canonical origins and keeps non
     vm.runInNewContext(source, context);
     return {
       html: () => screen.innerHTML,
+      loadedModules: () => [...loadedModules],
       retry: () => clicks({ target: { closest: (sel) => sel === '[data-catalog-retry]' ? {} : null } }),
-      hashNavigate: async (hash) => {
-        location.hash = hash;
-        await hashchange();
+      navigate: async (url) => {
+        applyLocation(url);
+        await popstate();
       },
     };
   }
 
-  // Non-canonical origin: zero network calls, labeled MOCK catalog preview
+  // Non-canonical origin: zero network calls, zero lazy studio/admin module loads, labeled MOCK catalog preview
   let previewCalls = 0;
   const preview = mountApp({
     origin: 'https://preview.invalid',
@@ -278,6 +300,7 @@ test('app composition wires live catalog only on canonical origins and keeps non
   });
   await new Promise(setImmediate);
   assert.equal(previewCalls, 0);
+  assert.deepEqual(preview.loadedModules(), []);
   assert.match(preview.html(), /All 6 titles are MOCK/);
   assert.match(preview.html(), /Comet Courier/);
 
@@ -294,6 +317,7 @@ test('app composition wires live catalog only on canonical origins and keeps non
       return { ok: true, status: 200, json: async () => [] };
     },
   });
+  assert.equal(canonical.loadedModules().length, 0);
   assert.match(canonical.html(), /Loading published games/);
   await new Promise(setImmediate);
   await new Promise(setImmediate);

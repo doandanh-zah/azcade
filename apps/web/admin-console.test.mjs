@@ -18,7 +18,7 @@ test("all admin previews disable privileged actions and preserve navigable route
     );
     for (const button of html.matchAll(/<button\b[^>]*>/g))
       assert.match(button[0], /\bdisabled\b/);
-    for (const link of html.matchAll(/href="#\/admin\/([^"#]+)"/g))
+    for (const link of html.matchAll(/href="\/admin\/([^"#]+)"/g))
       assert.ok(Object.hasOwn(adminPages, link[1].split("/")[0]));
   }
 });
@@ -55,15 +55,17 @@ test("bundled artwork exists and module cannot access credentials or network", a
     /\bfetch\s*\(|localStorage|sessionStorage|Authorization|builder-client|builder-wallet|figma\.com/,
   );
   for (const page of Object.keys(adminPages))
-    for (const image of renderAdminConsole(page).matchAll(/src="([^"]+)"/g))
-      await access(new URL(image[1], import.meta.url));
+    for (const image of renderAdminConsole(page).matchAll(/src="([^"]+)"/g)) {
+      assert.ok(image[1].startsWith("/assets/"), `expected root-absolute asset path, got ${image[1]}`);
+      await access(new URL(`.${image[1]}`, import.meta.url));
+    }
 });
 
 test("selected Tide Tiles inspection cannot display Orbit Hop identity", () => {
   const html = renderAdminConsole("inspect/tide");
   assert.match(html, /Tide Tiles · Revision 1/);
   assert.doesNotMatch(html, /Orbit Hop|studio.novapixel.orbithop|34.2 MiB/);
-  assert.match(renderAdminConsole("queue"), /href="#\/admin\/inspect\/tide"/);
+  assert.match(renderAdminConsole("queue"), /href="\/admin\/inspect\/tide"/);
   assert.match(renderAdminConsole("inspect/unknown"), /Access denied/);
   assert.match(renderAdminConsole("inspect/tide/extra"), /Access denied/);
 });
@@ -78,7 +80,7 @@ test("admin action groups and denied self-link stay clean", () => {
   );
   assert.match(
     renderAdminConsole("builders"),
-    /<div class="ac-actions"><button[^>]*>Record consent<\/button><a href="#\/admin\/assets">View asset registry<\/a><\/div>/,
+    /<div class="ac-actions"><button[^>]*>Record consent<\/button><a href="\/admin\/assets">View asset registry<\/a><\/div>/,
   );
 });
 
@@ -93,13 +95,13 @@ test("candidate, protected live and withdrawn history keep distinct identities",
   assert.match(withdrawal, /Artifact ID<\/dt><dd>\[TBD: immutable artifact ID\]/);
   assert.match(withdrawal, /60-second URLs expire naturally/);
   assert.match(withdrawal, /Cancels any unresolved replacement/);
-  assert.match(withdrawal, /href="#\/admin\/publications\/comet"/);
+  assert.match(withdrawal, /href="\/admin\/publications\/comet"/);
   const rune = renderAdminConsole("publications/rune");
   assert.match(rune, /Rune Runner · Rev.4 \(v1.1.0\)/);
   assert.doesNotMatch(rune, /awaiting publication|Publication failed|Retry publication/);
   for (const key of ["bloom", "bloom-history"]) {
     const html = renderAdminConsole("publications/" + key);
-    assert.doesNotMatch(html, /Currently live|href="#\/admin\/withdraw/);
+    assert.doesNotMatch(html, /Currently live|href="\/admin\/withdraw/);
     const withdraw = renderAdminConsole("withdraw/" + key);
     assert.match(withdraw, /No active publication to withdraw/);
     assert.doesNotMatch(withdraw, /Confirm withdrawal|Required audit reason/);
@@ -110,7 +112,7 @@ test("candidate, protected live and withdrawn history keep distinct identities",
   const history = renderAdminConsole("publications/bloom-history");
   assert.match(history, /Block Bloom · Rev.1 \(v1.0.1\)/);
   assert.doesNotMatch(history, /Selected revision<\/dt><dd>Block Bloom · Rev.2/);
-  assert.match(renderAdminConsole("catalog"), /href="#\/admin\/publications\/bloom-history"/);
+  assert.match(renderAdminConsole("catalog"), /href="\/admin\/publications\/bloom-history"/);
   assert.match(renderAdminConsole("queue"), /Comet Courier<\/strong><small>Rev.3 · v1.3.0/);
   assert.match(renderAdminConsole("publications/unknown"), /Access denied/);
   assert.match(renderAdminConsole("withdraw/comet/extra"), /Access denied/);

@@ -14,7 +14,7 @@ export class BuilderClientError extends Error {
   }
 }
 
-export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
+export function createBuilderClient({ baseUrl, fetch: send, now = Date.now, onSessionChange = null }) {
   const base = new URL(baseUrl);
   const local = ['localhost', '127.0.0.1', '[::1]'].includes(base.hostname);
   if ((base.protocol !== 'https:' && !(local && base.protocol === 'http:')) ||
@@ -24,7 +24,17 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
   base.pathname = base.pathname.replace(/\/$/, '') + '/';
   let session = null;
   let generation = 0;
-  const clear = () => { session = null; generation += 1; };
+  const notifySession = (next) => {
+    if (typeof onSessionChange === 'function') {
+      try { onSessionChange(next); } catch { /* ignore listener errors */ }
+    }
+  };
+  const clear = () => {
+    const hadSession = session !== null;
+    session = null;
+    generation += 1;
+    if (hadSession) notifySession(null);
+  };
   const component = (value) => {
     if (typeof value !== 'string' || !value || value === '.' || value === '..') {
       throw new TypeError('Opaque identifier required');
@@ -98,7 +108,9 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
       }
       clear();
       session = { token, expiresAt: expiry };
-      return { expiresAt: Number.isFinite(expiry) ? new Date(expiry).toISOString() : null };
+      const isoExpiry = Number.isFinite(expiry) ? new Date(expiry).toISOString() : null;
+      notifySession({ token, expiresAt: isoExpiry });
+      return { expiresAt: isoExpiry };
     },
     clearSession() {
       clear();
@@ -116,6 +128,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now }) {
         throw new BuilderClientError('invalid-session');
       }
       session = { token, expiresAt: expiry };
+      notifySession({ token, expiresAt, builder });
       // Credentials stay private to this client instance.
       return { builder, expiresAt };
     },

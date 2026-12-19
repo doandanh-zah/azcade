@@ -14,10 +14,21 @@ test("missing files return 404 without terminating later requests", async () => 
     const page = await fetch(base);
     assert.equal(page.status, 200);
     assert.match(await page.text(), /AZCADE for builders/);
+    for (const spaRoute of ["/catalog", "/login", "/admin/queue", "/game/abc/rev/builds"]) {
+      const spa = await fetch(`${base}${spaRoute}`);
+      assert.equal(spa.status, 200, `SPA route ${spaRoute} should return 200`);
+      assert.equal(spa.headers.get("content-type"), "text/html; charset=utf-8");
+      assert.match(await spa.text(), /AZCADE for builders/);
+    }
+    assert.equal((await fetch(`${base}/assets/missing.png`)).status, 404);
     assert.equal((await fetch(`${base}/%ZZ`)).status, 404);
     assert.equal(
       (await fetch(`${base}/state.mjs`)).headers.get("content-type"),
       "text/javascript",
+    );
+    assert.equal(
+      (await fetch(`${base}/bundle.css`)).headers.get("content-type"),
+      "text/css",
     );
   } finally {
     await new Promise((resolve) => server.close(resolve));

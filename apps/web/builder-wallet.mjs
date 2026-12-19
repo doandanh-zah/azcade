@@ -3,6 +3,8 @@ import { createBuilderClient } from './builder-client.mjs';
 export const builderOrigin = 'https://azcade.zahdoan.space';
 const legacyBuilderOrigin = 'https://azcade-builder.vercel.app';
 export const isBuilderOrigin = origin => origin === builderOrigin || origin === legacyBuilderOrigin;
+export const PRIVY_APP_ID = 'cmxu4163r002u0hjo296jixkf';
+export const BUILDER_SESSION_KEY = 'azcade.builder.session.v1';
 const api = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api';
 const alphabet = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 export function base58(bytes) {
@@ -33,21 +35,38 @@ export function discoverBuilderWallets(target = window) {
   });
 }
 
-export function createBuilderWalletController({ origin, fetch: send, now = Date.now }) {
+export function createBuilderWalletController({ origin, fetch: send, now = Date.now, storage = null }) {
   if (!isBuilderOrigin(origin) || typeof send !== 'function') throw new TypeError('Builder portal context required');
   let retryAt = 0, generation = 0, busy = false, stop = () => {};
   let authMethod = null;
+  let activeToken = null;
   let revocation = Promise.resolve();
-  const client = createBuilderClient({ baseUrl: api, now, fetch: async (...args) => {
-    const response = await send(...args);
-    if (response.status === 429) {
-      const header = response.headers.get('Retry-After');
-      const delay = /^\d+$/.test(header ?? '') ? Number(header) * 1000 : Date.parse(header) - now();
-      // Invalid or excessive cooldown fails closed until an explicit new controller.
-      retryAt = Number.isFinite(delay) && delay >= 0 && delay <= 3600000 ? now() + delay : Infinity;
-    }
-    return response;
-  } });
+  function saveStoredSession(record) {
+    if (!storage || typeof storage.setItem !== 'function') return;
+    try { storage.setItem(BUILDER_SESSION_KEY, JSON.stringify(record)); } catch { /* Storage unavailable. */ }
+  }
+  function clearStoredSession() {
+    if (!storage || typeof storage.removeItem !== 'function') return;
+    try { storage.removeItem(BUILDER_SESSION_KEY); } catch { /* Storage unavailable. */ }
+  }
+  const client = createBuilderClient({
+    baseUrl: api,
+    now,
+    onSessionChange: (next) => {
+      activeToken = next?.token ?? null;
+      if (!next) clearStoredSession();
+    },
+    fetch: async (...args) => {
+      const response = await send(...args);
+      if (response.status === 429) {
+        const header = response.headers.get('Retry-After');
+        const delay = /^\d+$/.test(header ?? '') ? Number(header) * 1000 : Date.parse(header) - now();
+        // Invalid or excessive cooldown fails closed until an explicit new controller.
+        retryAt = Number.isFinite(delay) && delay >= 0 && delay <= 3600000 ? now() + delay : Infinity;
+      }
+      return response;
+    },
+  });
   function guard(epoch) {
     if (epoch !== generation) throw new Error('Wallet session changed');
   }
@@ -55,6 +74,8 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
     generation += 1;
     const prevMethod = authMethod;
     authMethod = null;
+    activeToken = null;
+    clearStoredSession();
     const unsubscribe = stop;
     stop = () => {};
     // Untrusted wallet cleanup must never prevent local/server session logout.
@@ -74,14 +95,41 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
     signedIn: () => client.signedIn(),
     retryAt: () => retryAt,
     logout: invalidate,
+    restoreSession() {
+      if (!storage || typeof storage.getItem !== 'function') return null;
+      let raw = null;
+      try { raw = storage.getItem(BUILDER_SESSION_KEY); } catch { return null; }
+      if (!raw) return null;
+      try {
+        const parsed = JSON.parse(raw);
+        if (!parsed || typeof parsed.token !== 'string' || !parsed.token || /\s/.test(parsed.token)) {
+          clearStoredSession();
+          return null;
+        }
+        const builder = parsed.builder;
+        if (!builder || typeof builder !== 'object' || typeof builder.wallet !== 'string' || !builder.wallet) {
+          clearStoredSession();
+          return null;
+        }
+        const method = builder.authMethod === 'privy' ? 'privy' : 'phantom';
+        const result = client.setSessionToken(parsed.token, { expiresAt: parsed.expiresAt ?? undefined });
+        authMethod = method;
+        return { builder: { ...builder, authMethod: method }, expiresAt: result.expiresAt };
+      } catch {
+        clearStoredSession();
+        return null;
+      }
+    },
     signInWithPrivyToken(token, options) {
       if (busy) throw new Error('Sign-in already pending');
       if (now() < retryAt) throw new Error('Auth cooldown active');
       invalidate();
       const result = client.setSessionToken(token, options);
       authMethod = 'privy';
+      const builder = { id: 'privy-session', wallet: 'Privy', authMethod: 'privy' };
+      saveStoredSession({ token, expiresAt: result.expiresAt, builder });
       return {
-        builder: { id: 'privy-session', wallet: 'Privy', authMethod: 'privy' },
+        builder,
         expiresAt: result.expiresAt,
       };
     },
@@ -124,7 +172,12 @@ export function createBuilderWalletController({ origin, fetch: send, now = Date.
         if (result.builder?.wallet !== address || typeof result.builder?.id !== 'string' || !result.builder.id) {
           throw new Error('Builder identity mismatch');
         }
-        return result;
+        authMethod = 'phantom';
+        const builder = { ...result.builder, authMethod: 'phantom' };
+        if (activeToken) {
+          saveStoredSession({ token: activeToken, expiresAt: result.expiresAt, builder });
+        }
+        return { builder, expiresAt: result.expiresAt };
       } catch (error) {
         await invalidate().catch(() => {});
         throw error;

@@ -62,8 +62,11 @@ export function metrics(games) {
     paint: games.reduce((total, game) => total + game.paint, 0),
   };
 }
-export function parseRoute(hash, games = initialGames) {
-  const [path, anchor] = hash.replace(/^#\/?/, "").split("?section=");
+export function parseRoute(hash = "/", games = initialGames) {
+  const [path, anchor] = String(hash ?? "/")
+    .replace(/^#/, "")
+    .replace(/^\/+/, "")
+    .split("?section=");
   const parts = path.split("/");
   if (parts[0] === "quickstart")
     return {
