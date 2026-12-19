@@ -309,3 +309,11 @@ routes and M1-BE-02 Privy JWT Bearer authentication on the Web Builder Portal:
   mutations. In-memory state clears on `clear(ownerId)` or `401`.
 - Privy login UI composition remains pending the Privy App ID and stays inactive.
   Run `node --test builder-client.test.mjs apk-upload.test.mjs`.
+
+## Public Landing QR Waitlist, OpenGraph & Live Read-Only Catalog (#344)
+
+- Root `index.html` now includes OpenGraph (`og:type`, `og:site_name`, `og:title`, `og:description`, `og:url`, `og:image`), Twitter Card (`twitter:card`, `twitter:title`, `twitter:description`, `twitter:image`), and canonical link metadata pointing to `https://azcade.zahdoan.space/` and `assets/brand/favicon-192.png`.
+- `qr.mjs` generates a dependency-free ISO/IEC 18004 inline SVG QR code (Byte mode, Versions 1-5, Reed-Solomon error correction, finder/timing/alignment patterns, and 4-module quiet zone) used by the Landing Page (`/` and `#waitlist`) QR Waitlist section for `PUBLIC_WAITLIST_URL` (`https://azcade.zahdoan.space/#waitlist`).
+- On canonical origins (`https://azcade.zahdoan.space`, `https://azcade-builder.vercel.app`), `#/catalog` fetches read-only `GET /v1/catalog/games?category=&text=` from the dev API with `credentials: 'omit'`, XSS-safe HTML escaping, HTTPS/localhost image URL validation, and honest Loading, Empty, and Error + Retry states without falling back to MOCK titles. Non-canonical origins remain on the labeled MOCK preview with zero network calls.
+- `scripts/build.mjs` copies legacy `dist/assets/store/*` mock assets from `assets/clean-studio/` now that `apps/mobile/assets/store/` has been removed.
+- Run `node scripts/build.mjs`, `node scripts/check.mjs`, and `node --test` from `apps/web`.

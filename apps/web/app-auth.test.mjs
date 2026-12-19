@@ -15,7 +15,12 @@ import {
   createAdminClient,
   createAdminController,
 } from "./admin-client.mjs";
-import { publicRoute, renderPublic } from "./public-pages.mjs";
+import {
+  publicRoute,
+  renderPublic,
+  fetchPublicCatalog,
+  PUBLIC_CATALOG_API_BASE,
+} from "./public-pages.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -125,12 +130,15 @@ function portal({
     createAdminController,
     publicRoute,
     renderPublic,
+    fetchPublicCatalog,
+    PUBLIC_CATALOG_API_BASE,
     ...state,
     createDraftWorkspace,
     document,
     location,
     navigator: {},
     Date,
+    URLSearchParams,
     setTimeout() {},
     setInterval(fn) {
       ticks = fn;
@@ -186,10 +194,10 @@ function portal({
       submits({
         preventDefault() {},
         target: {
-          closest: () => ({
+          closest: (sel) => sel === "[data-workspace-form]" ? ({
             dataset: { workspaceForm: "create" },
             values: { name },
-          }),
+          }) : null,
         },
       }),
     navigate: (hash) => {
@@ -201,9 +209,9 @@ function portal({
       await hashchange();
     },
     workspace: (workspaceAction) =>
-      clicks({ target: { closest: () => ({ dataset: { workspaceAction } }) } }),
+      clicks({ target: { closest: (sel) => sel === "[data-workspace-action]" ? { dataset: { workspaceAction } } : null } }),
     click: (action) =>
-      clicks({ target: { closest: () => ({ dataset: { action } }) } }),
+      clicks({ target: { closest: (sel) => sel === "[data-action]" ? { dataset: { action } } : null } }),
     adminClick: (adminAction, dataset = {}) =>
       clicks({
         target: {

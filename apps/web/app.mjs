@@ -15,7 +15,12 @@ import {
   createAdminClient,
   createAdminController,
 } from "./admin-client.mjs";
-import { publicRoute, renderPublic } from "./public-pages.mjs";
+import {
+  publicRoute,
+  renderPublic,
+  fetchPublicCatalog,
+  PUBLIC_CATALOG_API_BASE,
+} from "./public-pages.mjs";
 import { createDraftWorkspace } from "./draft-workspace.mjs";
 import {
   isBuilderOrigin,
@@ -60,6 +65,62 @@ const adminClient = adminLive
 const admin = adminLive
   ? createAdminController({ client: adminClient, changed: () => render() })
   : null;
+let publicCatalogState = {
+  key: null,
+  status: "idle",
+  games: [],
+  message: "",
+  text: "",
+  requestId: 0,
+};
+function loadLivePublicCatalog(section = "", text = "", { force = false } = {}) {
+  if (!realAuth) return;
+  const queryKey = `${section}\n${text}`;
+  if (!force && publicCatalogState.key === queryKey && publicCatalogState.status !== "idle") {
+    return;
+  }
+  const requestId = ++publicCatalogState.requestId;
+  publicCatalogState = {
+    key: queryKey,
+    status: "loading",
+    games: [],
+    message: "",
+    text,
+    requestId,
+  };
+  Promise.resolve()
+    .then(() =>
+      fetchPublicCatalog({
+        apiBase: PUBLIC_CATALOG_API_BASE,
+        category: section,
+        text,
+        fetch: window.fetch.bind(window),
+      }),
+    )
+    .then(({ games }) => {
+      if (publicCatalogState.requestId !== requestId) return;
+      publicCatalogState = {
+        ...publicCatalogState,
+        status: games.length ? "ready" : "empty",
+        games,
+        message: "",
+      };
+      render();
+    })
+    .catch((error) => {
+      if (publicCatalogState.requestId !== requestId) return;
+      publicCatalogState = {
+        ...publicCatalogState,
+        status: "error",
+        games: [],
+        message:
+          error?.code === "PILOT_NOT_ACTIVE"
+            ? "Public catalog is not active yet."
+            : "Could not load published games right now. Try again in a moment.",
+      };
+      render();
+    });
+}
 let expiresAt = null;
 let identity = null,
   authPending = false,
@@ -363,13 +424,22 @@ function render() {
     return;
   }
   if (publicPage) {
-    app.innerHTML = renderPublic(publicPage.page, publicPage.section);
+    let options = {};
+    if (publicPage.page === "catalog" && realAuth) {
+      loadLivePublicCatalog(publicPage.section, publicPage.text || "");
+      options = { liveCatalog: publicCatalogState };
+    }
+    app.innerHTML = renderPublic(publicPage.page, publicPage.section, options);
     document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
     if (publicPage.page === "guide" && publicPage.section)
       requestAnimationFrame(() =>
         document
           .getElementById(`guide-${publicPage.section}`)
           ?.scrollIntoView(),
+      );
+    if (publicPage.page === "home" && publicPage.section === "waitlist")
+      requestAnimationFrame(() =>
+        document.getElementById("waitlist")?.scrollIntoView(),
       );
     return;
   }
@@ -507,6 +577,20 @@ app.addEventListener("submit", async (event) => {
     }
     return;
   }
+  const catalogSearch = event.target.closest("[data-catalog-search]");
+  if (catalogSearch) {
+    event.preventDefault();
+    const route = publicRoute(location.hash);
+    const values = Object.fromEntries(new FormData(catalogSearch));
+    const params = new URLSearchParams();
+    if (route?.section) params.set("section", route.section);
+    const queryText = String(values.text || "").trim();
+    if (queryText) params.set("text", queryText);
+    const qs = params.toString();
+    location.hash = `#/catalog${qs ? `?${qs}` : ""}`;
+    render();
+    return;
+  }
   const form = event.target.closest("[data-workspace-form]");
   if (!realAuth || !form) return;
   event.preventDefault();
@@ -582,6 +666,30 @@ app.addEventListener("click", async (event) => {
         snap.error?.message || snap.notice || "Approve request completed.",
       );
       return;
+    }
+    return;
+  }
+  const catalogRetry = event.target.closest("[data-catalog-retry]");
+  if (catalogRetry && realAuth) {
+    const route = publicRoute(location.hash);
+    if (route?.page === "catalog") {
+      loadLivePublicCatalog(route.section, route.text || "", { force: true });
+      render();
+    }
+    return;
+  }
+  const waitlistCopy = event.target.closest("[data-waitlist-copy]");
+  if (waitlistCopy?.dataset.waitlistCopy) {
+    try {
+      await navigator.clipboard.writeText(waitlistCopy.dataset.waitlistCopy);
+      waitlistCopy.textContent = "Copied";
+      announce("Waitlist URL copied");
+      setTimeout(() => {
+        if (waitlistCopy.isConnected) waitlistCopy.textContent = "Copy URL";
+      }, 1600);
+    } catch {
+      announce("Could not access clipboard. Copy the waitlist URL manually.");
+      waitlistCopy.textContent = "Copy failed";
     }
     return;
   }

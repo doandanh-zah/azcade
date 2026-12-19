@@ -1,40 +1,310 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {readFile,stat} from 'node:fs/promises';
-import {publicRoute,renderPublic,publicGames} from './public-pages.mjs';
-test('public routes do not intercept owned game, dashboard or admin paths',()=>{
-  for(const path of ['#/dashboard','#/game/id/rev/listing','#/admin']) assert.equal(publicRoute(path),null);
-  assert.equal(publicRoute('#/quickstart?section=published').page,'guide');
-  assert.equal(publicRoute('#/catalog?section=Puzzle').section,'Puzzle');
-  assert.equal(publicRoute('#/catalog/unknown'),null);
-});
-test('catalog filters actual labeled MOCK records without inventing downloads',()=>{
-  const puzzle=renderPublic('catalog','Puzzle');
-  assert.match(puzzle,/Block Bloom/);assert.doesNotMatch(puzzle,/Comet Courier/);
-  assert.match(renderPublic('catalog','GameFi'),/No MOCK games/);
-  for(const page of ['home','catalog','tools','guide','reference']){
-    const html=renderPublic(page);
-    assert.match(html,/<main id="main" tabindex="-1"/);
-    assert.doesNotMatch(html,/data-action="(?:submit|signin|copy)"|https:\/\/www\.figma\.com\/api\/mcp\/asset|[\u2013\u2014]/);
-  }
-});
-test('readiness and non-executable SDK examples stay honest',()=>{
-  assert.match(renderPublic('home'),/Live today/);assert.match(renderPublic('home'),/Not enabled/);
-  assert.match(renderPublic('guide'),/one hour/);assert.match(renderPublic('guide'),/Keep your signing key private/);
-  assert.match(renderPublic('reference'),/Illustrative pseudocode/);assert.match(renderPublic('reference'),/<button disabled/);
-  assert.doesNotMatch(renderPublic('reference'),/AzcadeClient\.|MOCK.*confirmed/);
-  assert.doesNotMatch(renderPublic('reference','<script>'),/<script>/);
-});
-test('all referenced approved static assets exist locally and are nonempty',async()=>{
-  const markup=['home','catalog','tools'].map(p=>renderPublic(p)).join('');
-  for(const m of markup.matchAll(/src="([^"]+)"/g))assert.ok((await stat(new URL(m[1],import.meta.url))).size>0);
-  assert.equal(publicGames.length,6);
-  const css=await readFile(new URL('./public.css',import.meta.url),'utf8');
-  assert.match(css,/align-items:stretch/);assert.match(css,/@media\(max-width:760px\)/);
+import { readFile, stat } from 'node:fs/promises';
+import vm from 'node:vm';
+import {
+  publicRoute,
+  renderPublic,
+  publicGames,
+  PUBLIC_WAITLIST_URL,
+  PUBLIC_CATALOG_API_BASE,
+  fetchPublicCatalog,
+  safeImageUrl,
+} from './public-pages.mjs';
+import { createQrMatrix } from './qr.mjs';
+import * as state from './state.mjs';
+import { isBuilderOrigin } from './builder-wallet.mjs';
+import { createDraftWorkspace } from './draft-workspace.mjs';
+import { renderStorePreview, updateMetadataCounters } from './game-workspace.mjs';
+import { renderStudio, studioHeader, studioLogin, studioCreate } from './studio.mjs';
+import { renderAdminConsole } from './admin-console.mjs';
+import {
+  adminApiBaseUrl,
+  isAdminOrigin,
+  createAdminClient,
+  createAdminController,
+} from './admin-client.mjs';
+
+test('public routes do not intercept owned game, dashboard or admin paths', () => {
+  for (const path of ['#/dashboard', '#/game/id/rev/listing', '#/admin']) assert.equal(publicRoute(path), null);
+  assert.equal(publicRoute('#/quickstart?section=published').page, 'guide');
+  assert.equal(publicRoute('#/catalog?section=Puzzle').section, 'Puzzle');
+  assert.equal(publicRoute('#/catalog?section=Puzzle&text=bloom').text, 'bloom');
+  assert.deepEqual(publicRoute('#waitlist'), { page: 'home', section: 'waitlist', text: '' });
+  assert.equal(publicRoute('#/catalog/unknown'), null);
 });
 
- test("public current page has semantic state and mobile home includes approved compact copy",()=>{
-  assert.match(renderPublic("catalog"),/href="#\/catalog" aria-current="page"/);
-  assert.match(renderPublic("home"),/Publish your mobile game on AZCADE for Seeker/);
-  assert.match(renderPublic("reference","setup"),/shared round-result example/);
- });
+test('catalog filters actual labeled MOCK records without inventing downloads', () => {
+  const puzzle = renderPublic('catalog', 'Puzzle');
+  assert.match(puzzle, /Block Bloom/);
+  assert.doesNotMatch(puzzle, /Comet Courier/);
+  assert.match(renderPublic('catalog', 'GameFi'), /No MOCK games/);
+  for (const page of ['home', 'catalog', 'tools', 'guide', 'reference']) {
+    const html = renderPublic(page);
+    assert.match(html, /<main id="main" tabindex="-1"/);
+    assert.doesNotMatch(html, /data-action="(?:submit|signin|copy)"|https:\/\/www\.figma\.com\/api\/mcp\/asset|[\u2013\u2014]/);
+  }
+});
+
+test('readiness and non-executable SDK examples stay honest', () => {
+  assert.match(renderPublic('home'), /Live today/);
+  assert.match(renderPublic('home'), /Not enabled/);
+  assert.match(renderPublic('guide'), /one hour/);
+  assert.match(renderPublic('guide'), /Keep your signing key private/);
+  assert.match(renderPublic('reference'), /Illustrative pseudocode/);
+  assert.match(renderPublic('reference'), /<button disabled/);
+  assert.doesNotMatch(renderPublic('reference'), /AzcadeClient\.|MOCK.*confirmed/);
+  assert.doesNotMatch(renderPublic('reference', '<script>'), /<script>/);
+});
+
+test('all referenced approved static assets exist locally and are nonempty', async () => {
+  const markup = ['home', 'catalog', 'tools'].map((p) => renderPublic(p)).join('');
+  for (const m of markup.matchAll(/src="([^"]+)"/g)) {
+    assert.ok((await stat(new URL(m[1], import.meta.url))).size > 0);
+  }
+  assert.equal(publicGames.length, 6);
+  const css = await readFile(new URL('./public.css', import.meta.url), 'utf8');
+  assert.match(css, /align-items:stretch/);
+  assert.match(css, /@media\(max-width:760px\)/);
+});
+
+test('public current page has semantic state and mobile home includes approved compact copy', () => {
+  assert.match(renderPublic('catalog'), /href="#\/catalog" aria-current="page"/);
+  assert.match(renderPublic('home'), /Publish your mobile game on AZCADE for Seeker/);
+  assert.match(renderPublic('reference', 'setup'), /shared round-result example/);
+});
+
+test('root index.html exposes OpenGraph, Twitter Card, and canonical metadata with a real brand asset', async () => {
+  const html = await readFile(new URL('./index.html', import.meta.url), 'utf8');
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
+  assert.match(html, /<meta property="og:type" content="website" \/>/);
+  assert.match(html, /<meta property="og:site_name" content="AZCADE" \/>/);
+  assert.match(html, /<meta property="og:title" content="[^"]+" \/>/);
+  assert.match(html, /<meta\s+property="og:description"\s+content="[^"]+"\s*\/>/);
+  assert.match(html, /<meta property="og:url" content="https:\/\/azcade\.zahdoan\.space\/" \/>/);
+  const ogImage = html.match(/<meta property="og:image" content="https:\/\/azcade\.zahdoan\.space\/([^"]+)" \/>/);
+  assert.ok(ogImage, 'og:image must point to a real asset under https://azcade.zahdoan.space/');
+  assert.ok((await stat(new URL(`./${ogImage[1]}`, import.meta.url))).size > 0);
+  assert.match(html, /<meta name="twitter:card" content="(?:summary|summary_large_image)" \/>/);
+  assert.match(html, /<meta name="twitter:title" content="[^"]+" \/>/);
+  assert.match(html, /<meta\s+name="twitter:description"\s+content="[^"]+"\s*\/>/);
+  assert.match(html, new RegExp(`<meta name="twitter:image" content="https://azcade\\.zahdoan\\.space/${ogImage[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" />`));
+  assert.match(html, /<link rel="canonical" href="https:\/\/azcade\.zahdoan\.space\/" \/>/);
+});
+
+test('landing QR waitlist section renders a valid QR matrix SVG and canonical waitlist URL', () => {
+  assert.equal(PUBLIC_WAITLIST_URL, 'https://azcade.zahdoan.space/#waitlist');
+  const matrix = createQrMatrix(PUBLIC_WAITLIST_URL);
+  assert.equal(matrix.version, 3);
+  assert.equal(matrix.size, 29);
+
+  // Verify all 3 finder patterns (7x7 outer ring + 3x3 center) and timing patterns
+  const finderOrigins = [[0, 0], [0, matrix.size - 7], [matrix.size - 7, 0]];
+  for (const [or, oc] of finderOrigins) {
+    for (let r = 0; r < 7; r++) {
+      for (let c = 0; c < 7; c++) {
+        const expected =
+          r === 0 || r === 6 || c === 0 || c === 6 ||
+          (r >= 2 && r <= 4 && c >= 2 && c <= 4)
+            ? 1 : 0;
+        assert.equal(matrix.modules[or + r][oc + c], expected);
+      }
+    }
+  }
+  for (let i = 8; i < matrix.size - 8; i++) {
+    assert.equal(matrix.modules[6][i], i % 2 === 0 ? 1 : 0);
+    assert.equal(matrix.modules[i][6], i % 2 === 0 ? 1 : 0);
+  }
+  assert.equal(matrix.modules[matrix.size - 8][8], 1);
+
+  const homeHtml = renderPublic('home');
+  assert.match(homeHtml, /id="waitlist"/);
+  assert.match(homeHtml, /class="cs-qr-svg" viewBox="0 0 37 37" role="img"/);
+  assert.match(homeHtml, /href="https:\/\/azcade\.zahdoan\.space\/#waitlist"/);
+  assert.match(homeHtml, /data-waitlist-copy="https:\/\/azcade\.zahdoan\.space\/#waitlist"/);
+});
+
+test('live public catalog client fetches read-only API, escapes XSS, validates image URLs, and handles empty/error honestly', async () => {
+  const requests = [];
+  const sampleApiGames = [
+    {
+      id: 'star-hop<script>',
+      name: 'Star <img src=x onerror=alert(1)> Hop',
+      maker: '<b>Indie</b> Studio',
+      category: 'puzzle',
+      themeKey: 'blockBloom',
+      icon: { kind: 'url', url: 'javascript:alert(1)' },
+      keyArt: { kind: 'url', url: 'https://cdn.example.com/star-hop.webp' },
+      screenshots: [],
+      description: 'Dodge "asteroids" & collect <stars>.',
+      paintPerRound: null,
+      price: { kind: 'free' },
+      owned: true,
+    },
+  ];
+  const { games } = await fetchPublicCatalog({
+    category: 'Puzzle',
+    text: 'star',
+    fetch: async (url, init) => {
+      requests.push({ url, init });
+      return {
+        ok: true,
+        status: 200,
+        json: async () => sampleApiGames,
+      };
+    },
+  });
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, `${PUBLIC_CATALOG_API_BASE}/v1/catalog/games?category=puzzle&text=star`);
+  assert.equal(requests[0].init.method, 'GET');
+  assert.equal(requests[0].init.credentials, 'omit');
+  assert.equal(requests[0].init.headers.Authorization, undefined);
+  assert.equal(games.length, 1);
+  assert.equal(games[0].iconUrl, null);
+  assert.equal(games[0].keyArtUrl, 'https://cdn.example.com/star-hop.webp');
+  assert.equal(safeImageUrl('http://localhost:8080/icon.png'), 'http://localhost:8080/icon.png');
+  assert.equal(safeImageUrl('http://example.com/icon.png'), null);
+  assert.equal(safeImageUrl('data:image/svg+xml,<svg/>'), null);
+
+  const readyHtml = renderPublic('catalog', 'Puzzle', {
+    liveCatalog: { status: 'ready', games, message: '', text: 'star' },
+  });
+  assert.match(readyHtml, /Star &lt;img src=x onerror=alert\(1\)&gt; Hop/);
+  assert.match(readyHtml, /&lt;b&gt;Indie&lt;\/b&gt; Studio/);
+  assert.match(readyHtml, /https:\/\/cdn\.example\.com\/star-hop\.webp/);
+  assert.doesNotMatch(readyHtml, /<script>|javascript:|<img src=x|Comet Courier|Block Bloom/);
+
+  const emptyHtml = renderPublic('catalog', '', {
+    liveCatalog: { status: 'empty', games: [], message: '', text: '' },
+  });
+  const emptyMain = emptyHtml.match(/<main[\s\S]*?<\/main>/)?.[0] || '';
+  assert.match(emptyMain, /No published games found/);
+  assert.doesNotMatch(emptyMain, /Comet Courier|Block Bloom|MOCK/);
+
+  const errorHtml = renderPublic('catalog', '', {
+    liveCatalog: { status: 'error', games: [], message: 'Public catalog is not active yet.', text: '' },
+  });
+  const errorMain = errorHtml.match(/<main[\s\S]*?<\/main>/)?.[0] || '';
+  assert.match(errorMain, /Could not load the live catalog/);
+  assert.match(errorMain, /data-catalog-retry/);
+  assert.doesNotMatch(errorMain, /Comet Courier|Block Bloom|MOCK/);
+});
+
+test('app composition wires live catalog only on canonical origins and keeps non-canonical origins on MOCK with zero fetch calls', async () => {
+  const source = (await readFile(new URL('./app.mjs', import.meta.url), 'utf8'))
+    .replace(/import\s+[\s\S]*?\s+from\s+["'][^"']+["'];/g, '');
+
+  function mountApp({ origin, fetchImpl }) {
+    let clicks, hashchange;
+    const screen = {
+      innerHTML: '',
+      querySelector: () => null,
+      addEventListener(type, fn) {
+        if (type === 'click') clicks = fn;
+      },
+    };
+    const location = { origin, hash: '#/catalog' };
+    const document = {
+      querySelector: (selector) =>
+        selector === '#app' ? screen
+          : selector === '#announcement' ? { textContent: '' }
+            : selector === '.skip' ? { addEventListener() {} }
+              : null,
+      body: { classList: { toggle() {} } },
+    };
+    const context = {
+      history: { replaceState() {}, pushState() {} },
+      FormData: function FormDataMock(form) { return Object.entries(form.values || {}); },
+      renderStorePreview,
+      updateMetadataCounters,
+      renderStudio,
+      studioHeader,
+      studioLogin,
+      studioCreate,
+      renderAdminConsole,
+      adminApiBaseUrl,
+      isAdminOrigin,
+      createAdminClient,
+      createAdminController,
+      publicRoute,
+      renderPublic,
+      fetchPublicCatalog,
+      PUBLIC_CATALOG_API_BASE,
+      ...state,
+      createDraftWorkspace,
+      document,
+      location,
+      navigator: {},
+      Date,
+      setTimeout() {},
+      setInterval() {},
+      requestAnimationFrame() {},
+      window: {
+        fetch: fetchImpl,
+        addEventListener(type, fn) {
+          if (type === 'hashchange') hashchange = fn;
+        },
+        scrollTo() {},
+      },
+      isBuilderOrigin,
+      createBuilderWalletController: () => ({
+        crud: {},
+        signedIn: () => false,
+        retryAt: () => 0,
+      }),
+      discoverBuilderWallets: () => ({ get: () => [] }),
+      iconPaths: new Proxy({}, { get: () => ({ d: '' }) }),
+    };
+    vm.runInNewContext(source, context);
+    return {
+      html: () => screen.innerHTML,
+      retry: () => clicks({ target: { closest: (sel) => sel === '[data-catalog-retry]' ? {} : null } }),
+      hashNavigate: async (hash) => {
+        location.hash = hash;
+        await hashchange();
+      },
+    };
+  }
+
+  // Non-canonical origin: zero network calls, labeled MOCK catalog preview
+  let previewCalls = 0;
+  const preview = mountApp({
+    origin: 'https://preview.invalid',
+    fetchImpl: async () => {
+      previewCalls++;
+      throw new Error('non-canonical origin must not fetch');
+    },
+  });
+  await new Promise(setImmediate);
+  assert.equal(previewCalls, 0);
+  assert.match(preview.html(), /All 6 titles are MOCK/);
+  assert.match(preview.html(), /Comet Courier/);
+
+  // Canonical origin: fetches live catalog, handles error + explicit retry -> empty state, never shows MOCK
+  let canonicalCalls = 0;
+  const canonical = mountApp({
+    origin: 'https://azcade.zahdoan.space',
+    fetchImpl: async (url) => {
+      canonicalCalls++;
+      assert.equal(url, `${PUBLIC_CATALOG_API_BASE}/v1/catalog/games`);
+      if (canonicalCalls === 1) {
+        return { ok: false, status: 503, json: async () => ({ error: { code: 'PILOT_NOT_ACTIVE' } }) };
+      }
+      return { ok: true, status: 200, json: async () => [] };
+    },
+  });
+  assert.match(canonical.html(), /Loading published games/);
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(canonicalCalls, 1);
+  assert.match(canonical.html(), /Public catalog is not active yet/);
+  assert.doesNotMatch(canonical.html(), /Comet Courier|Block Bloom/);
+
+  canonical.retry();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.equal(canonicalCalls, 2);
+  assert.match(canonical.html(), /No published games found/);
+  assert.doesNotMatch(canonical.html(), /Comet Courier|Block Bloom/);
+});
