@@ -6,15 +6,16 @@ import { Icon, type IconName } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { cardMetrics as m, colors, effects, metrics, radius, spacing } from '@/theme'
 
-export type TabKey = 'home' | 'library' | 'profile'
+export type TabKey = 'home' | 'rewards' | 'library' | 'profile'
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: 'home', label: 'Store', icon: 'home' },
+  { key: 'home', label: 'Home', icon: 'home' },
+  { key: 'rewards', label: 'Rewards', icon: 'paint' },
   { key: 'library', label: 'Library', icon: 'library' },
   { key: 'profile', label: 'Profile', icon: 'me' },
 ]
 
-/** Floating glass capsule with Lean v1 tabs (Home, Library, Profile). Events and Canvas are hidden in Lean v1. */
+/** Floating glass capsule with the 4 root tabs (Home, Rewards, Library, Profile). Canvas stays hidden until Phase 3. */
 export function TabBar({ active, onSelect }: { active: TabKey; onSelect: (key: TabKey) => void }) {
   return (
     <View accessibilityRole="tablist" style={styles.tabBar}>

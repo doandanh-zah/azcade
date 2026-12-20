@@ -13,13 +13,13 @@ import {
   TBD,
   type Achievement,
   type AzcadeClient,
+  type AzcStatus,
   type Category,
   type CategoryId,
   type ClientErrorCode,
   type Discovery,
   type Game,
   type ImageRef,
-  type PaintStatus,
   type Player,
   type SearchQuery,
   type Season,
@@ -176,7 +176,7 @@ function parseCatalogGameDto(value: unknown): Game {
   }
 }
 
-function parseAzcStatus(value: unknown): PaintStatus {
+function parseAzcStatus(value: unknown): AzcStatus {
   if (!isObject(value)) throw new ClientError('INTERNAL', 'Invalid player balance.')
   if (!isNonNegativeInt(value.balance) || !isNonNegativeInt(value.earnedToday)) {
     throw new ClientError('INTERNAL', 'Invalid player balance.')
@@ -214,6 +214,9 @@ export function parsePlayerResponse(payload: unknown): Player {
   if (payload.displayName !== null && typeof payload.displayName !== 'string') {
     throw new ClientError('INTERNAL', 'Invalid player display name.')
   }
+  if (payload.streakDays !== undefined && payload.streakDays !== null && !isNonNegativeInt(payload.streakDays)) {
+    throw new ClientError('INTERNAL', 'Invalid player streak.')
+  }
   const balanceSource = payload.azc ?? payload.paint
   const azc = parseAzcStatus(balanceSource)
   return {
@@ -223,6 +226,7 @@ export function parsePlayerResponse(payload: unknown): Player {
     displayName: isNonEmptyString(payload.displayName) ? payload.displayName : TBD,
     azc,
     paint: azc,
+    ...(typeof payload.streakDays === 'number' ? { streakDays: payload.streakDays } : {}),
     rank: payload.rank,
     pixelsSprayed: payload.pixelsSprayed,
     hasSeasonPass: payload.hasSeasonPass,

@@ -128,19 +128,24 @@ export interface SearchQuery {
 // Player and wallet
 
 /** Mirrors `azc` in `GET /v1/me` (M1-BE-03). `dailyCap` is null before Season 0 caps are active. */
-export interface PaintStatus {
+export interface AzcStatus {
   balance: number
   earnedToday: number
   dailyCap: number | null
 }
+
+/** @deprecated Use `AzcStatus`. Kept for isolated Phase 3 canvas files. */
+export type PaintStatus = AzcStatus
 
 export interface Player {
   sgtMint: Base58 | null
   wallet: Base58
   seekerVerified: boolean
   displayName: OrTbd<string>
-  azc?: PaintStatus
-  paint: PaintStatus
+  azc?: AzcStatus
+  paint: AzcStatus
+  /** Optional daily play streak from server; undefined when not yet tracked. */
+  streakDays?: number
   /** Rank by pixels sprayed this season, null before the first spray. */
   rank: number | null
   pixelsSprayed: number
@@ -173,19 +178,22 @@ export interface Achievement {
   rarity: OrTbd<'common' | 'rare' | 'epic' | 'legendary'>
 }
 
-/** Result of one paint grant under the daily cap. */
-export interface PaintGrant {
+/** Result of one $AZC grant under the daily cap. */
+export interface AzcGrant {
   requested: number
   awarded: number
   /** True when the player is at the cap after this grant. */
   capReached: boolean
-  paint: PaintStatus
+  paint: AzcStatus
 }
 
-/** An achievement always unlocks. At the cap it gives no paint that day (`awarded` 0). */
+/** @deprecated Use `AzcGrant`. Kept for isolated Phase 3 canvas files. */
+export type PaintGrant = AzcGrant
+
+/** An achievement always unlocks. At the cap it gives no $AZC that day (`awarded` 0). */
 export interface AchievementUnlockEvent {
   achievement: Achievement
-  grant: PaintGrant
+  grant: AzcGrant
 }
 
 // Mock round (Figma 4a to 4f)
@@ -204,9 +212,9 @@ export interface RoundSubmission {
 
 /** "Could not check" (4f) is a thrown `ClientError`, not a result. */
 export type RoundResult =
-  | { status: 'confirmed'; sessionId: string; grant: PaintGrant; txSignature: string } // 200
-  | { status: 'pending'; sessionId: string } // 202, paint not added yet
-  | { status: 'capReached'; sessionId: string; paint: PaintStatus } // 429 PAINT_CAP_REACHED
+  | { status: 'confirmed'; sessionId: string; grant: AzcGrant; txSignature: string } // 200
+  | { status: 'pending'; sessionId: string } // 202, $AZC not added yet
+  | { status: 'capReached'; sessionId: string; paint: AzcStatus } // 429 PAINT_CAP_REACHED
   | { status: 'rejected'; sessionId: string } // 422 SESSION_REJECTED
 
 // Purchase (Figma 3e to 3j)

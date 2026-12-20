@@ -31,10 +31,13 @@ export default function RootLayout() {
 }
 
 function LobbyStack() {
-  const routes = useSitemap()?.children.filter((route) => !route.isGenerated && !route.isInternal && route.href !== '/')
+  const routes = useSitemap()?.children.filter(
+    (route) => !route.isGenerated && !route.isInternal && route.href !== '/' && route.href !== '/checkout',
+  )
   return (
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.base.bg } }}>
       <Stack.Screen name="index" />
+      <Stack.Screen name="checkout" options={{ presentation: 'modal' }} />
       {routes?.map((route) => (
         <Stack.Screen key={route.contextKey} name={route.filename.replace(/\.[jt]sx?$/, '')} />
       ))}

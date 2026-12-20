@@ -34,6 +34,7 @@ export interface SeekerWalletContextValue {
   disconnect: () => Promise<void>
   identity: DappIdentity
   sendTransactions: (instructions: Instruction[]) => Promise<string>
+  signAndSendSerializedTransaction: (payload: Uint8Array) => Promise<string>
   signIn: (payload?: SeekerSignInPayload) => Promise<SeekerSignInResult>
   signMessages: (message: Uint8Array) => Promise<Uint8Array>
 }
@@ -105,6 +106,11 @@ export function SeekerWalletProvider({
           compileTransaction,
         )
         const payload = new Uint8Array(getTransactionEncoder().encode(transaction))
+        const [signature] = await (await seeker()).signAndSendTransactions([payload])
+        return getBase58Decoder().decode(signature)
+      },
+      async signAndSendSerializedTransaction(payload) {
+        connected()
         const [signature] = await (await seeker()).signAndSendTransactions([payload])
         return getBase58Decoder().decode(signature)
       },

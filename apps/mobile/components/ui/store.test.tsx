@@ -18,14 +18,19 @@ const game = { colors: colors.game.cometCourier }
 const action = { label: 'View' }
 
 describe('tab bar', () => {
-  it('has Store, Library and Profile in Lean v1 order, one selected, 44 dp targets, no Canvas tab', async () => {
+  it('has Home, Rewards, Library and Profile in order, one selected, 44 dp targets, no Canvas tab', async () => {
     const onSelect = vi.fn()
     const screen = await render(<TabBar active="library" onSelect={onSelect} />)
     const tabs = screen.getAllByRole('tab')
-    expect(tabs.map((tab) => within(tab).getByText(/.+/).props.children)).toEqual(['Store', 'Library', 'Profile'])
+    expect(tabs.map((tab) => within(tab).getByText(/.+/).props.children)).toEqual([
+      'Home',
+      'Rewards',
+      'Library',
+      'Profile',
+    ])
     expect(screen.queryByText('Canvas')).toBeNull()
     expect(tabs.filter((tab) => tab.props.accessibilityState.selected)).toHaveLength(1)
-    expect(tabs[1].props.accessibilityState.selected).toBe(true)
+    expect(tabs[2].props.accessibilityState.selected).toBe(true)
     for (const tab of tabs)
       expect(StyleSheet.flatten(tab.props.style).height).toBeGreaterThanOrEqual(spacing.touchTargetMin)
     await fireEvent.press(screen.getByText('Profile'))
