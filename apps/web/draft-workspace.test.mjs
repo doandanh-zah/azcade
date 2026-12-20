@@ -351,3 +351,184 @@ test('Direct R2 APK upload rejects > 512 MiB, non-draft revisions, untrusted ori
   assert.match(model.snapshot().apkUpload.error, /editable draft/i);
   assert.match(model.render(), /data-apk-file disabled/);
 });
+
+test('Pricing tier and Solana payout wallet persist locally per gameId without altering 8-field PATCH', async () => {
+  const store = new Map();
+  const storage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+    removeItem: (k) => store.delete(k),
+  };
+  const calls = [];
+  const api = {
+    games: async () => ({ data: [] }),
+    game: async () => ({
+      data: {
+        game: {
+          id: 'game-pricing-1',
+          slug: 'pricing-demo',
+          draftRevisionId: 'revision',
+          publishedRevisionId: null,
+        },
+      },
+    }),
+    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    revision: async () => ({ data: structuredClone(revision), etag: '"etag-1"' }),
+    review: async () => ({ data: { review: revision.review, decisions: [] } }),
+    mutate: async (...args) => {
+      calls.push(args);
+      return { data: revision };
+    },
+  };
+  const model = createDraftWorkspace({ api, changed: () => {}, storage });
+  await model.open('game-pricing-1');
+  model.action('pricing');
+
+  // Invalid Solana wallet rejected
+  const badOk = model.savePricing({ tier: 'fullService', payoutWallet: 'not-a-valid-wallet-0OIl' });
+  assert.equal(badOk, false);
+  assert.equal(model.snapshot().pricing.savedLocally, false);
+  assert.equal(store.size, 0);
+
+  // Valid Base58 Solana wallet persisted locally by gameId
+  const wallet = '7Gm4PayoutKey1111111111111111111111111111111';
+  const ok = model.savePricing({ tier: 'fullService', payoutWallet: wallet });
+  assert.equal(ok, true);
+  assert.equal(model.snapshot().pricing.tier, 'fullService');
+  assert.equal(model.snapshot().pricing.payoutWallet, wallet);
+  assert.equal(model.snapshot().pricing.savedLocally, true);
+  assert.equal(calls.length, 0);
+
+  // Reopening restores stored pricing prefs for gameId
+  model.clear();
+  assert.equal(model.snapshot().pricing.tier, 'standard');
+  await model.open('game-pricing-1');
+  assert.equal(model.snapshot().pricing.tier, 'fullService');
+  assert.equal(model.snapshot().pricing.payoutWallet, wallet);
+  assert.equal(model.snapshot().pricing.savedLocally, true);
+
+  // Saving listing metadata still sends exact 8-field PATCH payload
+  await model.save({ ...metadata, name: 'Updated Game' });
+  assert.equal(calls.length, 1);
+  assert.deepEqual(Object.keys(calls[0][1].body.metadata), Object.keys(metadata));
+});
+
+test('Direct R2 APK upload updates live upload progress via XHR callback and renders progress bar', async () => {
+  const gameId = '11111111-1111-4111-8111-111111111111';
+  const revisionId = '22222222-2222-4222-8222-222222222222';
+  const artifactId = '33333333-3333-4333-8333-333333333333';
+  const r2Origin = 'https://acct123456.r2.cloudflarestorage.com';
+  const apkBytes = new Uint8Array(1000);
+  const apkFile = new Blob([apkBytes], { type: 'application/vnd.android.package-archive' });
+  const observedPercents = [];
+  let midUploadHtml = '';
+
+  const api = {
+    games: async () => ({ data: [] }),
+    game: async () => ({
+      data: {
+        game: { id: gameId, slug: 'progress-game', draftRevisionId: revisionId, publishedRevisionId: null },
+      },
+    }),
+    metadataOptions: async () => ({ data: { categories: [], themeKeys: [], assets: [] } }),
+    revision: async () => ({ data: { ...structuredClone(revision), id: revisionId, gameId }, etag: '"v1"' }),
+    review: async () => ({ data: { review: revision.review, decisions: [] } }),
+    presignR2ApkUpload: async (args) => {
+      const hashBytes = new Uint8Array(32);
+      for (let i = 0; i < 32; i++) hashBytes[i] = parseInt(args.sha256.slice(i * 2, i * 2 + 2), 16);
+      const checksum = btoa(String.fromCharCode(...hashBytes));
+      const objectKey = `apks/${args.gameId}/${args.revisionId}/${args.sha256}.apk`;
+      return {
+        status: 201,
+        data: {
+          artifactId,
+          objectKey,
+          uploadUrl: `${r2Origin}/azcade-apks/${objectKey}?sig=1`,
+          method: 'PUT',
+          headers: {
+            'Content-Type': 'application/vnd.android.package-archive',
+            'Content-Length': String(args.byteLength),
+            'x-amz-checksum-sha256': checksum,
+          },
+          expiresAt: '2099-01-01T00:00:00.000Z',
+          byteLength: args.byteLength,
+          sha256: args.sha256,
+        },
+      };
+    },
+    confirmR2ApkUpload: async (id) => ({
+      status: 200,
+      data: {
+        artifactId: id,
+        objectKey: `apks/${gameId}/${revisionId}/${model.snapshot().apkUpload.sha256 || 'a'.repeat(64)}.apk`,
+        byteLength: apkBytes.byteLength,
+        sha256: lastSha,
+        status: 'uploaded',
+        confirmedAt: '2026-12-20T12:00:00.000Z',
+      },
+    }),
+  };
+  let lastSha = '';
+  const origPresign = api.presignR2ApkUpload;
+  api.presignR2ApkUpload = async (args) => {
+    lastSha = args.sha256;
+    return origPresign(args);
+  };
+  api.confirmR2ApkUpload = async (id) => ({
+    status: 200,
+    data: {
+      artifactId: id,
+      objectKey: `apks/${gameId}/${revisionId}/${lastSha}.apk`,
+      byteLength: apkBytes.byteLength,
+      sha256: lastSha,
+      status: 'uploaded',
+      confirmedAt: '2026-12-20T12:00:00.000Z',
+    },
+  });
+
+  let model;
+  model = createDraftWorkspace({
+    api,
+    changed: () => {
+      if (!model) return;
+      const snap = model.snapshot();
+      if (snap.apkUpload.phase === 'uploading') {
+        observedPercents.push(snap.apkUpload.progress.percent);
+        if (snap.apkUpload.progress.percent === 50) {
+          midUploadHtml = model.render();
+        }
+      }
+    },
+    r2Enabled: true,
+    uploadFetch: async () => ({ ok: true, status: 200 }),
+    uploadXhr: () => {
+      const fake = {
+        headers: {},
+        upload: {},
+        status: 200,
+        responseURL: '',
+        open(method, url) { this.method = method; this.url = url; this.responseURL = url; },
+        setRequestHeader(k, v) { this.headers[k] = v; },
+        send() {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 500, total: 1000 });
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 1000, total: 1000 });
+          this.onload?.();
+        },
+        abort() {},
+      };
+      return fake;
+    },
+  });
+
+  await model.open(gameId, revisionId);
+  model.action('builds');
+  model.selectApkFile(apkFile);
+  await model.uploadApk();
+
+  assert.ok(observedPercents.includes(0));
+  assert.ok(observedPercents.includes(50));
+  assert.ok(observedPercents.includes(100));
+  assert.match(midUploadHtml, /role="progressbar"/);
+  assert.match(midUploadHtml, /aria-valuenow="50"/);
+  assert.equal(model.snapshot().apkUpload.phase, 'uploaded');
+});

@@ -21,6 +21,27 @@ export const button = (
   `<button type="button" class="gw-button${primary ? " gw-primary" : ""}${danger ? " gw-danger" : ""}" data-workspace-action="${escape(action)}"${disabled ? " disabled" : ""}>${escape(label)}</button>`;
 
 const SHA256_RE = /^[0-9a-f]{64}$/;
+export const SOLANA_WALLET_RE = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
+export const DISTRIBUTION_TIERS = Object.freeze({
+  standard: {
+    id: "standard",
+    title: "15% Standard",
+    split: "85% Dev / 15% AZCADE",
+    summary: "Self-serve R2 hosting, catalog listing, and Seed Vault checkout.",
+  },
+  fullService: {
+    id: "fullService",
+    title: "30% Full-Service Publishing",
+    split: "70% Dev / 30% AZCADE",
+    summary: "Includes UA, Seeker store featuring, localization, and growth support.",
+  },
+});
+
+export function isValidSolanaWallet(value) {
+  if (typeof value !== "string") return false;
+  return SOLANA_WALLET_RE.test(value.trim());
+}
+
 const isNonEmptyString = (value) =>
   typeof value === "string" && value.trim().length > 0;
 const isPositiveSafeInteger = (value) =>
@@ -103,52 +124,157 @@ export function artifactStatusInfo(artifact) {
   return { label: "Validation status unavailable", tone: "neutral" };
 }
 
-export function renderPricing() {
+export function derivePipelineStatus({
+  revision,
+  publishedRevision = null,
+  liveUnverified = false,
+  apkUpload = null,
+}) {
+  const artifact = revision?.artifact ?? null;
+  const reviewState = revision?.review?.state ?? "draft";
+  const isLive = Boolean(publishedRevision);
+
+  let scan;
+  if (isLive || hasValidPassedArtifact(artifact)) {
+    scan = { id: "scan", label: "Pending Scan", state: "done", tone: "success", detail: "Scan passed" };
+  } else if (artifact?.validationStatus === "failed") {
+    scan = { id: "scan", label: "Pending Scan", state: "failed", tone: "danger", detail: "Scan failed" };
+  } else if (artifact?.validationStatus === "pending" || apkUpload?.phase === "uploaded") {
+    scan = { id: "scan", label: "Pending Scan", state: "active", tone: "info", detail: "Pending Scan" };
+  } else {
+    scan = { id: "scan", label: "Pending Scan", state: "pending", tone: "neutral", detail: "Awaiting APK" };
+  }
+
+  let review;
+  if (isLive || reviewState === "approved") {
+    review = { id: "review", label: "In Review", state: "done", tone: "success", detail: "Approved" };
+  } else if (reviewState === "inReview") {
+    review = { id: "review", label: "In Review", state: "active", tone: "info", detail: "In Review" };
+  } else if (reviewState === "changesRequested") {
+    review = { id: "review", label: "In Review", state: "warning", tone: "warning", detail: "Changes requested" };
+  } else if (reviewState === "rejected") {
+    review = { id: "review", label: "In Review", state: "failed", tone: "danger", detail: "Rejected" };
+  } else {
+    review = { id: "review", label: "In Review", state: "pending", tone: "neutral", detail: "Not submitted" };
+  }
+
+  let live;
+  if (isLive) {
+    live = { id: "live", label: "Live", state: "done", tone: "success", detail: "Live" };
+  } else if (liveUnverified) {
+    live = { id: "live", label: "Live", state: "pending", tone: "neutral", detail: "Unverified" };
+  } else {
+    live = { id: "live", label: "Live", state: "pending", tone: "neutral", detail: "Not live" };
+  }
+
+  return [scan, review, live];
+}
+
+export function renderPipelineBar({
+  revision,
+  publishedRevision = null,
+  liveUnverified = false,
+  apkUpload = null,
+}) {
+  const steps = derivePipelineStatus({
+    revision,
+    publishedRevision,
+    liveUnverified,
+    apkUpload,
+  });
+  return `<ol class="gw-pipeline" aria-label="Build and release pipeline">${steps
+    .map(
+      (step, index) =>
+        `<li class="gw-pipe-step gw-pipe-${step.state}" data-pipeline-step="${step.id}" data-pipeline-state="${step.state}"><span class="gw-pipe-head"><span class="gw-pipe-index">0${index + 1}</span><span class="gw-pipe-name">${escape(step.label)}</span></span>${dot(step.detail, step.tone)}</li>`,
+    )
+    .join("")}</ol>`;
+}
+
+export function renderPricing({ pricing = null } = {}) {
+  const selectedTier =
+    pricing?.tier === "fullService" ? "fullService" : "standard";
+  const walletValue = typeof pricing?.payoutWallet === "string" ? pricing.payoutWallet : "";
+  const trimmedWallet = walletValue.trim();
+  const walletValid = !trimmedWallet || isValidSolanaWallet(trimmedWallet);
+  const savedLocally = Boolean(pricing?.savedLocally);
+  const walletFeedback = !trimmedWallet
+    ? '<span class="gw-helper" data-wallet-feedback>Optional for now. Enter a Base58 Solana wallet address (32-44 characters) for Phase 2 payouts.</span>'
+    : walletValid
+      ? `<span class="gw-helper" data-wallet-feedback>${dot("Valid Base58 Solana address", "success")}</span>`
+      : `<span class="gw-helper" data-wallet-feedback role="alert">${dot("Invalid Solana wallet address. Must be 32-44 Base58 characters.", "danger")}</span>`;
+
+  const tierCards = [DISTRIBUTION_TIERS.standard, DISTRIBUTION_TIERS.fullService]
+    .map((tier) => {
+      const active = selectedTier === tier.id;
+      return `<label class="gw-option-card gw-tier-card${active ? " gw-option-card-active" : ""}" data-tier-card="${tier.id}">
+        <div class="gw-option-head">
+          <span class="gw-tier-radio">
+            <input type="radio" name="distributionTier" value="${tier.id}"${active ? " checked" : ""}>
+            <strong>${escape(tier.title)}</strong>
+          </span>
+          ${dot(tier.split, active ? "success" : "neutral")}
+        </div>
+        <p>${escape(tier.summary)}</p>
+        <p class="gw-helper">$0 upfront listing fee. Direct R2 hosting included.</p>
+      </label>`;
+    })
+    .join("");
+
   return `
-    <div class="gw-header">
-      <div>
-        <h1>Pricing &amp; distribution</h1>
-        <p class="gw-subtitle">Choose whether your game is free or paid. Paid checkout activates after currency (USDC or SOL) is finalized.</p>
+    <form data-workspace-form="pricing">
+      <div class="gw-header">
+        <div>
+          <h1>Pricing &amp; distribution</h1>
+          <p class="gw-subtitle">$0 upfront listing fee. Choose your publishing tier and optional Solana payout wallet.</p>
+        </div>
+        <div class="gw-header-actions">
+          <button class="gw-button gw-primary" type="submit" data-workspace-action="save-pricing"${!walletValid ? " disabled" : ""}>Save local preferences</button>
+        </div>
       </div>
-      <div class="gw-header-actions">
-        ${button("Save pricing draft", "save-pricing", { disabled: true, primary: true })}
+      <div class="gw-promo-banner" role="note">
+        <div>
+          <p class="gw-promo-title">${dot("0% platform fee for Season 0 Founding Developers", "success")}</p>
+          <p class="gw-callout-desc">$0 upfront listing fee for every game. Founding Developers keep 100% of net platform share during Season 0.</p>
+        </div>
+        <span class="gw-promo-pill">$0 Upfront</span>
       </div>
-    </div>
-    <div class="gw-card-grid">
-      <section class="gw-option-card gw-option-card-active">
-        <div class="gw-option-head">
-          <h2>Free download</h2>
-          ${dot("Active in Stage 1 pilot", "success")}
+      <p class="gw-eyebrow">Select distribution tier</p>
+      <div class="gw-card-grid">
+        ${tierCards}
+      </div>
+      <section class="gw-payout-card" aria-label="Solana payout wallet">
+        <div class="gw-art-bar">
+          <h2>Solana payout wallet</h2>
+          ${savedLocally ? dot("Saved locally", "success") : dot("Local draft only", "neutral")}
         </div>
-        <p>Players can download your Android APK from the AZCADE catalog at no cost.</p>
-        <p class="gw-helper">Free distribution applies to all Stage 1 catalog pilot drafts. Pricing is not persisted in the draft metadata API yet.</p>
+        <label class="gw-field">Solana Payout Wallet (Base58)
+          <input name="payoutWallet" type="text" value="${escape(walletValue)}" placeholder="e.g. 7Gm4...Qx9P (32-44 Base58 characters)" autocomplete="off" spellcheck="false" data-payout-wallet>
+          ${walletFeedback}
+        </label>
+        <p class="gw-helper">${
+          savedLocally
+            ? "Saved locally in this browser tab for this game. Backend payout persistence arrives in Phase 2; store listing PATCH remains 8 metadata fields only."
+            : "Tier selection and payout wallet stay in local workspace state until the Phase 2 payout endpoint launches. Never added to the 8-field store listing PATCH."
+        }</p>
       </section>
-      <section class="gw-option-card gw-option-card-muted">
-        <div class="gw-option-head">
-          <h2>Paid game</h2>
-          ${dot("Stage 2 · Currency [TBD]", "warning")}
-        </div>
-        <p>Set a one-time purchase price. Unresolved paid drafts are never published as free.</p>
-        <div class="gw-field-row">
-          <label class="gw-field">Price<input type="text" value="[TBD]" disabled></label>
-          <label class="gw-field">Currency<select disabled><option>[TBD: USDC or SOL]</option></select></label>
-        </div>
-        <p class="gw-helper">Revenue split (onchain at purchase): 90% Developer / 10% Platform from config. Blocked until currency (USDC or SOL) is finalized.</p>
-      </section>
-    </div>
+    </form>
     <p class="gw-eyebrow">AZCADE monetization &amp; economy rules</p>
     <div class="gw-list">
       <div class="gw-info-row">
-        <p class="gw-row-title">Paid games &amp; in-game purchases</p>
-        <p class="gw-row-desc">90% Developer / 10% Platform split from config. Blocked until currency (USDC or SOL) is finalized.</p>
+        <p class="gw-row-title">Listing &amp; hosting fee</p>
+        <p class="gw-row-desc">$0 upfront listing fee. Direct Cloudflare R2 APK hosting with $0 egress.</p>
       </div>
       <div class="gw-info-row">
-        <p class="gw-row-title">Season Pass dev pool (Stage 2)</p>
-        <p class="gw-row-desc">Cosmetic only (~3 USDC planned). 60% dev pool by verified round Paint / 40% platform.</p>
+        <p class="gw-row-title">Distribution tiers</p>
+        <p class="gw-row-desc">15% Standard (85% Dev / 15% AZCADE) or 30% Full-Service Publishing (70% Dev / 30% AZCADE). 0% platform fee for Season 0 Founding Developers.</p>
       </div>
       <div class="gw-info-row">
-        <p class="gw-row-title">Paint policy</p>
-        <p class="gw-row-desc">Paint is non-transferable and earned only from verified play. Never sold, priced, or used as currency.</p>
+        <p class="gw-row-title">Season Pass dev pool (Phase 2)</p>
+        <p class="gw-row-desc">Cosmetic only. 60% dev pool by verified round play / 40% platform.</p>
+      </div>
+      <div class="gw-info-row">
+        <p class="gw-row-title">Non-transferable $AZC policy</p>
+        <p class="gw-row-desc">$AZC rewards are non-transferable and earned only from verified play. Never sold, priced, or used as currency.</p>
       </div>
     </div>`;
 }
@@ -209,6 +335,33 @@ function renderR2UploadPanel({ apkUpload, readonly }) {
       ? "Direct R2 APK upload is available only on the signed-in canonical Builder Portal."
       : "Direct browser upload to Cloudflare R2 via presigned PUT (max 512 MiB). SHA-256 is verified before upload.";
   const confirmed = phase === "uploaded" ? apkUpload?.artifact : null;
+  const progress = apkUpload?.progress ?? null;
+  const progressTotal =
+    Number.isSafeInteger(progress?.total) && progress.total > 0
+      ? progress.total
+      : apkUpload?.byteLength ?? 0;
+  const progressLoaded =
+    Number.isFinite(progress?.loaded) && progress.loaded >= 0
+      ? Math.min(Math.round(progress.loaded), progressTotal || Math.round(progress.loaded))
+      : 0;
+  const progressPercent =
+    Number.isFinite(progress?.percent)
+      ? Math.min(100, Math.max(0, Math.round(progress.percent)))
+      : progressTotal > 0
+        ? Math.min(100, Math.round((progressLoaded / progressTotal) * 100))
+        : 0;
+  const progressHtml =
+    phase === "uploading"
+      ? `<div class="gw-progress-wrap" data-apk-progress>
+          <div class="gw-progress-meta">
+            <span>Uploading to R2...</span>
+            <span class="gw-mono">${progressPercent}% (${escape(formatApkBytes(progressLoaded))} / ${escape(formatApkBytes(progressTotal))})</span>
+          </div>
+          <div class="gw-progress-track" role="progressbar" aria-label="APK upload progress" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${progressPercent}">
+            <div class="gw-progress-fill" style="width:${progressPercent}%"></div>
+          </div>
+        </div>`
+      : "";
   return `
     <section class="gw-upload-card" aria-label="Direct R2 APK upload">
       <div class="gw-art-bar">
@@ -223,6 +376,7 @@ function renderR2UploadPanel({ apkUpload, readonly }) {
         </label>
         <div class="gw-header-actions">${actionButton}</div>
       </div>
+      ${progressHtml}
       ${
         phase === "error" && apkUpload?.error
           ? `<div class="gw-banner gw-banner-danger" role="status"><p>${escape(apkUpload.error)}</p></div>`
@@ -290,6 +444,7 @@ export function renderBuilds({
         <p class="gw-subtitle">Upload a signed .apk directly to Cloudflare R2 (max 512 MiB). Each submitted revision keeps its own immutable APK.</p>
       </div>
     </div>
+    ${renderPipelineBar({ revision, publishedRevision, liveUnverified, apkUpload })}
     ${renderR2UploadPanel({ apkUpload, readonly })}
     <div class="gw-art-bar">
       <p class="gw-eyebrow">Revision ${escape(revision.id)} artifact identity</p>
@@ -407,14 +562,21 @@ export function renderBuildsSecurityRef({ revision }) {
     </div>`;
 }
 
-export function renderSdk() {
+export function renderSdk({ game = null } = {}) {
+  const gameId = isNonEmptyString(game?.id) ? game.id : "";
+  const snippetGameId = gameId || "YOUR_GAME_ID";
+  const quickstartSnippet = [
+    `var client = new AzcadeClient("${snippetGameId}");`,
+    `var round = await client.StartRoundAsync();`,
+    `await client.SubmitRoundAsync(round.SessionId, score: 1200, durationMs: 45000);`,
+  ].join("\n");
   const setupRows = [
     ["Public Game Key (X-Game-Key)", "[TBD: Issued on SDK approval]"],
     [
       "Solana / Seeker Identity",
       "solana:devnet · Mobile Wallet Adapter (MWA) + Seeker SGT verification",
     ],
-    ["Unity C# SDK Package", "[TBD: UPM / Git package URL]"],
+    ["Unity C# SDK Package", "AZCADE Unity SDK v1 (.unitypackage) - Coming with SDK v1"],
     [
       "Agent Skill & MCP Server",
       "[TBD: skill install command & mcp.json] · AI-assisted SDK integration",
@@ -424,9 +586,41 @@ export function renderSdk() {
     <div class="gw-header">
       <div>
         <h1>SDK, Solana &amp; AZCADE Events</h1>
-        <p class="gw-subtitle">Prepare your Unity game for Solana Seeker identity, AZCADE Seasons, and non-transferable Paint flows. Optional for Stage 1 catalog pilot.</p>
+        <p class="gw-subtitle">Prepare your Unity game for Solana Seeker identity, AZCADE Seasons, and non-transferable $AZC flows. Optional for Phase 1 catalog listing.</p>
       </div>
     </div>
+    <section class="gw-sdk-quickstart" aria-label="SDK Quickstart">
+      <div class="gw-art-bar">
+        <h2>SDK Quickstart</h2>
+        ${dot("Unity C# SDK v1", "info")}
+      </div>
+      <div class="gw-sdk-grid">
+        <div class="gw-sdk-item">
+          <p class="gw-eyebrow">1. GameID</p>
+          <div class="gw-copy-row gw-copy-row-start">
+            <code class="gw-mono" data-sdk-game-id>${escape(gameId || "[TBD]")}</code>
+            ${
+              gameId
+                ? `<button type="button" class="gw-button gw-copy-btn" data-copy-value="${escape(gameId)}" data-copy-label="Game ID" aria-label="Copy Game ID">Copy</button>`
+                : `<button type="button" class="gw-button gw-copy-btn" disabled>Copy</button>`
+            }
+          </div>
+          <p class="gw-helper">Use this opaque GameID when initializing the AZCADE Unity SDK.</p>
+        </div>
+        <div class="gw-sdk-item">
+          <p class="gw-eyebrow">2. Unity SDK Package</p>
+          <p class="gw-row-desc">AZCADE Unity SDK v1 (.unitypackage) - Coming with SDK v1</p>
+          <div class="gw-actions-bar gw-actions-compact">
+            <button type="button" class="gw-button" data-workspace-action="sdk-download" disabled>Download .unitypackage (Coming with SDK v1)</button>
+          </div>
+        </div>
+      </div>
+      <div class="gw-sdk-code-head">
+        <p class="gw-eyebrow">3. 3-line C# quickstart snippet</p>
+        <button type="button" class="gw-button gw-copy-btn" data-copy-value="${escape(quickstartSnippet)}" data-copy-label="C# quickstart snippet" aria-label="Copy C# quickstart snippet">Copy snippet</button>
+      </div>
+      <pre class="gw-code-block"><code>${escape(quickstartSnippet)}</code></pre>
+    </section>
     <p class="gw-eyebrow">Solana &amp; Unity SDK setup (Stage 2 readiness)</p>
     <dl class="gw-kv">
       ${setupRows.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}

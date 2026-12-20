@@ -1,6 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {renderGameWorkspace,renderCreateGame,draftMetadata,renderStorePreview,updateMetadataCounters} from './game-workspace.mjs';
+import {
+  renderGameWorkspace,
+  renderCreateGame,
+  draftMetadata,
+  renderStorePreview,
+  updateMetadataCounters,
+  isValidSolanaWallet,
+  derivePipelineStatus,
+} from './game-workspace.mjs';
 const validSha = 'a'.repeat(64);
 const validCert = 'b'.repeat(64);
 const validArtifact = {
@@ -70,15 +78,35 @@ test('all 8 navigation sections and target sub-views render without raw ETag or 
  }
 });
 
-test('pricing view shows Free pilot active, Paid disabled 90/10 TBD, and never adds a 9th metadata field',()=>{
+test('pricing view shows $0 upfront, 15% Standard, 30% Full-Service, 0% Founding Dev promo, Solana wallet validation, and never adds a 9th metadata field',()=>{
  const html=render({},{section:'pricing'});
- assert.match(html,/Active in Stage 1 pilot/);
- assert.match(html,/90% Developer \/ 10% Platform/);
- assert.match(html,/\[TBD: USDC or SOL\]/);
- assert.match(html,/data-workspace-action="save-pricing" disabled/);
- const patched=draftMetadata({...metadata,price:'4.99',currency:'USDC'},metadata);
+ assert.match(html,/\$0 upfront listing fee/);
+ assert.match(html,/15% Standard/);
+ assert.match(html,/85% Dev \/ 15% AZCADE/);
+ assert.match(html,/30% Full-Service Publishing/);
+ assert.match(html,/70% Dev \/ 30% AZCADE/);
+ assert.match(html,/0% platform fee for Season 0 Founding Developers/);
+ assert.doesNotMatch(html,/[\u2013\u2014]/);
+
+ assert.equal(isValidSolanaWallet('7Gm4PayoutKey1111111111111111111111111111111'),true);
+ assert.equal(isValidSolanaWallet('11111111111111111111111111111111'),true);
+ assert.equal(isValidSolanaWallet('0OIlInvalidBase58Chars11111111111111111111'),false);
+ assert.equal(isValidSolanaWallet('short'),false);
+
+ const validHtml=render({},{section:'pricing',pricing:{tier:'fullService',payoutWallet:'7Gm4PayoutKey1111111111111111111111111111111',savedLocally:true}});
+ assert.match(validHtml,/value="fullService" checked/);
+ assert.match(validHtml,/Valid Base58 Solana address/);
+ assert.match(validHtml,/Saved locally in this browser tab/);
+ assert.doesNotMatch(validHtml,/data-workspace-action="save-pricing" disabled/);
+
+ const invalidHtml=render({},{section:'pricing',pricing:{tier:'standard',payoutWallet:'bad-wallet-0OIl',savedLocally:false}});
+ assert.match(invalidHtml,/Invalid Solana wallet address/);
+ assert.match(invalidHtml,/data-workspace-action="save-pricing" disabled/);
+
+ const patched=draftMetadata({...metadata,distributionTier:'fullService',payoutWallet:'7Gm4PayoutKey1111111111111111111111111111111'},metadata);
  assert.equal(Object.keys(patched).length,8);
- assert.equal('price' in patched,false);
+ assert.equal('distributionTier' in patched,false);
+ assert.equal('payoutWallet' in patched,false);
 });
 
 test('artifact status follows API contract: pending 202 and terminal 200 passed or failed',()=>{
@@ -454,4 +482,82 @@ test('Settings & IDs exposes copy buttons for Game ID and Public Game Key', () =
   assert.match(html, /data-copy-label="Game ID"/);
   assert.match(html, /data-copy-value="azc_pub_live_key_999"/);
   assert.match(html, /data-copy-label="Game Key"/);
+});
+
+test('Builds tab renders live upload progress bar and 3-step Pending Scan -> In Review -> Live pipeline', () => {
+  const uploadingHtml = render({}, {
+    section: 'builds',
+    apkUpload: {
+      enabled: true,
+      phase: 'uploading',
+      fileName: 'demo.apk',
+      byteLength: 10 * 1024 * 1024,
+      progress: { loaded: 6 * 1024 * 1024, total: 10 * 1024 * 1024, percent: 60 },
+      error: '',
+      artifact: null,
+      canRetryConfirm: false,
+      canRetryUpload: false,
+      uncertainPut: false,
+    },
+  });
+  assert.match(uploadingHtml, /role="progressbar"/);
+  assert.match(uploadingHtml, /aria-valuenow="60"/);
+  assert.match(uploadingHtml, /60% \(6\.00 MiB \/ 10\.00 MiB\)/);
+
+  // Pipeline: Pending Scan active when APK uploaded or validationStatus pending
+  const pendingSteps = derivePipelineStatus({
+    revision: { ...revision, artifact: { validationStatus: 'pending' } },
+    publishedRevision: null,
+  });
+  assert.deepEqual(pendingSteps.map((s) => [s.label, s.state]), [
+    ['Pending Scan', 'active'],
+    ['In Review', 'pending'],
+    ['Live', 'pending'],
+  ]);
+
+  // Pipeline: In Review active when review state is inReview
+  const inReviewSteps = derivePipelineStatus({
+    revision: { ...revision, artifact: validArtifact, review: { state: 'inReview', feedback: [] } },
+    publishedRevision: null,
+  });
+  assert.deepEqual(inReviewSteps.map((s) => [s.label, s.state]), [
+    ['Pending Scan', 'done'],
+    ['In Review', 'active'],
+    ['Live', 'pending'],
+  ]);
+
+  // Pipeline: Live ONLY when verified publishedRevision is present
+  const liveHtml = render({}, {
+    section: 'overview',
+    game: liveGame,
+    publishedRevision: liveRevision,
+  });
+  assert.match(liveHtml, /data-pipeline-step="scan" data-pipeline-state="done"/);
+  assert.match(liveHtml, /data-pipeline-step="review" data-pipeline-state="done"/);
+  assert.match(liveHtml, /data-pipeline-step="live" data-pipeline-state="done"/);
+
+  const unverifiedHtml = render({}, {
+    section: 'builds',
+    game: liveGame,
+    publishedRevision: { ...liveRevision, publication: { ...liveRevision.publication, state: 'withdrawn' } },
+  });
+  assert.match(unverifiedHtml, /data-pipeline-step="live" data-pipeline-state="pending"/);
+});
+
+test('SDK Quickstart panel exposes copyable GameID, 3-line C# snippet copy, and honest disabled .unitypackage slot', () => {
+  const html = render({}, {
+    section: 'sdk',
+    game: { id: 'game-sdk-777', slug: 'sdk-demo' },
+  });
+  assert.match(html, /SDK Quickstart/);
+  assert.match(html, /data-copy-value="game-sdk-777" data-copy-label="Game ID"/);
+  assert.match(html, /AZCADE Unity SDK v1 \(\.unitypackage\) - Coming with SDK v1/);
+  assert.match(html, /data-workspace-action="sdk-download" disabled/);
+  assert.doesNotMatch(html, /href="[^"]*\.unitypackage"/i);
+  assert.match(html, /new AzcadeClient\(&quot;game-sdk-777&quot;\)/);
+  assert.match(html, /StartRoundAsync\(\)/);
+  assert.match(html, /SubmitRoundAsync\(/);
+  assert.match(html, /data-copy-label="C# quickstart snippet"/);
+  assert.match(html, />Copy snippet<\/button>/);
+  assert.doesNotMatch(html, /[\u2013\u2014]/);
 });

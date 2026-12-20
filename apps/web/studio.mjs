@@ -116,17 +116,18 @@ function assets(options, identity) {
 function analytics() {
   return `<h1>Analytics & payouts</h1><p>Metrics appear here once the corresponding services are activated. No estimated activity is shown.</p><dl class="st-account">${[
     ["AZCADE catalog downloads", "Stage 1 · [TBD]"],
-    ["Verified rounds & Paint", "Stage 2 · Not active"],
+    ["Listing & R2 hosting", "$0 upfront listing fee (0% platform fee for Season 0 Founding Developers)"],
+    ["15% Standard tier", "85% Dev / 15% AZCADE (self-serve R2 hosting, catalog listing, Seed Vault checkout)"],
+    ["30% Full-Service Publishing", "70% Dev / 30% AZCADE (UA, Seeker store featuring, localization & growth)"],
     [
       "Season Pass developer pool",
-      "Stage 2 · 60% developer pool / 40% platform",
+      "Phase 2 · 60% developer pool / 40% platform",
     ],
-    ["Paid games & purchases", "Stage 2 · 90% developer / 10% platform"],
   ]
     .map(([label, value]) => `<div><dt>${label}</dt><dd>${value}</dd></div>`)
     .join(
       "",
-    )}</dl><p>Checkout currency: [TBD: USDC or SOL]. No settlement or Paint integration is activated.</p>`;
+    )}</dl><p>Checkout currency: [TBD: USDC or SOL]. Configure your optional Solana payout wallet inside each game's Pricing tab.</p>`;
 }
 function states() {
   const examples = [

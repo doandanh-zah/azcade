@@ -116,6 +116,11 @@ function ensureStudioModules() {
             changed: () => scheduleRender(),
             r2Enabled: true,
             uploadFetch: window.fetch.bind(window),
+            uploadXhr:
+              typeof XMLHttpRequest === "function"
+                ? () => new XMLHttpRequest()
+                : null,
+            storage: tabStorage,
           });
         }
         return studioMods;
@@ -1096,6 +1101,18 @@ app.addEventListener("submit", async (event) => {
   event.preventDefault();
   await ensureStudioModules();
   const values = Object.fromEntries(new FormData(form));
+  if (form.dataset.workspaceForm === "pricing") {
+    const ok = drafts.savePricing({
+      tier: values.distributionTier,
+      payoutWallet: values.payoutWallet,
+    });
+    announce(
+      ok
+        ? "Pricing preferences saved locally for this browser tab."
+        : "Invalid Solana wallet address. Must be 32-44 Base58 characters.",
+    );
+    return;
+  }
   await navigateWorkspace(async (current) => {
     if (form.dataset.workspaceForm === "create") await drafts.create(values.name);
     else await drafts.save(values);
@@ -1137,6 +1154,36 @@ app.addEventListener("input", (event) => {
     if (indicator) {
       indicator.className = "gw-dot gw-dot-warning";
       indicator.textContent = "Unsaved";
+    }
+    return;
+  }
+  const pricingForm = event.target.closest('[data-workspace-form="pricing"]');
+  if (pricingForm && realAuth && drafts && studioMods) {
+    const values = Object.fromEntries(new FormData(pricingForm));
+    const rawWallet = String(values.payoutWallet ?? "");
+    const trimmed = rawWallet.trim();
+    const valid = !trimmed || studioMods.gameWorkspace.isValidSolanaWallet(trimmed);
+    drafts.capturePricing({
+      tier: values.distributionTier,
+      payoutWallet: rawWallet,
+    });
+    const submitBtn = pricingForm.querySelector('[type="submit"]');
+    if (submitBtn) submitBtn.disabled = !valid;
+    const feedback = pricingForm.querySelector("[data-wallet-feedback]");
+    if (feedback) {
+      if (!trimmed) {
+        feedback.removeAttribute("role");
+        feedback.textContent =
+          "Optional for now. Enter a Base58 Solana wallet address (32-44 characters) for Phase 2 payouts.";
+      } else if (valid) {
+        feedback.removeAttribute("role");
+        feedback.innerHTML =
+          '<span class="gw-dot gw-dot-success">Valid Base58 Solana address</span>';
+      } else {
+        feedback.setAttribute("role", "alert");
+        feedback.innerHTML =
+          '<span class="gw-dot gw-dot-danger">Invalid Solana wallet address. Must be 32-44 Base58 characters.</span>';
+      }
     }
   }
 });
@@ -1231,12 +1278,14 @@ app.addEventListener("click", async (event) => {
   const copyBtn = event.target.closest("[data-copy-value]");
   if (copyBtn?.dataset?.copyValue) {
     const label = copyBtn.dataset.copyLabel || "Value";
+    const originalText = copyBtn.dataset.copyOriginal || copyBtn.textContent || "Copy";
+    copyBtn.dataset.copyOriginal = originalText;
     try {
       await navigator.clipboard.writeText(copyBtn.dataset.copyValue);
       copyBtn.textContent = "Copied";
       announce(`${label} copied`);
       setTimeout(() => {
-        if (copyBtn.isConnected) copyBtn.textContent = "Copy";
+        if (copyBtn.isConnected) copyBtn.textContent = originalText;
       }, 1600);
     } catch {
       announce(`Could not access clipboard. Copy the ${label} manually.`);
@@ -1376,6 +1425,21 @@ app.addEventListener("change", (event) => {
   }
   if (realAuth && drafts && event.target.matches?.("[data-apk-file]")) {
     drafts.selectApkFile(event.target.files?.[0] ?? null);
+    return;
+  }
+  const pricingForm = event.target.closest?.('[data-workspace-form="pricing"]');
+  if (pricingForm && realAuth && drafts) {
+    const values = Object.fromEntries(new FormData(pricingForm));
+    drafts.capturePricing({
+      tier: values.distributionTier,
+      payoutWallet: values.payoutWallet,
+    });
+    for (const card of pricingForm.querySelectorAll("[data-tier-card]")) {
+      card.classList.toggle(
+        "gw-option-card-active",
+        card.dataset.tierCard === values.distributionTier,
+      );
+    }
   }
 });
 

@@ -1,9 +1,12 @@
 import { createR2ApkUpload, MAX_APK_BYTES } from "./apk-upload.mjs";
 import {
   draftMetadata,
+  isValidSolanaWallet,
   renderCreateGame,
   renderGameWorkspace,
 } from "./game-workspace.mjs";
+
+const PRICING_STORAGE_PREFIX = "azcade.builder.pricing.v1:";
 import { createOwnedGames } from "./owned-games.mjs";
 
 const DEFAULT_R2_ORIGINS = [/^https:\/\/[a-z0-9-]{1,64}\.r2\.cloudflarestorage\.com$/];
@@ -51,6 +54,8 @@ export function createDraftWorkspace({
   now = Date.now,
   r2Enabled = false,
   uploadFetch = null,
+  uploadXhr = null,
+  storage = null,
   allowedR2Origins = DEFAULT_R2_ORIGINS,
   digest = (bytes) => crypto.subtle.digest("SHA-256", bytes),
 }) {
@@ -60,6 +65,54 @@ export function createDraftWorkspace({
       typeof api?.presignR2ApkUpload === "function" &&
       typeof api?.confirmR2ApkUpload === "function",
   );
+  function initialPricing() {
+    return {
+      tier: "standard",
+      payoutWallet: "",
+      savedLocally: false,
+      savedAt: null,
+    };
+  }
+  function loadStoredPricing(gameId) {
+    if (!gameId || !storage || typeof storage.getItem !== "function") {
+      return initialPricing();
+    }
+    try {
+      const raw = storage.getItem(`${PRICING_STORAGE_PREFIX}${gameId}`);
+      if (!raw) return initialPricing();
+      const parsed = JSON.parse(raw);
+      const tier = parsed?.tier === "fullService" ? "fullService" : "standard";
+      const payoutWallet =
+        typeof parsed?.payoutWallet === "string" ? parsed.payoutWallet.trim() : "";
+      if (payoutWallet && !isValidSolanaWallet(payoutWallet)) {
+        return { ...initialPricing(), tier };
+      }
+      return {
+        tier,
+        payoutWallet,
+        savedLocally: Boolean(parsed?.savedLocally),
+        savedAt: typeof parsed?.savedAt === "string" ? parsed.savedAt : null,
+      };
+    } catch {
+      return initialPricing();
+    }
+  }
+  function saveStoredPricing(gameId, pricing) {
+    if (!gameId || !storage || typeof storage.setItem !== "function") return;
+    try {
+      storage.setItem(
+        `${PRICING_STORAGE_PREFIX}${gameId}`,
+        JSON.stringify({
+          tier: pricing.tier,
+          payoutWallet: pricing.payoutWallet,
+          savedLocally: pricing.savedLocally,
+          savedAt: pricing.savedAt,
+        }),
+      );
+    } catch {
+      /* Storage unavailable. */
+    }
+  }
   function initialApkUpload() {
     return {
       enabled: canUploadR2,
@@ -72,6 +125,7 @@ export function createDraftWorkspace({
       canRetryConfirm: false,
       canRetryUpload: false,
       uncertainPut: false,
+      progress: { loaded: 0, total: 0, percent: 0 },
     };
   }
   let epoch = 0,
@@ -89,6 +143,7 @@ export function createDraftWorkspace({
     message: "",
     section: "overview",
     apkUpload: initialApkUpload(),
+    pricing: initialPricing(),
   };
   const r2Upload = canUploadR2
     ? createR2ApkUpload({
@@ -120,6 +175,7 @@ export function createDraftWorkspace({
             throw error;
           }
         },
+        xhr: uploadXhr,
         allowedOrigins: allowedR2Origins,
         enabled: true,
         now,
@@ -166,6 +222,7 @@ export function createDraftWorkspace({
       message: "",
       section: "overview",
       apkUpload: initialApkUpload(),
+      pricing: initialPricing(),
     };
   }
 
@@ -247,6 +304,7 @@ export function createDraftWorkspace({
     const revision = { ...result.data, review: history.data.review };
     const sameTarget =
       state.game?.id === detail.game.id && state.revision?.id === revision.id;
+    const sameGame = state.game?.id === detail.game.id;
     if (!sameTarget) {
       resetUpload(`${detail.game.id}:${revision.id}`);
     }
@@ -256,6 +314,7 @@ export function createDraftWorkspace({
       conflict: false,
       game: detail.game,
       revision,
+      pricing: sameGame ? state.pricing : loadStoredPricing(detail.game.id),
       savedMetadata: structuredClone(revision.metadata),
       revisions: Array.isArray(revisionsResult?.data)
         ? revisionsResult.data
@@ -461,9 +520,30 @@ export function createDraftWorkspace({
         if (stale()) return;
 
         activeStep = "uploading";
-        state.apkUpload = { ...state.apkUpload, phase: "uploading", error: "" };
+        state.apkUpload = {
+          ...state.apkUpload,
+          phase: "uploading",
+          error: "",
+          progress: { loaded: 0, total: selectedFile.size, percent: 0 },
+        };
         emit();
-        await r2Upload.put();
+        await r2Upload.put({
+          onProgress: ({ loaded, total, percent }) => {
+            if (stale()) return;
+            const prev = state.apkUpload.progress;
+            state.apkUpload = {
+              ...state.apkUpload,
+              progress: { loaded, total, percent },
+            };
+            if (
+              !prev ||
+              prev.percent !== percent ||
+              loaded === total
+            ) {
+              emit();
+            }
+          },
+        });
         if (stale()) return;
       }
 
@@ -581,6 +661,45 @@ export function createDraftWorkspace({
     presentation: () => ({ pending: Boolean(pending) }),
     selectApkFile,
     uploadApk,
+    capturePricing({ tier, payoutWallet } = {}) {
+      if (!state.game) return;
+      const nextTier = tier === "fullService" ? "fullService" : "standard";
+      const nextWallet = typeof payoutWallet === "string" ? payoutWallet : "";
+      const changedValues =
+        nextTier !== state.pricing.tier ||
+        nextWallet.trim() !== state.pricing.payoutWallet.trim();
+      state.pricing = {
+        ...state.pricing,
+        tier: nextTier,
+        payoutWallet: nextWallet,
+        savedLocally: changedValues ? false : state.pricing.savedLocally,
+      };
+    },
+    savePricing({ tier, payoutWallet } = {}) {
+      if (!state.game) return false;
+      const nextTier = tier === "fullService" ? "fullService" : "standard";
+      const trimmedWallet =
+        typeof payoutWallet === "string" ? payoutWallet.trim() : "";
+      if (trimmedWallet && !isValidSolanaWallet(trimmedWallet)) {
+        state.pricing = {
+          ...state.pricing,
+          tier: nextTier,
+          payoutWallet: typeof payoutWallet === "string" ? payoutWallet : "",
+          savedLocally: false,
+        };
+        emit();
+        return false;
+      }
+      state.pricing = {
+        tier: nextTier,
+        payoutWallet: trimmedWallet,
+        savedLocally: true,
+        savedAt: new Date(now()).toISOString(),
+      };
+      saveStoredPricing(state.game.id, state.pricing);
+      emit();
+      return true;
+    },
     loadOptions: () =>
       run(async (guard) => {
         const { data } = await api.metadataOptions();
@@ -798,6 +917,7 @@ export function createDraftWorkspace({
           artOpen: Boolean(state.artOpen),
           ownerWallet,
           apkUpload: state.apkUpload,
+          pricing: state.pricing,
         });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;
