@@ -87,6 +87,7 @@ function isConfigured(
 
 function toCatalogSource(row: PublishedCatalogRow) {
   const metadata = row.metadata
+  const azcPerRound = metadata.azcPerRound ?? metadata.paintPerRound ?? null
   return {
     id: row.slug,
     name: metadata.name,
@@ -97,7 +98,7 @@ function toCatalogSource(row: PublishedCatalogRow) {
     keyArt: metadata.keyArt,
     screenshots: metadata.screenshots,
     description: metadata.description,
-    paintPerRound: null,
+    azcPerRound,
     price: { kind: 'free' },
   }
 }

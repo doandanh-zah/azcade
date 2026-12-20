@@ -26,7 +26,7 @@ function game(id = 'example-puzzle', category = 'puzzle') {
     keyArt: { kind: 'url', url: 'https://example.invalid/art.png' },
     screenshots: [],
     description: 'Synthetic test game',
-    paintPerRound: null,
+    azcPerRound: null,
     price: { kind: 'free' },
   }
 }
@@ -87,7 +87,8 @@ Deno.test('invalid source never produces partial data or guessed defaults', () =
     [game(), game()],
     [{ ...game(), category: 'unknown' }],
     [{ ...game(), themeKey: 'unapproved' }],
-    [{ ...game(), paintPerRound: Number.MAX_SAFE_INTEGER + 1 }],
+    [{ ...game(), azcPerRound: Number.MAX_SAFE_INTEGER + 1 }],
+    [{ ...game(), paintPerRound: 10 }],
     [{ ...game(), maker: undefined }],
     [{ ...game(), icon: { kind: 'mock', key: 'fixture' } }],
     [{ ...game(), keyArt: { kind: 'url', url: 'javascript:alert(1)' } }],
@@ -125,4 +126,9 @@ Deno.test('returned data and source data cannot mutate future reads', () => {
   equal(model.detail(input.id)?.name, 'Example Puzzle')
   equal(model.detail(input.id)?.icon.url, 'https://example.invalid/icon.png')
   equal(Object.hasOwn(result, 'installed'), false)
+})
+Deno.test('legacy paintPerRound source key is accepted and mapped to azcPerRound', () => {
+  const { azcPerRound: _, ...rest } = game()
+  const model = createCatalog([{ ...rest, paintPerRound: 15 }], ['sample'])
+  equal(model.detail('example-puzzle')?.azcPerRound, 15)
 })
