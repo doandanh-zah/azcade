@@ -24,6 +24,45 @@ function base58(bytes: Uint8Array) {
   return result
 }
 
+function decodeBase58(value: string): Uint8Array {
+  let decoded = 0n
+  for (const character of value) {
+    const digit = alphabet.indexOf(character)
+    if (digit === -1) throw new Error('Invalid base58')
+    decoded = decoded * 58n + BigInt(digit)
+  }
+  let leadingZeros = 0
+  while (leadingZeros < value.length && value[leadingZeros] === '1') {
+    leadingZeros += 1
+  }
+  const tail: number[] = []
+  while (decoded > 0n) {
+    tail.push(Number(decoded & 0xffn))
+    decoded >>= 8n
+  }
+  const bytes = new Uint8Array(32)
+  for (let i = 0; i < tail.length; i += 1) {
+    bytes[31 - i] = tail[i]
+  }
+  return bytes
+}
+
+function buildSgtMintBase64(mint: string, group: string): string {
+  const bytes = new Uint8Array(166 + 4 + 72)
+  const view = new DataView(bytes.buffer)
+  view.setBigUint64(36, 1n, true)
+  bytes[45] = 1
+  bytes[165] = 1
+  view.setUint16(166, 22, true)
+  view.setUint16(168, 72, true)
+  bytes.set(decodeBase58(mint), 170)
+  bytes.set(decodeBase58(group), 202)
+  view.setBigUint64(234, 1n, true)
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
 const COLLECTION_MINT = base58(new Uint8Array(32).fill(3))
 const SGT_MINT_A = base58(new Uint8Array(32).fill(5))
 const SGT_MINT_B = base58(new Uint8Array(32).fill(6))
@@ -140,22 +179,58 @@ async function setupFixture(options: {
         return Promise.resolve(new Response('{bad-json', { status: 200 }))
       }
       const parsed = JSON.parse(String(init?.body))
-      const owner = parsed.params.ownerAddress as string
-      const mint = options.sgtByWallet?.get(owner) ?? null
-      const items = mint
-        ? [{
-          id: mint,
-          burnt: false,
-          ownership: { owner },
-          token_info: { token_program: TOKEN_2022_PROGRAM_ID },
-          grouping: [{ group_key: 'collection', group_value: COLLECTION_MINT }],
-        }]
-        : []
+      if (parsed.method === 'getTokenAccountsByOwner') {
+        const owner = parsed.params[0] as string
+        const mint = options.sgtByWallet?.get(owner) ?? null
+        const value = mint
+          ? [{
+            pubkey: COLLECTION_MINT,
+            account: {
+              owner: TOKEN_2022_PROGRAM_ID,
+              data: {
+                parsed: {
+                  type: 'account',
+                  info: {
+                    mint,
+                    owner,
+                    state: 'frozen',
+                    tokenAmount: { amount: '1', decimals: 0 },
+                  },
+                },
+              },
+            },
+          }]
+          : []
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: parsed.id,
+              result: { value },
+            }),
+            { status: 200 },
+          ),
+        )
+      }
+      if (parsed.method === 'getMultipleAccounts') {
+        const mints = parsed.params[0] as string[]
+        const value = mints.map((mint) => ({
+          owner: TOKEN_2022_PROGRAM_ID,
+          data: [buildSgtMintBase64(mint, COLLECTION_MINT), 'base64'],
+        }))
+        return Promise.resolve(
+          new Response(
+            JSON.stringify({
+              jsonrpc: '2.0',
+              id: parsed.id,
+              result: { value },
+            }),
+            { status: 200 },
+          ),
+        )
+      }
       return Promise.resolve(
-        new Response(
-          JSON.stringify({ jsonrpc: '2.0', id: parsed.id, result: { items } }),
-          { status: 200 },
-        ),
+        new Response('unexpected method', { status: 400 }),
       )
     },
   })
