@@ -9,7 +9,7 @@ import { cardMetrics as m, colors, effects, metrics, radius, spacing } from '@/t
 export type TabKey = 'home' | 'library' | 'profile'
 
 const TABS: { key: TabKey; label: string; icon: IconName }[] = [
-  { key: 'home', label: 'Home', icon: 'home' },
+  { key: 'home', label: 'Store', icon: 'home' },
   { key: 'library', label: 'Library', icon: 'library' },
   { key: 'profile', label: 'Profile', icon: 'me' },
 ]
@@ -20,7 +20,7 @@ export function TabBar({ active, onSelect }: { active: TabKey; onSelect: (key: T
     <View accessibilityRole="tablist" style={styles.tabBar}>
       {TABS.map((tab) => {
         const selected = tab.key === active
-        const color = selected ? colors.text.primary : colors.text.muted
+        const color = selected ? colors.mobileLean.text : colors.mobileLean.muted
         return (
           <Pressable
             key={tab.key}
@@ -29,7 +29,7 @@ export function TabBar({ active, onSelect }: { active: TabKey; onSelect: (key: T
             onPress={() => onSelect(tab.key)}
             style={[styles.tab, selected && styles.tabSelected]}
           >
-            <Icon name={tab.icon} color={color} size={m.tabIcon} />
+            <Icon name={tab.icon} color={selected ? colors.mobileLean.accent : color} size={m.tabIcon} />
             <Text variant="ui.micro" color={color}>
               {tab.label}
             </Text>
@@ -77,13 +77,13 @@ export function Sheet({ children }: { children: ReactNode }) {
 
 const styles = StyleSheet.create({
   tabBar: {
+    marginHorizontal: spacing[3],
     padding: spacing[2],
     borderRadius: radius.full,
     flexDirection: 'row',
     borderWidth: metrics.borderWidth,
-    borderColor: colors.border.glassEdge,
-    backgroundColor: colors.surface.glassControl,
-    boxShadow: effects.surface.glassBlur.boxShadow,
+    borderColor: colors.mobileLean.border,
+    backgroundColor: colors.mobileLean.raised,
   },
   tab: {
     flex: 1,
@@ -93,7 +93,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  tabSelected: { backgroundColor: colors.control.tabSelected },
+  tabSelected: { backgroundColor: colors.mobileLean.selection },
   headerLarge: {
     paddingHorizontal: spacing[5],
     paddingVertical: spacing[3],

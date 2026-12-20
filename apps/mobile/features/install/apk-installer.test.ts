@@ -407,7 +407,7 @@ describe('createApkInstaller', () => {
     ).rejects.toMatchObject({ code: 'UNSUPPORTED_RUNTIME' })
   })
 
-  it('wires GameRoute and Library to show Install -> Play after PackageInstaller STATUS_SUCCESS', async () => {
+  it('wires GameRoute and Library to show Install -> Open game after PackageInstaller STATUS_SUCCESS', async () => {
     const storage = createMemoryStorage()
     const game = makeCatalogGame('comet-courier', 'Comet Courier')
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
@@ -456,12 +456,12 @@ describe('createApkInstaller', () => {
 
     const installBtn = await gameScreen.findByText('Install')
     await fireEvent.press(installBtn)
-    expect(await gameScreen.findByText('Play')).toBeTruthy()
+    expect(await gameScreen.findByText('Open game')).toBeTruthy()
 
     const libScreen = await render(
       createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Library)),
     )
     expect(await libScreen.findByText('Comet Courier')).toBeTruthy()
-    expect(libScreen.getByText('Play')).toBeTruthy()
+    expect(libScreen.getByText('Open')).toBeTruthy()
   })
 })
