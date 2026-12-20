@@ -23,6 +23,7 @@ import {
   type CheckoutHttpOptions,
   installCheckoutRoutes,
 } from './checkout/routes.ts'
+import { installSdkRoutes, type SdkHttpOptions } from './sdk/routes.ts'
 import { Hono } from 'hono'
 import {
   type BuilderHttpOptions,
@@ -75,6 +76,7 @@ export function createApp(
   playerAuth?: PlayerAuthHttpOptions,
   adminReview?: AdminReviewHttpOptions,
   checkout?: CheckoutHttpOptions,
+  sdk?: SdkHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
@@ -85,6 +87,7 @@ export function createApp(
   if (playerAuth) installPlayerAuthRoutes(app, playerAuth)
   installAdminReviewRoutes(app, adminReview)
   installCheckoutRoutes(app, checkout)
+  installSdkRoutes(app, sdk)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),

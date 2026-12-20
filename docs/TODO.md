@@ -26,8 +26,8 @@
 | M2-SDK-01 | SDK | P0 | TODO | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Giai quyet Android 11+ Package Visibility |
 | M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
 | M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
-| M2-BE-01 | BE | P0 | TODO | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Ghi so Postgres truoc de chong gian lan |
-| M2-BE-02 | BE | P1 | IN_REVIEW | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Khong can Anchor Program; dynamic tiers `founding_0`/`standard_15`/`full_service_30` (#371) |
+| M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372 |
+| M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376 |
 | M2-FE-01 | FE | P1 | TODO | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Doi sach ten bien tu `Paint` sang `$AZC` |
 
 ## Phase 3: On-chain `$AZC`, Anchor Canvas & SDK v2/v3
