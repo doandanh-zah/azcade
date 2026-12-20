@@ -19,6 +19,10 @@ import {
   type CatalogHttpOptions,
   installCatalogRoutes,
 } from './catalog/routes.ts'
+import {
+  type CheckoutHttpOptions,
+  installCheckoutRoutes,
+} from './checkout/routes.ts'
 import { Hono } from 'hono'
 import {
   type BuilderHttpOptions,
@@ -70,6 +74,7 @@ export function createApp(
   catalog?: CatalogHttpOptions,
   playerAuth?: PlayerAuthHttpOptions,
   adminReview?: AdminReviewHttpOptions,
+  checkout?: CheckoutHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
@@ -79,6 +84,7 @@ export function createApp(
   installCatalogRoutes(app, catalog)
   if (playerAuth) installPlayerAuthRoutes(app, playerAuth)
   installAdminReviewRoutes(app, adminReview)
+  installCheckoutRoutes(app, checkout)
   app.get(
     '/v1/health',
     (context) => context.json({ ok: true, ...environment }),
