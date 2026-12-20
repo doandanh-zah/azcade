@@ -34,7 +34,7 @@ export default function DeviceGame() {
             <PillButton label="Open" onPress={() => setOpened(true)} />
           </View>
           <Text variant="ui.body" color={colors.text.muted}>
-            Earns paint: AZCADE games only
+            Earns $AZC: AZCADE games only
           </Text>
           {opened && (
             <Text variant="ui.caption" accessibilityLiveRegion="polite">

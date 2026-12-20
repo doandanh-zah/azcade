@@ -88,10 +88,10 @@ export function useRound(game: Game) {
     try {
       const result = await finishMockRound(client, session, () => {
         setSession(undefined)
-        notify({ kind: 'paintEarned', title: 'Paint pending', body: game.name })
+        notify({ kind: 'paintEarned', title: '$AZC pending', body: game.name })
       })
       if (result.status === 'rejected') {
-        notify({ kind: 'error', title: 'Round not verified', body: 'No paint added. Play a full round to earn paint.' })
+        notify({ kind: 'error', title: 'Round not verified', body: 'No $AZC added. Play a full round to earn $AZC.' })
         return
       }
       cache.setQueryData<string[]>(['played-games'], (previous) =>
@@ -103,10 +103,10 @@ export function useRound(game: Game) {
         const balance = (event?.grant ?? result.grant).paint.balance
         notify({
           kind: 'paintEarned',
-          title: `+${result.grant.awarded} paint`,
+          title: `+${result.grant.awarded} $AZC`,
           body: `From ${game.name}. Balance ${balance}.`,
         })
-      } else notify({ kind: 'paintEarned', title: 'Daily cap reached', body: 'No paint added. You can still play.' })
+      } else notify({ kind: 'paintEarned', title: 'Daily cap reached', body: 'No $AZC added. You can still play.' })
       void cache.invalidateQueries({ queryKey: ['player'] })
       void cache.invalidateQueries({ queryKey: ['achievements', game.id] })
       if (event) await new Promise((resolve) => setTimeout(resolve, 2000))
@@ -125,8 +125,8 @@ export function useRound(game: Game) {
       variant={session ? 'sdkOverlay' : 'inApp'}
       icon={<Image source={art.icon} style={{ flex: 1, backgroundColor: art.colors.base }} />}
       name={unlock.achievement.title ?? '[TBD]'}
-      capMessage="Daily paint cap reached. No paint today."
-      reward={capped ? 'Cap reached' : `+${unlock.grant.awarded} paint`}
+      capMessage="Daily $AZC cap reached. No $AZC today."
+      reward={capped ? 'Cap reached' : `+${unlock.grant.awarded} $AZC`}
       capReached={capped}
     />
   )

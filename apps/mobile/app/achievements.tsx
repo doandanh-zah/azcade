@@ -54,7 +54,7 @@ export default function Achievements() {
                       <Text variant="ui.caption">Rarity {item.rarity}</Text>
                     </View>
                     <Text variant="ui.bodyStrong" color={colors.paint.text}>
-                      +{TBD} paint
+                      +{TBD} $AZC
                     </Text>
                   </View>
                 ))}

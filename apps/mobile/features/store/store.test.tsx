@@ -114,7 +114,7 @@ it('renders Game detail from stage1 catalog with no Buy or mock price controls',
 })
 
 it('displays the cap explanation below the title instead of squeezing it into a reward chip', async () => {
-  const message = 'Daily paint cap reached. No paint today.'
+  const message = 'Daily $AZC cap reached. No $AZC today.'
   const screen = await render(
     <AchievementToast
       variant="sdkOverlay"
@@ -136,7 +136,7 @@ it('expires a result after five seconds without navigation', async () => {
     cache.setQueryData(['round-notice'], {
       owner: 'game',
       kind: 'paintEarned',
-      title: '+10 paint',
+      title: '+10 $AZC',
       body: 'Comet Courier',
     })
     const screen = await render(
@@ -147,7 +147,7 @@ it('expires a result after five seconds without navigation', async () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(4999)
     })
-    expect(screen.getByText('+10 paint')).toBeTruthy()
+    expect(screen.getByText('+10 $AZC')).toBeTruthy()
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1)
     })
@@ -155,7 +155,7 @@ it('expires a result after five seconds without navigation', async () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1)
     })
-    expect(screen.queryByText('+10 paint')).toBeNull()
+    expect(screen.queryByText('+10 $AZC')).toBeNull()
   } finally {
     vi.useRealTimers()
   }

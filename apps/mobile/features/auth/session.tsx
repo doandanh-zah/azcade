@@ -62,13 +62,13 @@ export function SessionProvider({ children }: PropsWithChildren) {
   )
 }
 
-const LEAN_V1_TABS: readonly TabKey[] = ['home', 'library', 'profile']
+const LOBBY_TABS: readonly TabKey[] = ['home', 'rewards', 'library', 'profile']
 
 function LobbyTabs() {
   const pathname = usePathname()
   const routes = useSitemap()?.children
   const { bottom } = useSafeAreaInsets()
-  const active = LEAN_V1_TABS.find((key) => '/' + key === pathname)
+  const active = LOBBY_TABS.find((key) => '/' + key === pathname)
   if (!active && pathname !== '/') return null
   function select(tab: TabKey) {
     const path = '/' + tab

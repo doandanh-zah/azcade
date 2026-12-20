@@ -30,7 +30,13 @@ vi.mock('expo-router', () => ({
   useFocusEffect: () => undefined,
   usePathname: () => pathname.current,
   useSitemap: () => ({
-    children: [{ href: '/home' }, { href: '/library' }, { href: '/profile' }, { href: '/search' }],
+    children: [
+      { href: '/home' },
+      { href: '/rewards' },
+      { href: '/library' },
+      { href: '/profile' },
+      { href: '/search' },
+    ],
   }),
   router: { replace, push },
   Redirect: ({ href }: { href: string }) => (href === '/home' ? <Home /> : null),
@@ -117,7 +123,7 @@ async function renderProfile() {
       </SessionProvider>
     </QueryClientProvider>,
   )
-  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
   await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
   return screen
@@ -134,8 +140,9 @@ it('opens Home directly with Lean v1 tabs when signed out and never calls /v1/me
   await screen.findByText('No games published yet')
   expect(screen.queryByRole('button', { name: 'Login' })).toBeNull()
   expect(screen.queryByText('Canvas')).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(3)
-  expect(screen.getByRole('tab', { name: 'Store' })).toBeTruthy()
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
+  expect(screen.getByRole('tab', { name: 'Home' })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Rewards' })).toBeTruthy()
   expect(screen.getByRole('tab', { name: 'Library' })).toBeTruthy()
   expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
   const calledUrls = fetchSpy.mock.calls.map(([url]) => String(url))
@@ -162,7 +169,7 @@ it.each(['Allow', 'Not now'])(
 
     expect(await screen.findByText('Seeker verified')).toBeTruthy()
     expect(screen.queryByText('Canvas')).toBeNull()
-    expect(screen.getAllByRole('tab')).toHaveLength(3)
+    expect(screen.getAllByRole('tab')).toHaveLength(4)
     expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')
   },
 )
@@ -183,7 +190,7 @@ it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', a
     ),
   ).toBeTruthy()
   expect(getAuthToken()).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
 
   expect(screen.getByRole('button', { name: 'Browse games' })).toBeTruthy()
 
@@ -207,7 +214,7 @@ it('fails closed when the auth API is unavailable and still allows browsing game
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
   expect(await screen.findByText('Could not sign in')).toBeTruthy()
   expect(getAuthToken()).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getAllByRole('tab')).toHaveLength(4)
   await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
   expect(replace).toHaveBeenLastCalledWith('/home')
   expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
