@@ -1,6 +1,7 @@
 import Clipboard from '@react-native-clipboard/clipboard'
 import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { router } from 'expo-router'
+import { useRef, useState } from 'react'
 import { Alert, Image, Modal, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
@@ -15,9 +16,24 @@ import { colors, radius, spacing } from '@/theme'
 export default function Profile() {
   const { signedIn, enter, disconnect } = useSession()
   const [connecting, setConnecting] = useState(false)
+  const [dismissBlocked, setDismissBlocked] = useState(false)
+  const dismissBlockedRef = useRef(false)
   const player = useQuery({ queryKey: ['player'], queryFn: getClient().getPlayer, enabled: signedIn, retry: false })
   const wallet = player.data?.wallet
-  const close = () => setConnecting(false)
+  function updateDismissBlocked(blocked: boolean) {
+    dismissBlockedRef.current = blocked
+    setDismissBlocked(blocked)
+  }
+
+  function close() {
+    if (!dismissBlockedRef.current) setConnecting(false)
+  }
+
+  function browse() {
+    if (dismissBlockedRef.current) return
+    setConnecting(false)
+    router.replace('/home')
+  }
 
   return (
     <LeanPage
@@ -83,17 +99,18 @@ export default function Profile() {
         />
       )}
       {connecting && !signedIn && (
-        <Modal visible onRequestClose={close} animationType="slide">
+        <Modal testID="wallet-sign-in" visible onRequestClose={close} animationType="slide">
           <View style={{ flex: 1, backgroundColor: lean.background }}>
             <SafeAreaView edges={['top']}>
-              <IconButton icon="close" accessibilityLabel="Close" onPress={close} />
+              <IconButton icon="close" accessibilityLabel="Close" disabled={dismissBlocked} onPress={close} />
             </SafeAreaView>
             <SignIn
               enter={async (mode) => {
                 await enter(mode)
-                close()
+                setConnecting(false)
               }}
-              onBrowse={close}
+              onBrowse={browse}
+              onDismissBlockedChange={updateDismissBlocked}
             />
           </View>
         </Modal>

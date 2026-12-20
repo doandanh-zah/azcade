@@ -115,9 +115,11 @@ function Steps({ step, seekerVerified }: { step: Exclude<SignInStep, 'error'>; s
 export function SignIn({
   enter,
   onBrowse,
+  onDismissBlockedChange,
 }: {
   enter: (mode: 'create' | 'returning') => Promise<void>
   onBrowse?: () => void
+  onDismissBlockedChange?: (blocked: boolean) => void
 }) {
   const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
@@ -129,7 +131,9 @@ export function SignIn({
 
   async function advance() {
     if (busy) return
+    onDismissBlockedChange?.(true)
     setBusy(true)
+    let awaitingConfirmation = false
     try {
       if (step === 'create') {
         await enter('create')
@@ -145,7 +149,10 @@ export function SignIn({
           setAuthToken(result.token)
           setSeekerVerified(result.player.seekerVerified)
           if (result.mode === 'returning') await enter('returning')
-          else setStep('create')
+          else {
+            awaitingConfirmation = true
+            setStep('create')
+          }
         } else if (result.status === 'noSeeker') {
           setAuthToken(null)
           setSeekerVerified(false)
@@ -178,6 +185,7 @@ export function SignIn({
       setErrorMessage('Check your connection and try again.')
       setStep('error')
     } finally {
+      onDismissBlockedChange?.(awaitingConfirmation)
       setBusy(false)
     }
   }
@@ -193,7 +201,7 @@ export function SignIn({
           <Text variant="ui.body" color={colors.text.muted}>
             {errorMessage}
           </Text>
-          <Button fullWidth label="Try again" onPress={advance} />
+          <Button fullWidth label="Try again" onPress={() => void advance()} />
           <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />
         </View>
       </SafeAreaView>
@@ -262,7 +270,7 @@ export function SignIn({
           label={label}
           fullWidth
           loading={busy}
-          onPress={advance}
+          onPress={() => void advance()}
           icon={['idle', 'cancelled', 'noSeeker'].includes(step) ? 'wallet' : undefined}
         />
         {step === 'noSeeker' && <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />}

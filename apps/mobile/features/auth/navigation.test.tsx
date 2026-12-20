@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Home from '@/app/home'
 import Entry from '@/app/index'
@@ -209,7 +209,48 @@ it('fails closed when the auth API is unavailable and still allows browsing game
   expect(getAuthToken()).toBeNull()
   expect(screen.getAllByRole('tab')).toHaveLength(3)
   await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
-  expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeTruthy()
+  expect(replace).toHaveBeenLastCalledWith('/home')
+  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
+})
+
+it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session confirmation', async () => {
+  await setDeviceGamesEnabled(false)
+  const connection = Promise.withResolvers<{ address: string; label: string }>()
+  const signature = Promise.withResolvers<Uint8Array>()
+  walletConnect.mockReturnValueOnce(connection.promise)
+  walletSignMessages.mockReturnValueOnce(signature.promise)
+
+  const screen = await renderProfile()
+  const dismissWhileBlocked = async () => {
+    const closeButton = screen.getByRole('button', { name: 'Close' })
+    expect(closeButton.props.accessibilityState.disabled).toBe(true)
+    await fireEvent.press(closeButton)
+    await fireEvent(screen.getByTestId('wallet-sign-in'), 'requestClose')
+    expect(screen.getByTestId('wallet-sign-in')).toBeTruthy()
+  }
+  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await dismissWhileBlocked()
+  await act(async () => connection.resolve({ address: WALLET_OK, label: 'Seeker' }))
+
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  await dismissWhileBlocked()
+  await act(async () => signature.resolve(new Uint8Array(64).fill(1)))
+
+  await screen.findByRole('button', { name: 'Continue to lobby' })
+  await dismissWhileBlocked()
+  await fireEvent.press(screen.getByRole('button', { name: 'Continue to lobby' }))
+  expect(await screen.findByText('Seeker verified')).toBeTruthy()
+  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
+})
+
+it('allows idle wallet sign-in to close from the button and Android Back', async () => {
+  const screen = await renderProfile()
+  await fireEvent.press(screen.getByRole('button', { name: 'Close' }))
+  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
+  await fireEvent(screen.getByTestId('wallet-sign-in'), 'requestClose')
+  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
+  expect(getAuthToken()).toBeNull()
 })
 
 it('completes non-SGT SIWS sign-in in Profile and shows neutral Wallet connected status', async () => {
