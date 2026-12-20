@@ -8,6 +8,7 @@ import { LeanAction, LeanPage, lean } from '@/components/ui/lean'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import type { Game } from '@/features/data/types'
+import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
@@ -116,6 +117,13 @@ function GameDetail({ game }: { game: Game }) {
       <Text variant="ui.body" color={lean.muted}>
         {game.description}
       </Text>
+      <InstallPermissionSheet
+        visible={installer.stage === 'permissionRequired'}
+        gameName={game.name}
+        onOpenSettings={() => void installer.openInstallPermissionSettings()}
+        onContinue={() => void installer.install()}
+        onDismiss={installer.dismissPermissionGuide}
+      />
     </>
   )
 }

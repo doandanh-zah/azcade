@@ -32,7 +32,8 @@ export {
 
 export const INSTALLED_GAMES_STORAGE_KEY = 'azcade.installedGames.v1'
 
-export type InstallStage = 'idle' | 'downloading' | 'verifying' | 'installing' | 'installed' | 'error'
+export type InstallStage =
+  'idle' | 'permissionRequired' | 'downloading' | 'verifying' | 'installing' | 'installed' | 'error'
 
 export interface TrackedInstalledGame {
   gameId: string
@@ -75,6 +76,8 @@ export interface DownloadAndInstallInput {
 }
 
 export interface ApkInstaller {
+  canRequestPackageInstalls(): Promise<boolean>
+  openInstallPermissionSettings(): Promise<boolean>
   requestDownload(slug: string, publishedRevisionId?: string): Promise<CatalogDownloadResolution>
   downloadAndInstall(input: DownloadAndInstallInput): Promise<TrackedInstalledGame>
   getTrackedInstalls(): Promise<TrackedInstalledGame[]>
@@ -271,47 +274,80 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
     }
   }
 
+  async function canRequestPackageInstalls(): Promise<boolean> {
+    if (!nativeInstaller.isSupported()) return false
+    if (typeof nativeInstaller.canRequestPackageInstalls !== 'function') return true
+    return nativeInstaller.canRequestPackageInstalls()
+  }
+
+  async function openInstallPermissionSettings(): Promise<boolean> {
+    if (typeof nativeInstaller.openInstallPermissionSettings !== 'function') return false
+    return nativeInstaller.openInstallPermissionSettings()
+  }
+
   async function downloadAndInstall(input: DownloadAndInstallInput): Promise<TrackedInstalledGame> {
     const notify = (stage: InstallStage) => {
       input.onStage?.(stage)
     }
 
     try {
+      if (nativeInstaller.isSupported() && typeof nativeInstaller.canRequestPackageInstalls === 'function') {
+        const allowed = await nativeInstaller.canRequestPackageInstalls()
+        if (!allowed) {
+          notify('permissionRequired')
+          throw new ApkInstallerError(
+            'INSTALL_PERMISSION_REQUIRED',
+            'Allow AZCADE to install apps in Android Settings to continue.',
+          )
+        }
+      }
+
       notify('downloading')
       const resolution = await requestDownload(input.slug, input.publishedRevisionId)
 
-      let response: Response
-      try {
-        response = await fetchFn(resolution.downloadUrl, {
-          method: 'GET',
-          credentials: 'omit',
-          cache: 'no-store',
+      let callback: PackageInstallerCallbackEvent
+      if (typeof nativeInstaller.installApkFromUrl === 'function') {
+        callback = await nativeInstaller.installApkFromUrl({
+          gameId: input.slug,
+          packageName: input.packageName,
+          downloadUrl: resolution.downloadUrl,
+          sha256: resolution.sha256,
+          byteLength: resolution.byteLength,
         })
-      } catch (error) {
-        throw new ApkInstallerError('DOWNLOAD_FAILED', 'Could not download APK from storage.', error)
-      }
-      if (!response.ok) {
-        throw new ApkInstallerError('DOWNLOAD_FAILED', `APK download failed (${response.status}).`)
-      }
+      } else {
+        let response: Response
+        try {
+          response = await fetchFn(resolution.downloadUrl, {
+            method: 'GET',
+            credentials: 'omit',
+            cache: 'no-store',
+          })
+        } catch (error) {
+          throw new ApkInstallerError('DOWNLOAD_FAILED', 'Could not download APK from storage.', error)
+        }
+        if (!response.ok) {
+          throw new ApkInstallerError('DOWNLOAD_FAILED', `APK download failed (${response.status}).`)
+        }
 
-      let bytes: Uint8Array
-      try {
-        bytes = new Uint8Array(await response.arrayBuffer())
-      } catch (error) {
-        throw new ApkInstallerError('DOWNLOAD_FAILED', 'Could not read downloaded APK bytes.', error)
+        let bytes: Uint8Array
+        try {
+          bytes = new Uint8Array(await response.arrayBuffer())
+        } catch (error) {
+          throw new ApkInstallerError('DOWNLOAD_FAILED', 'Could not read downloaded APK bytes.', error)
+        }
+
+        notify('verifying')
+        await verifyApkSha256(bytes, resolution.sha256, resolution.byteLength, hasher)
+
+        notify('installing')
+        callback = await nativeInstaller.installApk({
+          gameId: input.slug,
+          packageName: input.packageName,
+          bytes,
+          sha256: resolution.sha256,
+          byteLength: resolution.byteLength,
+        })
       }
-
-      notify('verifying')
-      await verifyApkSha256(bytes, resolution.sha256, resolution.byteLength, hasher)
-
-      notify('installing')
-      const callback = await nativeInstaller.installApk({
-        gameId: input.slug,
-        packageName: input.packageName,
-        bytes,
-        sha256: resolution.sha256,
-        byteLength: resolution.byteLength,
-      })
 
       if (callback.status !== 'STATUS_SUCCESS') {
         throw mapPackageInstallerFailure(callback)
@@ -331,6 +367,10 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
       notify('installed')
       return tracked
     } catch (error) {
+      if (isApkInstallerError(error) && error.code === 'INSTALL_PERMISSION_REQUIRED') {
+        notify('permissionRequired')
+        throw error
+      }
       notify('error')
       if (isApkInstallerError(error)) throw error
       throw new ApkInstallerError('INSTALL_FAILED', 'Could not install APK.', error)
@@ -384,6 +424,8 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
   }
 
   return {
+    canRequestPackageInstalls,
+    openInstallPermissionSettings,
     requestDownload,
     downloadAndInstall,
     getTrackedInstalls: readTracked,

@@ -464,4 +464,145 @@ describe('createApkInstaller', () => {
     expect(await libScreen.findByText('Comet Courier')).toBeTruthy()
     expect(libScreen.getByText('Open')).toBeTruthy()
   })
+
+  it('streams APK via native installApkFromUrl when supported and propagates SIZE_MISMATCH / HASH_MISMATCH', async () => {
+    const storage = createMemoryStorage()
+    const stages: InstallStage[] = []
+    const nativeInstallFromUrl = vi
+      .fn()
+      .mockResolvedValueOnce({
+        sessionId: 7,
+        packageName: 'com.azcade.cometcourier',
+        status: 'STATUS_SUCCESS',
+      })
+      .mockRejectedValueOnce(
+        Object.assign(new Error('Downloaded APK failed SHA-256 verification.'), { code: 'HASH_MISMATCH' }),
+      )
+      .mockRejectedValueOnce(Object.assign(new Error('Downloaded APK size mismatch.'), { code: 'SIZE_MISMATCH' }))
+
+    const native = createNativeApkInstaller({
+      canRequestPackageInstalls: vi.fn().mockResolvedValue(true),
+      openInstallPermissionSettings: vi.fn().mockResolvedValue(true),
+      installApkFromUrl: nativeInstallFromUrl,
+      installApk: vi.fn(),
+      queryAzcadeGames: vi.fn().mockResolvedValue([]),
+      launchPackage: vi.fn().mockResolvedValue(true),
+    })
+
+    const fetchMock = vi.fn<typeof fetch>(async () => {
+      return new Response(
+        JSON.stringify({
+          gameId: 'comet-courier',
+          publishedRevisionId: 'rev-1',
+          downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+          sha256: APK_SHA256,
+          byteLength: APK_BYTES.byteLength,
+          contentType: 'application/vnd.android.package-archive',
+        }),
+        { status: 200 },
+      )
+    })
+
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: native,
+      now: () => new Date('2026-12-20T12:00:00Z'),
+    })
+
+    const tracked = await installer.downloadAndInstall({
+      slug: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      publishedRevisionId: 'rev-1',
+      onStage: (stage) => stages.push(stage),
+    })
+
+    expect(stages).toEqual(['downloading', 'installed'])
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(nativeInstallFromUrl).toHaveBeenCalledWith({
+      gameId: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+      sha256: APK_SHA256,
+      byteLength: APK_BYTES.byteLength,
+    })
+    expect(tracked.packageName).toBe('com.azcade.cometcourier')
+
+    await expect(installer.downloadAndInstall({ slug: 'comet-courier' })).rejects.toMatchObject({
+      code: 'HASH_MISMATCH',
+    })
+    await expect(installer.downloadAndInstall({ slug: 'comet-courier' })).rejects.toMatchObject({
+      code: 'SIZE_MISMATCH',
+    })
+  })
+
+  it('shows InstallPermissionSheet when permission is missing, opens Settings, and resumes install after enabling', async () => {
+    const storage = createMemoryStorage()
+    const game = makeCatalogGame('comet-courier', 'Comet Courier')
+    let permissionGranted = false
+    const openSettings = vi.fn(async () => {
+      permissionGranted = true
+      return true
+    })
+    const installFromUrl = vi.fn().mockResolvedValue({
+      sessionId: 99,
+      packageName: 'com.azcade.cometcourier',
+      status: 'STATUS_SUCCESS',
+    })
+
+    const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
+      const target = String(url)
+      if (target.endsWith('/v1/catalog/games/comet-courier/downloads') && init?.method === 'POST') {
+        return new Response(
+          JSON.stringify({
+            gameId: 'comet-courier',
+            publishedRevisionId: 'rev-1',
+            downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+            sha256: APK_SHA256,
+            byteLength: APK_BYTES.byteLength,
+            contentType: 'application/vnd.android.package-archive',
+          }),
+          { status: 200 },
+        )
+      }
+      if (target.endsWith('/v1/catalog/games/comet-courier')) {
+        return new Response(JSON.stringify(game), { status: 200 })
+      }
+      return new Response(JSON.stringify({ error: { code: 'NOT_FOUND' } }), { status: 404 })
+    })
+
+    const installer = createApkInstaller({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: fetchMock,
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        canRequestPackageInstalls: async () => permissionGranted,
+        openInstallPermissionSettings: openSettings,
+        installApkFromUrl: installFromUrl,
+        installApk: vi.fn(),
+        queryAzcadeGames: async () => [],
+        launchPackage: async () => true,
+      },
+    })
+    setApkInstaller(installer)
+    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
+    const cache = new QueryClient()
+    const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))
+
+    const installBtn = await gameScreen.findByText('Install')
+    await fireEvent.press(installBtn)
+
+    expect(await gameScreen.findByText('Allow app installs')).toBeTruthy()
+    expect(installFromUrl).not.toHaveBeenCalled()
+
+    await fireEvent.press(gameScreen.getByText('Open Settings'))
+    expect(openSettings).toHaveBeenCalledTimes(1)
+
+    await fireEvent.press(gameScreen.getByText('I enabled it, continue'))
+    expect(await gameScreen.findByText('Open game')).toBeTruthy()
+    expect(installFromUrl).toHaveBeenCalledTimes(1)
+  })
 })
