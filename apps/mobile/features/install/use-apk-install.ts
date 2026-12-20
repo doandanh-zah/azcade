@@ -43,10 +43,24 @@ export function useGameInstall(game: Game) {
         cache.invalidateQueries({ queryKey: ['game', game.id] }),
       ])
     } catch (error) {
+      if (isApkInstallerError(error) && error.code === 'INSTALL_PERMISSION_REQUIRED') {
+        setStage('permissionRequired')
+        setErrorMessage(null)
+        return
+      }
       setStage('error')
       setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
     }
   }, [cache, game.id, game.packageName, game.publishedRevisionId])
+
+  const openInstallPermissionSettings = useCallback(async () => {
+    return getApkInstaller().openInstallPermissionSettings()
+  }, [])
+
+  const dismissPermissionGuide = useCallback(() => {
+    setStage('idle')
+    setErrorMessage(null)
+  }, [])
 
   const launch = useCallback(async () => {
     const targetPackage = matched?.packageName ?? game.packageName
@@ -59,6 +73,8 @@ export function useGameInstall(game: Game) {
     installed,
     errorMessage,
     install,
+    openInstallPermissionSettings,
+    dismissPermissionGuide,
     launch,
   }
 }

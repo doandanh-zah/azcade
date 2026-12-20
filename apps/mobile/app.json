@@ -48,7 +48,8 @@
         }
       ],
       "expo-web-browser",
-      "./plugins/with-azcade-game-queries"
+      "./plugins/with-azcade-game-queries",
+      "./plugins/with-azcade-package-installer"
     ],
     "experiments": {
       "reactCompiler": true,
