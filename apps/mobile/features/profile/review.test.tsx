@@ -20,6 +20,7 @@ vi.mock('expo-router', () => ({
     return null
   },
 }))
+vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-constants', () => ({ default: {} }))
 vi.mock('@/features/auth/session', () => ({ useSession: () => session }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -113,6 +114,6 @@ it('renders Profile cleanly for non-SGT players without claiming Seeker verified
   })
   const screen = await screenFor(Profile)
   expect(await screen.findByText('Wallet connected')).toBeTruthy()
-  expect(screen.getByText('SGT unverified (needed for $AZC rewards)')).toBeTruthy()
+  expect(await screen.findByText('Seeker not verified')).toBeTruthy()
   expect(screen.queryByText('Seeker verified')).toBeNull()
 })

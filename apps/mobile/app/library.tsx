@@ -1,113 +1,76 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { View } from 'react-native'
-import { RowCard } from '@/components/ui/cards'
-import { ChipRow } from '@/components/ui/chip'
-import { PillButton } from '@/components/ui/pill-button'
-import { SectionHeader } from '@/components/ui/section-header'
+import { LeanAction, LeanPage, LeanPanel, LeanRow, lean } from '@/components/ui/lean'
 import { Text } from '@/components/ui/text'
-import { setDeviceGamesEnabled } from '@/features/auth/device-games'
-import { DeviceGamesSheet } from '@/features/auth/device-games-sheet'
 import { getClient } from '@/features/data/client'
-import { visibleGames } from '@/features/library/catalog'
-import { deviceIcon, GameRow, Page, Status, useDeviceGames } from '@/features/library/shared'
-import { colors, spacing } from '@/theme'
-
-const filters = [
-  { key: 'all', label: 'All' },
-  { key: 'azcade', label: 'AZCADE' },
-  { key: 'device', label: 'On device' },
-]
+import { getApkInstaller } from '@/features/install/apk-installer'
+import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/install/use-apk-install'
+import { openGame } from '@/features/library/shared'
+import { imageSource } from '@/features/store/catalog'
 
 export default function Library() {
-  const [filter, setFilter] = useState('all')
-  const [ask, setAsk] = useState(false)
-  const [menu, setMenu] = useState(false)
-  const [alphabetical, setAlphabetical] = useState(false)
-  const cache = useQueryClient()
-  const library = useQuery({ queryKey: ['library'], queryFn: getClient().getLibrary, retry: false })
-  const { refetch: refetchLibrary } = library
+  const library = useInstalledAzcadeGames()
+  const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
+  const [launchError, setLaunchError] = useState(false)
+  const { refetch } = library
   useFocusEffect(
     useCallback(() => {
-      void refetchLibrary()
-    }, [refetchLibrary]),
+      void refetch()
+    }, [refetch]),
   )
-  const device = useDeviceGames()
-  function sorted<T extends { name: string }>(games: T[]) {
-    return alphabetical ? [...games].sort((a, b) => a.name.localeCompare(b.name)) : games
+
+  async function launch(packageName: string) {
+    setLaunchError(false)
+    try {
+      setLaunchError(!(await getApkInstaller().launchGame(packageName)))
+    } catch {
+      setLaunchError(true)
+    }
   }
-  const local = visibleGames(device.isError ? undefined : device.data)
-  async function choose(enabled: boolean) {
-    await setDeviceGamesEnabled(enabled)
-    await cache.invalidateQueries({ queryKey: ['device-games'] })
-    setAsk(false)
-  }
+
   return (
-    <Page title="Library" action={<PillButton label="Sort" onPress={() => setMenu(!menu)} />}>
-      {menu && (
-        <View style={{ alignSelf: 'flex-end', gap: spacing[3] }}>
-          {['Default', 'Name'].map((label, index) => (
-            <PillButton
-              key={label}
-              label={label}
-              onPress={() => {
-                setAlphabetical(index === 1)
-                setMenu(false)
-              }}
+    <LeanPage title="Library">
+      {launchError && (
+        <Text variant="ui.body" accessibilityRole="alert">
+          Could not open this game.
+        </Text>
+      )}
+      {library.isError ? (
+        <LeanPanel>
+          <Text variant="ui.title" accessibilityRole="alert">
+            Could not load installed games
+          </Text>
+          <LeanAction label="Try again" onPress={() => void refetch()} />
+        </LeanPanel>
+      ) : library.isPending ? (
+        <Text variant="ui.body" accessibilityLiveRegion="polite">
+          Loading installed games…
+        </Text>
+      ) : library.data.length ? (
+        library.data.map((entry) => {
+          const game = catalog.data?.find((candidate) => matchesInstalledGame(candidate, entry))
+          const packageName = entry.packageName ?? game?.packageName
+          return (
+            <LeanRow
+              key={entry.packageName ?? entry.gameId}
+              title={game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'}
+              subtitle="Installed"
+              image={imageSource(game?.icon)}
+              label={packageName ? 'Open' : 'View'}
+              onPress={packageName ? () => void launch(packageName) : game ? openGame(game) : undefined}
             />
-          ))}
-        </View>
+          )
+        })
+      ) : (
+        <LeanPanel>
+          <Text variant="ui.title">No games installed yet</Text>
+          <Text variant="ui.body" color={lean.muted}>
+            Install a game from the Store to find it here.
+          </Text>
+          <LeanAction label="Browse Store" onPress={() => router.replace('/home')} primary />
+        </LeanPanel>
       )}
-      <ChipRow chips={filters} selectedKey={filter} onSelect={setFilter} />
-      {filter !== 'device' && (
-        <>
-          <SectionHeader title="AZCADE" />
-          {!library.data ? (
-            <Status retry={library.isError ? () => void library.refetch() : undefined} />
-          ) : library.data.length ? (
-            sorted(library.data).map((game) => <GameRow key={game.id} game={game} />)
-          ) : (
-            <Text variant="ui.body">No games yet</Text>
-          )}
-        </>
-      )}
-      {filter !== 'azcade' && (
-        <>
-          <SectionHeader title="On this device" />
-          {device.isError || !device.data ? (
-            <Status retry={device.isError ? () => void device.refetch() : undefined} />
-          ) : !device.data.enabled ? (
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: spacing[4] }}>
-              <Text variant="ui.body" style={{ flex: 1 }}>
-                Device games are off
-              </Text>
-              <PillButton label="Turn on" onPress={() => setAsk(true)} />
-            </View>
-          ) : local.length ? (
-            sorted(local).map((game) => {
-              const open = () => router.push({ pathname: '/device-game', params: { slug: game.packageName } })
-              return (
-                <RowCard
-                  key={game.packageName}
-                  game={{
-                    icon: deviceIcon(game),
-                    colors: { ...colors.game.cometCourier, base: colors.surface.raised },
-                  }}
-                  name={game.name}
-                  onDevice
-                  subtitle="On device"
-                  onPress={open}
-                  action={{ label: 'Open', onPress: open }}
-                />
-              )
-            })
-          ) : (
-            <Text variant="ui.body">No games found on this device</Text>
-          )}
-        </>
-      )}
-      {ask && <DeviceGamesSheet onChoice={choose} />}
-    </Page>
+    </LeanPage>
   )
 }

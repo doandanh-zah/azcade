@@ -6,6 +6,7 @@ import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
 import { colors } from '@/theme'
 import { categoryIcons, deviceIcon } from './shared'
@@ -88,8 +89,35 @@ it('shows clean empty states in Library when no games are installed yet', async 
       <Library />
     </QueryClientProvider>,
   )
-  expect(await screen.findByText('No games yet')).toBeTruthy()
-  expect(await screen.findByText('Device games are off')).toBeTruthy()
+  expect(await screen.findByText('No games installed yet')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Browse Store' })).toBeTruthy()
+})
+
+it('shows and opens an SDK-visible game when the public catalog is empty', async () => {
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 })),
+    }),
+  )
+  const installer = getApkInstaller()
+  const query = vi
+    .spyOn(installer, 'queryAzcadeGames')
+    .mockResolvedValue([{ packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery' }])
+  const launch = vi.spyOn(installer, 'launchGame').mockResolvedValue(true)
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Library />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Local game')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+    expect(launch).toHaveBeenCalledWith('com.azcade.local')
+  } finally {
+    query.mockRestore()
+    launch.mockRestore()
+  }
 })
 
 it('never triggers remote art requests for device games and keeps empty category tints distinct', async () => {
