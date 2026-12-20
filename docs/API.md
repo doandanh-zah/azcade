@@ -136,14 +136,24 @@ For errors take the session ID from the request. Other errors, including 429 `RA
 3. Return 200 `AchievementUnlockEvent {achievement, grant}` after reconciliation. At the cap the achievement still unlocks with `awarded:0` and `capReached:true`. No deferred award. During reconciliation return 202 `{status:"pending", sessionId}`. Retry the exact request with backoff, without unlocking or minting again.
 4. The SDK resolves the mobile event only on a terminal success. Show the in-app or SDK overlay toast once, with the actual award or the no-Paint cap message. Secret fields reveal only after unlock. The Gate 1 helper that chooses the next locked ID must not be used in production.
 
-## Paid games
+## Paid games and atomic checkout (Phase 2, Decision 0011)
 
-**Blocked.** Currency is TBD (USDC or SOL). Settlement program, eligible payment asset, recipient validation, rounding, fees, expiry policy and replay protection require approved contracts before real quotes or payment builds. Paint is display-only. The following HTTP sequence is proposed for review.
+No Anchor program is required for Phase 2 paid checkout (`programs/azcade/` remains frozen). Games use dynamic publishing tiers enforced in Postgres (`azcade_builder.games.publishing_tier` and `fee_bps`):
 
-- `quotePurchase(gameId)` calls `POST /v1/purchases/quotes` with `{gameId}`. Reject free or already-owned games. Return `PurchaseQuote {quoteId, gameId, price: PaidPrice, balance: WalletBalance, enoughBalance}`. Bind a short-lived quote server-side to the authenticated wallet, player, game, price, asset, recipient and config version. Only server-approved prices apply. `review` and `approving` are local `PurchaseState` steps.
-- `confirmPurchase(quoteId)` first calls `POST /v1/purchases/:quoteId/build` with an empty object. Recheck ownership, quote expiry, price, spendable funds and fees. Return `{status:"insufficientBalance", currency, need, have}` in base units if short, otherwise `{transaction}`. Apply the configured 90% developer and 10% platform split onchain at purchase. Protect against overlapping quotes and duplicate payment executions.
-- The wallet reviews and signs through MWA. The client sends the transaction and calls `POST /v1/purchases/:quoteId/confirm` with `{txSignature}`. Independently verify confirmed devnet success, signer, exact approved transaction, quote binding, asset, amount, recipients and split. Never accept a quote ID or supplied signature as proof. Enforce unique consumption of signature and quote and persist entitlement and receipt atomically.
-- While unresolved, return 202 `{status:"pending"}`. Reconcile the same operation with `GET /v1/purchases/:quoteId`. On a lost send response, reconcile the signed transaction before any new payment. Do not rebuild or charge twice. Pending is internal to the adapter, outside `PurchaseResult`. Return 200 `{status:"success", gameId, txSignature}` only for a verified purchase or its identical replay, or `{status:"failed", reason}` on definitive payment failure. Only success changes paid ownership. Wallet cancellation before sending is local.
+| Tier | `feeBps` | Developer share | Platform share | Transfer instructions |
+|---|---|---|---|---|
+| `founding_0` | `0` | 100% | 0% | 1 transfer (100% to `devWallet`) + Memo |
+| `standard_15` | `1500` | 85% | 15% | 2 transfers (`devWallet` + `treasuryWallet`) + Memo |
+| `full_service_30` | `3000` | 70% | 30% | 2 transfers (`devWallet` + `treasuryWallet`) + Memo |
+
+Supported currencies are `USDC` (SPL Token, 6 decimals, with `createAssociatedTokenAccountIdempotent` + `TransferChecked`) and `SOL` (9 decimals, SystemProgram `Transfer`). Splits use exact integer arithmetic: `platformBaseUnits = floor(totalBaseUnits * feeBps / 10000)` and `devBaseUnits = totalBaseUnits - platformBaseUnits`. All base-unit fields are unsigned decimal integer strings (`BaseUnits`). Every route fails closed with `503 CHECKOUT_NOT_CONFIGURED` when checkout is disabled or unconfigured.
+
+- `POST /v1/checkout/quote` (authenticated player, `Authorization: Bearer <playerToken>`): takes `{gameSlug}` or `{gameId}` (exactly one). Rejects unpriced games or games without `payoutWallet` with `409`. Persists a short-lived server quote in `azcade_checkout.quotes` and returns `200 {quoteId, gameId, currency, totalBaseUnits, devBaseUnits, platformBaseUnits, feeBps, publishingTier, devWallet, treasuryWallet, expiresAt}`.
+- `POST /v1/checkout/build-tx` (authenticated player): takes `{quoteId}`. Verifies quote ownership, open status and expiry, fetches `getLatestBlockhash` (`confirmed`) from Solana devnet RPC, and builds an unsigned atomic legacy transaction containing the tier transfers plus SPL Memo `azcade:quote:<quoteId>`. Returns `200 {quoteId, transaction, recentBlockhash, lastValidBlockHeight, instructionsCount}`.
+- `POST /v1/checkout/confirm` (authenticated player): takes `{quoteId, txSignature}`. Independently queries Solana devnet RPC `getTransaction` (`jsonParsed`, `confirmed`) and verifies `meta.err === null`, `buyerWallet` signed, Memo matches `azcade:quote:<quoteId>`, and recipient balance deltas satisfy `devBaseUnits` and (when `platformBaseUnits > 0`) `platformBaseUnits`. Atomically inserts an immutable receipt in `azcade_checkout.receipts` (idempotent on identical `quoteId` + `txSignature`, unique on `txSignature` across all quotes) and marks the quote `confirmed`. Returns `200 {status:"confirmed", quoteId, gameId, txSignature, solscanUrl}` with `https://solscan.io/tx/<txSignature>?cluster=devnet`.
+- `GET /v1/builder/games/:id/revenue` (authenticated builder, owner of `:id`): returns `200 {gameId, publishingTier, feeBps, payoutWallet, totals:{salesCount, byCurrency}, receipts:[{receiptId, quoteId, txSignature, solscanUrl, currency, totalBaseUnits, devBaseUnits, platformBaseUnits, feeBps, confirmedAt}]}`.
+
+All responses set `Cache-Control: no-store`. Never trust client-supplied prices, splits, or unverified signatures.
 
 ## Shared world map and player ranks
 
