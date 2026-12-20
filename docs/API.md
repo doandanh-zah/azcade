@@ -82,7 +82,7 @@ The adapter supplies the current season ID where required. Refresh season contex
 
 - `Season` has `{id, name, status, startsAt, endsAt, paintPerPixel, dailyPaintCap}`. Status is `pending`, `active`, `ended` or `settled`. Use authoritative season parameters for costs and cap.
 - `Category` has `{id, name, gameCount}`. Return all 12 with published catalog counts, including zero. ID order: `gameFi` (GameFi), `action`, `puzzle`, `adventure`, `casual`, `strategy`, `racing`, `sports`, `card`, `board`, `multiplayer`, `retro`. Both search filters are optional. Intersect exact category and trimmed case-insensitive name substring. Blank text imposes no filter.
-- `GameDto` has `{id, name, maker, category, themeKey, icon, keyArt, screenshots, description, paintPerRound, price, owned}`. Use slug as ID, category ID, approved design token group key and URL images `{kind:"url", url}`, with an array for screenshots. Mock image keys are local only. Maker and paintPerRound use the nullable display convention. Displayed paint is informational. Approved catalog links and local app identifiers for installation/launch need frontend agreement.
+- `GameDto` has `{id, name, maker, category, themeKey, icon, keyArt, screenshots, description, azcPerRound, price, owned}` (per Decision 0011, `paintPerRound` is renamed to `azcPerRound`; legacy `paintPerRound` in stored metadata is accepted during transition). Use slug as ID, category ID, approved design token group key and URL images `{kind:"url", url}`, with an array for screenshots. Mock image keys are local only. Maker and `azcPerRound` use the nullable display convention. Displayed `$AZC` per round is informational. Approved catalog links and local app identifiers for installation/launch need frontend agreement.
 - Price is `{kind:"free"}` or `{kind:"paid", currency, amount: BaseUnits}`. Free games have `owned:true`. Paid ownership requires a confirmed entitlement. Never mark an unresolved paid price free. Paid listing and checkout are blocked until currency is decided.
 - `Discovery` has `{hero, topCharts, topPaid, newOnAzcade}`. Hero is an ordered list of `FeaturedCollection` objects `{id, eyebrow, title, games: GameDto[]}`. Other fields are ordered game lists. Top paid includes only paid games. Use published editorial selections and verified chart data. Return empty lists without data. Chart formula and editorial source are TBD.
 - `installed` is absent from every wire game. Derive it locally and union locally installed AZCADE titles from the full catalog with the paid library, deduplicated by slug. Free availability alone does not put a title in Library. Keep local sort, played history and device filtering on the phone.
@@ -97,7 +97,26 @@ The adapter supplies the current season ID where required. Refresh season contex
 
 ## Verified SDK operations
 
-### Round sessions
+### Phase 2 SDK handoff, rounds anti-cheat and off-chain `$AZC` ledger (Decision 0011)
+
+Per [Decision 0011](decisions/0011-r2-privy-web-azc-and-phase1-scope.md), Season 0 (Phase 2) records `$AZC` balances and daily caps off-chain in Postgres (`azcade_sdk.*`) before on-chain SPL Token-2022 minting. When `SDK_ENABLED` is not active or required secrets are absent, all routes fail closed with `503 SDK_NOT_CONFIGURED`.
+
+| Route | Auth | Request and response |
+|---|---|---|
+| `POST /v1/handoff/create` | Player `Authorization: Bearer <playerToken>` | `{gameSlug \| gameId, purpose: "auth" \| "checkout", payload?}` (payload <= 4096 UTF-8 bytes) returns `201 {code, deepLinkUri, expiresAt}`. |
+| `POST /v1/handoff/exchange` | Unity `X-Game-Key` | `{code}` (single-use 64-hex code, bound to `gameId` and TTL) returns `200 {purpose, wallet, sgtMint, seekerVerified, payload, sdkToken}` with a short-lived HMAC-SHA256 `sdkToken` bound to `(wallet, sgtMint, gameId)`. Expired, replayed or wrong-game codes return `401 UNAUTHORIZED`. |
+| `POST /v1/sdk/rounds/start` | `X-Game-Key` + `Authorization: Bearer <sdkToken \| playerToken>` | Optional `{gameId?}` returns `201 {sessionId, gameId, startedAt, expiresAt, nonce}`. Enforces per-player-per-game hourly rate limit (`429 RATE_LIMITED`). Cross-game `sdkToken` returns `403 FORBIDDEN`. |
+| `POST /v1/sdk/rounds/submit` | `X-Game-Key` + `Authorization: Bearer <sdkToken \| playerToken>` | `{sessionId, nonce, outcome, score, durationMs, evidence}`. Rejects `evidence` > 4096 UTF-8 bytes with `400 BAD_REQUEST`. |
+
+Anti-cheat and anti-Sybil rules for `POST /v1/sdk/rounds/submit`:
+
+1. **Idempotent replay**: Identical resubmissions for an already-submitted `sessionId` return the stored result without double-crediting. Conflicting payloads on the same `sessionId` return `422 SESSION_REJECTED`.
+2. **Duration and expiry anti-cheat**: Checks both client `durationMs >= minDurationMs` and server elapsed time `now - startedAt >= minDurationMs`, plus `expiresAt > now`. Violations mark the round `rejected`, award `0 $AZC`, and return `422 {error: {code: "SESSION_REJECTED", message}, sessionId}`.
+3. **Anti-Sybil `$AZC` ledger**: The append-only immutable table `azcade_sdk.azc_ledger` is keyed strictly by verified `sgt_mint`.
+   - Non-SGT wallets (`sgtMint: null`) can play and complete rounds (`200 {status: "confirmed", ...}`), earn `0 $AZC` (`requested: 0, awarded: 0, capReached: false, seekerVerified: false`), and write zero rows to `azcade_sdk.azc_ledger`.
+   - Verified SGT wallets (`sgtMint !== null`) lock `azcade_sdk.azc_daily_totals (sgt_mint, utc_day)` `FOR UPDATE`, clamp `awarded = min(azcReward, max(0, dailyCap - earnedToday))`, append positive awards to `azcade_sdk.azc_ledger`, and return `200 {status: "confirmed", sessionId, grant: {requested, awarded, capReached, seekerVerified, azc: {balance, earnedToday, dailyCap}}}` or `429 {error: {code: "AZC_CAP_REACHED", message}, sessionId, azc: {balance, earnedToday, dailyCap}}` when remaining daily allowance is `0`.
+
+### Round sessions (Phase 3 on-chain proposal)
 
 | Client method | Route | Request and adapter |
 |---|---|---|

@@ -161,7 +161,7 @@ Deno.test('GET /v1/catalog/games supports category and text filters and rejects 
   const all = await allRes.json()
   assert(Array.isArray(all) && all.length === 2, 'expected 2 games')
   assert(all[0].id === 'example-puzzle' && all[0].owned === true)
-  assert(all[0].price.kind === 'free' && all[0].paintPerRound === null)
+  assert(all[0].price.kind === 'free' && all[0].azcPerRound === null)
   assert(!Object.hasOwn(all[0], 'installed'), 'installed must be absent')
 
   // Category filter

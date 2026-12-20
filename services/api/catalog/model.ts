@@ -27,7 +27,7 @@ export interface GameDto {
   keyArt: UrlImage
   screenshots: UrlImage[]
   description: string
-  paintPerRound: number | null
+  azcPerRound: number | null
   price: { kind: 'free' }
   owned: true
 }
@@ -59,7 +59,7 @@ const names = [
   'Multiplayer',
   'Retro',
 ]
-const fields = [
+const baseFields = [
   'id',
   'name',
   'maker',
@@ -69,7 +69,6 @@ const fields = [
   'keyArt',
   'screenshots',
   'description',
-  'paintPerRound',
   'price',
 ]
 function fail(): never {
@@ -115,7 +114,10 @@ function category(value: unknown): CategoryId {
 }
 function parseGame(value: unknown, themes: ReadonlySet<string>): GameDto {
   const source = record(value)
-  exact(source, fields)
+  const hasAzc = Object.hasOwn(source, 'azcPerRound')
+  const hasLegacyPaint = Object.hasOwn(source, 'paintPerRound')
+  if (hasAzc === hasLegacyPaint) fail()
+  exact(source, [...baseFields, hasAzc ? 'azcPerRound' : 'paintPerRound'])
   const price = record(source.price)
   if (price.kind === 'paid') {
     throw new CatalogError(
@@ -130,10 +132,10 @@ function parseGame(value: unknown, themes: ReadonlySet<string>): GameDto {
   const themeKey = text(source.themeKey)
   if (!themes.has(themeKey)) fail()
   if (source.maker !== null && typeof source.maker !== 'string') fail()
-  const paint = source.paintPerRound
+  const azc = hasAzc ? source.azcPerRound : source.paintPerRound
   if (
-    paint !== null &&
-    (typeof paint !== 'number' || !Number.isSafeInteger(paint) || paint < 0)
+    azc !== null &&
+    (typeof azc !== 'number' || !Number.isSafeInteger(azc) || azc < 0)
   ) fail()
   if (!Array.isArray(source.screenshots)) fail()
   return {
@@ -146,7 +148,7 @@ function parseGame(value: unknown, themes: ReadonlySet<string>): GameDto {
     keyArt: image(source.keyArt),
     screenshots: source.screenshots.map(image),
     description: text(source.description),
-    paintPerRound: paint as number | null,
+    azcPerRound: azc as number | null,
     price: { kind: 'free' },
     owned: true,
   }

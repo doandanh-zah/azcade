@@ -17,6 +17,11 @@ import { createPlayerPostgresStore } from '../../auth/postgres.ts'
 import type { PlayerAuthHttpOptions } from '../../auth/routes.ts'
 import { createCatalogRepository } from '../../catalog/postgres.ts'
 import type { CatalogHttpOptions } from '../../catalog/routes.ts'
+import { createCheckoutRepository } from '../../checkout/postgres.ts'
+import type { CheckoutHttpOptions } from '../../checkout/routes.ts'
+import { isValidPublicKey } from '../../checkout/solana-tx.ts'
+import { createSdkPostgresRepository } from '../../sdk/postgres.ts'
+import type { SdkHttpOptions } from '../../sdk/routes.ts'
 import {
   createPrivyIdentityStore,
   type PrivyIdentityStore,
@@ -71,6 +76,22 @@ type Peer = { remoteAddr?: { transport?: string; hostname?: string } }
 
 function nonEmptyExact(value: string | undefined): string | undefined {
   return value && value === value.trim() ? value : undefined
+}
+
+function parseOptionalInt(
+  raw: string | undefined,
+  min: number,
+): number | undefined {
+  if (raw === undefined || raw.trim() === '') return undefined
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed)) {
+    throw new Error('Invalid integer setting')
+  }
+  const value = Number(trimmed)
+  if (!Number.isSafeInteger(value) || value < min) {
+    throw new Error('Invalid integer setting')
+  }
+  return value
 }
 
 function parseHttpsOrigin(value: string | undefined): string | undefined {
@@ -335,13 +356,10 @@ export async function createBuilderRuntime(
     r2Signer = undefined
   }
 
-  // R2 upload routes (M1-BE-01) + Privy JWT auth (M1-BE-02)
-  let r2Store: ReturnType<typeof createR2Repository> | undefined
+  // Shared Builder authenticator (Privy JWT M1-BE-02 + SIWS Builder Auth)
   let privyStore: PrivyIdentityStore | undefined
-  let r2Options: R2HttpOptions | undefined
-  const r2PortalOrigin = parseHttpsOrigin(read('BUILDER_PORTAL_ORIGIN'))
-  if (r2Signer && databaseUrl && r2PortalOrigin) {
-    let privyVerifier: PrivyTokenVerifier | undefined
+  let privyVerifier: PrivyTokenVerifier | undefined
+  if (databaseUrl) {
     const privyAppId = read('PRIVY_APP_ID')?.trim()
     if (privyAppId) {
       try {
@@ -359,74 +377,77 @@ export async function createBuilderRuntime(
         privyStore = undefined
       }
     }
+  }
 
-    const activePrivyVerifier = privyVerifier
-    const activePrivyStore = privyStore
-    const activeBuilderAuth = builderAuth
-    if ((activePrivyVerifier && activePrivyStore) || activeBuilderAuth) {
-      try {
-        r2Store = createR2Repository(databaseUrl, {
-          localTest: options.localTest,
-        })
-        const authenticate = async (
-          request: Request,
-        ): Promise<{ builderId: string } | null> => {
-          const authorization = request.headers.get('Authorization')
-          const match = authorization
-            ? BEARER_PATTERN.exec(authorization)
-            : null
-          if (!match) return null
-          const token = match[1]
-          if (activePrivyVerifier && activePrivyStore) {
-            try {
-              const claims = await activePrivyVerifier.verify(token)
-              const builderId = await activePrivyStore.resolveIdentity(
-                claims.sub,
-              )
-              return { builderId }
-            } catch (error) {
-              if (
-                error instanceof PrivyAuthError &&
-                error.code === 'SERVICE_UNAVAILABLE'
-              ) {
+  const activePrivyVerifier = privyVerifier
+  const activePrivyStore = privyStore
+  const activeBuilderAuth = builderAuth
+  const authenticateBuilder:
+    | ((request: Request) => Promise<{ builderId: string } | null>)
+    | undefined = (activePrivyVerifier && activePrivyStore) || activeBuilderAuth
+      ? async (request: Request): Promise<{ builderId: string } | null> => {
+        const authorization = request.headers.get('Authorization')
+        const match = authorization ? BEARER_PATTERN.exec(authorization) : null
+        if (!match) return null
+        const token = match[1]
+        if (activePrivyVerifier && activePrivyStore) {
+          try {
+            const claims = await activePrivyVerifier.verify(token)
+            const builderId = await activePrivyStore.resolveIdentity(
+              claims.sub,
+            )
+            return { builderId }
+          } catch (error) {
+            if (
+              error instanceof PrivyAuthError &&
+              error.code === 'SERVICE_UNAVAILABLE'
+            ) {
+              return null
+            }
+            if (activeBuilderAuth) {
+              try {
+                const session = await activeBuilderAuth.session(token)
+                return { builderId: session.sub }
+              } catch {
                 return null
               }
-              if (activeBuilderAuth) {
-                try {
-                  const session = await activeBuilderAuth.session(token)
-                  return { builderId: session.sub }
-                } catch {
-                  return null
-                }
-              }
-              return null
             }
+            return null
           }
-          if (activeBuilderAuth) {
-            try {
-              const session = await activeBuilderAuth.session(token)
-              return { builderId: session.sub }
-            } catch {
-              return null
-            }
+        }
+        if (activeBuilderAuth) {
+          try {
+            const session = await activeBuilderAuth.session(token)
+            return { builderId: session.sub }
+          } catch {
+            return null
           }
-          return null
         }
-        r2Options = {
-          enabled: true,
-          portalOrigin: r2PortalOrigin,
-          authenticate,
-          repository: r2Store,
-          signer: r2Signer,
-          verifyObject: createR2HeadVerifier(r2Signer),
-        }
-      } catch {
-        await r2Store?.close().catch(() => {})
-        r2Store = undefined
-        await privyStore?.close().catch(() => {})
-        privyStore = undefined
-        r2Options = undefined
+        return null
       }
+      : undefined
+
+  // R2 upload routes (M1-BE-01) + Privy JWT auth (M1-BE-02)
+  let r2Store: ReturnType<typeof createR2Repository> | undefined
+  let r2Options: R2HttpOptions | undefined
+  const r2PortalOrigin = parseHttpsOrigin(read('BUILDER_PORTAL_ORIGIN'))
+  if (r2Signer && databaseUrl && r2PortalOrigin && authenticateBuilder) {
+    try {
+      r2Store = createR2Repository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      r2Options = {
+        enabled: true,
+        portalOrigin: r2PortalOrigin,
+        authenticate: authenticateBuilder,
+        repository: r2Store,
+        signer: r2Signer,
+        verifyObject: createR2HeadVerifier(r2Signer),
+      }
+    } catch {
+      await r2Store?.close().catch(() => {})
+      r2Store = undefined
+      r2Options = undefined
     }
   }
 
@@ -577,6 +598,106 @@ export async function createBuilderRuntime(
     }
   }
 
+  // Checkout API (M2-BE-02)
+  let checkoutRepo: ReturnType<typeof createCheckoutRepository> | undefined
+  let checkoutOptions: CheckoutHttpOptions = { enabled: false }
+  if (
+    read('CHECKOUT_ENABLED') === 'true' &&
+    databaseUrl &&
+    playerAuthOptions.enabled &&
+    playerAuthOptions.auth
+  ) {
+    try {
+      const solanaRpcUrl = nonEmptyExact(read('SOLANA_DEVNET_RPC_URL')) ??
+        'https://api.devnet.solana.com'
+      const treasuryWallet = nonEmptyExact(read('AZCADE_TREASURY_WALLET'))
+      const usdcMint = nonEmptyExact(read('USDC_MINT'))
+      if (
+        !treasuryWallet ||
+        !isValidPublicKey(treasuryWallet) ||
+        !usdcMint ||
+        !isValidPublicKey(usdcMint)
+      ) {
+        throw new Error('Invalid checkout configuration')
+      }
+      const activePlayerAuth = playerAuthOptions.auth
+      checkoutRepo = createCheckoutRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      checkoutOptions = {
+        enabled: true,
+        repository: checkoutRepo,
+        authenticatePlayer: async (token: string) => {
+          try {
+            const session = await activePlayerAuth.session(token)
+            return { wallet: session.wallet }
+          } catch {
+            return null
+          }
+        },
+        authenticateBuilder,
+        solanaRpcUrl,
+        treasuryWallet,
+        usdcMint,
+      }
+    } catch {
+      await checkoutRepo?.close().catch(() => {})
+      checkoutRepo = undefined
+      checkoutOptions = { enabled: false }
+    }
+  }
+
+  // SDK Handoff, Rounds Anti-Cheat & $AZC Ledger (M2-BE-01)
+  let sdkRepo: ReturnType<typeof createSdkPostgresRepository> | undefined
+  let sdkOptions: SdkHttpOptions = { enabled: false }
+  if (
+    read('SDK_ENABLED') === 'true' &&
+    databaseUrl &&
+    playerAuthOptions.enabled &&
+    playerAuthOptions.auth
+  ) {
+    try {
+      const sdkTokenSecret = nonEmptyExact(read('SDK_TOKEN_SECRET'))
+      if (!sdkTokenSecret || encoder.encode(sdkTokenSecret).byteLength < 32) {
+        throw new Error('Invalid SDK token secret')
+      }
+      const defaultMinDurationMs = parseOptionalInt(
+        read('SDK_MIN_ROUND_DURATION_MS'),
+        0,
+      )
+      const defaultAzcPerRound = parseOptionalInt(
+        read('SDK_ROUND_AZC_REWARD'),
+        0,
+      )
+      const defaultDailyCap = parseOptionalInt(read('SDK_DAILY_AZC_CAP'), 0)
+      const defaultMaxRoundsPerHour = parseOptionalInt(
+        read('SDK_MAX_ROUNDS_PER_HOUR'),
+        1,
+      )
+      const activePlayerAuth = playerAuthOptions.auth
+      sdkRepo = createSdkPostgresRepository(databaseUrl, {
+        localTest: options.localTest,
+        defaultMinDurationMs,
+        defaultAzcPerRound,
+        defaultDailyCap,
+        defaultMaxRoundsPerHour,
+      })
+      sdkOptions = {
+        enabled: true,
+        repository: sdkRepo,
+        sdkTokenSecret,
+        verifyPlayerToken: async (token: string) => {
+          const session = await activePlayerAuth.session(token)
+          return { wallet: session.wallet, sgtMint: session.sgtMint }
+        },
+      }
+    } catch {
+      await sdkRepo?.close().catch(() => {})
+      sdkRepo = undefined
+      sdkOptions = { enabled: false }
+    }
+  }
+
   const app = createApp(
     environment,
     builderOptions,
@@ -586,6 +707,8 @@ export async function createBuilderRuntime(
     catalogOptions,
     playerAuthOptions,
     adminReviewOptions,
+    checkoutOptions,
+    sdkOptions,
   )
 
   return {
@@ -621,6 +744,8 @@ export async function createBuilderRuntime(
         playerStore?.close(),
         adminRepo?.close(),
         adminSql?.end({ timeout: 5 }),
+        checkoutRepo?.close(),
+        sdkRepo?.close(),
       ])
     },
   }
