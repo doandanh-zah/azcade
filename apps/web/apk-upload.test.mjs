@@ -430,3 +430,84 @@ test('R2 uncertain PUT never auto-retries; clear/401 wipes in-memory state', asy
   await assert.rejects(authFail.c.presign());
   assert.deepEqual(authFail.c.snapshot(), { phase: 'idle', artifact: null });
 });
+
+test('R2 upload reports onProgress via default fetch and browser XHR without leaking auth headers or auto-retrying', async () => {
+  const payload = new Uint8Array(200);
+  const fetchProgress = [];
+  const fetchCase = r2Fixture({
+    onProgress: (p) => fetchProgress.push(p),
+  });
+  await fetchCase.c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+  await fetchCase.c.presign();
+  await fetchCase.c.put();
+  assert.deepEqual(fetchProgress, [
+    { loaded: 0, total: 200, percent: 0 },
+    { loaded: 200, total: 200, percent: 100 },
+  ]);
+
+  const xhrProgress = [];
+  const capturedHeaders = {};
+  let xhrWithCredentials = true;
+  let xhrAttempts = 0;
+  const xhrCase = r2Fixture({
+    xhr: () => {
+      xhrAttempts += 1;
+      return {
+        upload: {},
+        status: 200,
+        responseURL: '',
+        open(method, url) {
+          this.method = method;
+          this.responseURL = url;
+        },
+        set withCredentials(v) {
+          xhrWithCredentials = v;
+        },
+        setRequestHeader(k, v) {
+          capturedHeaders[k] = v;
+        },
+        send() {
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 50, total: 200 });
+          this.upload.onprogress?.({ lengthComputable: true, loaded: 150, total: 200 });
+          this.onload?.();
+        },
+        abort() {},
+      };
+    },
+  });
+  await xhrCase.c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+  await xhrCase.c.presign();
+  await xhrCase.c.put({ onProgress: (p) => xhrProgress.push(p) });
+  assert.equal(xhrAttempts, 1);
+  assert.equal(xhrWithCredentials, false);
+  assert.deepEqual(Object.keys(capturedHeaders).sort(), ['Content-Type', 'x-amz-checksum-sha256']);
+  assert.equal(capturedHeaders.Authorization, undefined);
+  assert.deepEqual(xhrProgress, [
+    { loaded: 0, total: 200, percent: 0 },
+    { loaded: 50, total: 200, percent: 25 },
+    { loaded: 150, total: 200, percent: 75 },
+    { loaded: 200, total: 200, percent: 100 },
+  ]);
+
+  // Uncertain XHR network failure never auto-retries
+  let failAttempts = 0;
+  const xhrFail = r2Fixture({
+    onProgress: () => {},
+    xhr: () => {
+      failAttempts += 1;
+      return {
+        upload: {},
+        open() {},
+        setRequestHeader() {},
+        send() { this.onerror?.(); },
+        abort() {},
+      };
+    },
+  });
+  await xhrFail.c.prepare({ gameId: R2_GAME_ID, revisionId: R2_REVISION_ID, file: new Blob([payload]) });
+  await xhrFail.c.presign();
+  await assert.rejects(xhrFail.c.put(), /requires attention/);
+  assert.equal(xhrFail.c.snapshot().phase, 'uploading-uncertain');
+  await assert.rejects(xhrFail.c.put());
+  assert.equal(failAttempts, 1);
+});

@@ -341,3 +341,14 @@ test('Cloudflare Pages _headers is copied into dist/_headers with expected Cache
   assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
   assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
 });
+
+test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Service tiers and 0% Founding Dev promo', () => {
+  const homeHtml = renderPublic('home');
+  assert.match(homeHtml, /\$0 upfront listing fee/);
+  assert.match(homeHtml, /15% Standard/);
+  assert.match(homeHtml, /85% Dev \/ 15% AZCADE/);
+  assert.match(homeHtml, /30% Full-Service/);
+  assert.match(homeHtml, /70% Dev \/ 30% AZCADE/);
+  assert.match(homeHtml, /0% platform fee for Season 0 Founding Developers/);
+  assert.doesNotMatch(homeHtml, /[\u2013\u2014]/);
+});

@@ -6,6 +6,9 @@ import {
   artifactStatusInfo,
   hasValidPassedArtifact,
   isVerifiedLivePublication,
+  isValidSolanaWallet,
+  derivePipelineStatus,
+  renderPipelineBar,
   renderPricing,
   renderBuilds,
   renderBuildsUploadRef,
@@ -14,6 +17,8 @@ import {
   renderPublication,
   renderSettings,
 } from "./game-workspace-views.mjs";
+
+export { isValidSolanaWallet, derivePipelineStatus };
 
 const normalize = (value) =>
   String(value ?? "")
@@ -201,6 +206,7 @@ function renderOverview({
   detailsComplete,
   artworkComplete,
   readonly,
+  apkUpload,
 }) {
   const metadata = revision.metadata;
   const artifact = revision.artifact;
@@ -229,6 +235,7 @@ function renderOverview({
         ${button("Edit store listing", "listing", { disabled: readonly, primary: true })}
       </div>
     </div>
+    ${renderPipelineBar({ revision, publishedRevision, liveUnverified, apkUpload })}
     <p class="gw-eyebrow">Release checklist for Revision ${escape(revision.id)}</p>
     <div class="gw-list">
       <div class="gw-row">
@@ -570,6 +577,7 @@ export function renderGameWorkspace({
   artOpen = false,
   ownerWallet = "",
   apkUpload = null,
+  pricing = null,
 }) {
   const activeView =
     artOpen && section === "listing"
@@ -631,7 +639,7 @@ export function renderGameWorkspace({
       pending,
       saveState,
     });
-  else if (activeView === "pricing") body = renderPricing();
+  else if (activeView === "pricing") body = renderPricing({ pricing });
   else if (activeView === "builds")
     body = renderBuilds({
       revision,
@@ -643,7 +651,7 @@ export function renderGameWorkspace({
   else if (activeView === "builds-upload") body = renderBuildsUploadRef();
   else if (activeView === "builds-security")
     body = renderBuildsSecurityRef({ revision });
-  else if (activeView === "sdk") body = renderSdk();
+  else if (activeView === "sdk") body = renderSdk({ game });
   else if (activeView === "preflight")
     body = renderPreflight({
       revision,
@@ -676,6 +684,7 @@ export function renderGameWorkspace({
       detailsComplete,
       artworkComplete,
       readonly,
+      apkUpload,
     });
 
   return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${body}</main></div>`;

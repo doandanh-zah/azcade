@@ -76,7 +76,86 @@ function validArtifact(artifact, status, expectedId, expectedBody) {
   }
   return true;
 }
-export function createR2ApkUpload({ api, fetch: send, allowedOrigins = [], enabled = false,
+function emitProgress(callback, loaded, total) {
+  if (typeof callback !== 'function') return;
+  const safeTotal = Number.isSafeInteger(total) && total > 0 ? total : 0;
+  const safeLoaded = Number.isFinite(loaded) && loaded > 0
+    ? (safeTotal > 0 ? Math.min(Math.round(loaded), safeTotal) : Math.round(loaded))
+    : 0;
+  const percent = safeTotal > 0
+    ? Math.min(100, Math.max(0, Math.round((safeLoaded / safeTotal) * 100)))
+    : 0;
+  try {
+    callback({ loaded: safeLoaded, total: safeTotal, percent });
+  } catch {
+    /* Progress listener errors must not abort or retry an active PUT. */
+  }
+}
+function putWithXhr({ createXhr, url, headers, body, signal, total, onProgress, allowedOrigins }) {
+  return new Promise((resolve, reject) => {
+    let xhr;
+    try {
+      xhr = createXhr();
+    } catch {
+      reject({ kind: 'uncertain' });
+      return;
+    }
+    let settled = false;
+    const finish = (fn, value) => {
+      if (settled) return;
+      settled = true;
+      if (signal && typeof signal.removeEventListener === 'function') {
+        signal.removeEventListener('abort', onAbort);
+      }
+      fn(value);
+    };
+    const onAbort = () => {
+      try { xhr.abort(); } catch { /* Ignore abort errors. */ }
+      finish(reject, { kind: 'uncertain' });
+    };
+    if (signal?.aborted) {
+      finish(reject, { kind: 'uncertain' });
+      return;
+    }
+    if (signal && typeof signal.addEventListener === 'function') {
+      signal.addEventListener('abort', onAbort, { once: true });
+    }
+    try {
+      xhr.open('PUT', url, true);
+      xhr.withCredentials = false;
+      // Strict 3-header allowlist: browsers manage Content-Length automatically for Blob bodies.
+      xhr.setRequestHeader('Content-Type', headers['Content-Type']);
+      xhr.setRequestHeader('x-amz-checksum-sha256', headers['x-amz-checksum-sha256']);
+      if (xhr.upload && typeof onProgress === 'function') {
+        xhr.upload.onprogress = (event) => {
+          const eventTotal = event?.lengthComputable && event.total > 0 ? event.total : total;
+          emitProgress(onProgress, event?.loaded ?? 0, eventTotal);
+        };
+      }
+      xhr.onerror = () => finish(reject, { kind: 'uncertain' });
+      xhr.onabort = () => finish(reject, { kind: 'uncertain' });
+      xhr.ontimeout = () => finish(reject, { kind: 'uncertain' });
+      xhr.onload = () => {
+        if (typeof xhr.responseURL === 'string' && xhr.responseURL) {
+          if (!validHttpsUploadUrl(xhr.responseURL, allowedOrigins)) {
+            finish(reject, { kind: 'uncertain' });
+            return;
+          }
+        }
+        const status = Number(xhr.status) || 0;
+        const ok = status >= 200 && status < 300;
+        if (ok) emitProgress(onProgress, total, total);
+        finish(resolve, { ok, status });
+      };
+      emitProgress(onProgress, 0, total);
+      xhr.send(body);
+    } catch {
+      finish(reject, { kind: 'uncertain' });
+    }
+  });
+}
+export function createR2ApkUpload({ api, fetch: send, xhr: createXhr = null, onProgress = null,
+  allowedOrigins = [], enabled = false,
   now = Date.now, digest = bytes => crypto.subtle.digest('SHA-256', bytes) }) {
   let epoch = 0, busy = false, owner = null, attempt = null, grant = null, bytes = null;
   let state = { phase: 'idle', artifact: null }, abort = new AbortController();
@@ -155,22 +234,38 @@ export function createR2ApkUpload({ api, fetch: send, allowedOrigins = [], enabl
         state.objectKey = grant.objectKey;
       });
     },
-    put() {
+    put({ onProgress: callProgress } = {}) {
       return run('uploading', async check => {
         if (!grant || attempt.uploaded || state.artifact || Date.parse(grant.expiresAt) <= now())
           throw Error('Grant unavailable');
         if (attempt.putStarted) throw Error('PUT already attempted');
         attempt.putStarted = true;
+        const progressCb = typeof callProgress === 'function' ? callProgress : onProgress;
         let result;
         try {
-          result = await send(grant.uploadUrl, {
-            method: 'PUT',
-            credentials: 'omit',
-            redirect: 'error',
-            headers: { ...grant.headers },
-            body: bytes,
-            signal: abort.signal,
-          });
+          if (typeof createXhr === 'function' && typeof progressCb === 'function') {
+            result = await putWithXhr({
+              createXhr,
+              url: grant.uploadUrl,
+              headers: { ...grant.headers },
+              body: bytes,
+              signal: abort.signal,
+              total: attempt.byteLength,
+              onProgress: progressCb,
+              allowedOrigins,
+            });
+          } else {
+            emitProgress(progressCb, 0, attempt.byteLength);
+            result = await send(grant.uploadUrl, {
+              method: 'PUT',
+              credentials: 'omit',
+              redirect: 'error',
+              headers: { ...grant.headers },
+              body: bytes,
+              signal: abort.signal,
+            });
+            if (result?.ok) emitProgress(progressCb, attempt.byteLength, attempt.byteLength);
+          }
         } catch { throw { kind: 'uncertain' }; }
         check();
         if (!result.ok) throw { status: result.status };
