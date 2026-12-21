@@ -561,3 +561,7 @@ test('SDK Quickstart panel exposes copyable GameID, 3-line C# snippet copy, and 
   assert.match(html, />Copy snippet<\/button>/);
   assert.doesNotMatch(html, /[\u2013\u2014]/);
 });
+
+test('revenue escapes server values and constructs safe devnet receipt links',async()=>{
+ const {renderPricing}=await import('./game-workspace-views.mjs');const html=renderPricing({revenue:{status:'ready',data:{publishingTier:'<script>bad</script>',feeBps:1500,payoutWallet:'<img src=x>',totals:{salesCount:1,byCurrency:{}},receipts:[{txSignature:'1'.repeat(64),solscanUrl:'javascript:evil',currency:'USDC',totalBaseUnits:'100',devBaseUnits:'85',platformBaseUnits:'15'}]}}});assert.match(html,/solscan.io\/tx\/1+\?cluster=devnet/);assert.doesNotMatch(html,/<script>|<img src=x>|javascript:evil/);assert.match(html,/Total 100, Dev 85, Platform 15/);
+});

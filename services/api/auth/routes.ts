@@ -1,4 +1,5 @@
 import type { Context, Hono } from 'hono'
+import type { PlayerAzcSummary } from '../sdk/postgres.ts'
 import type { BuilderRuntime } from '../builder/auth/routes.ts'
 import { AuthError, type createAuth } from './core.ts'
 import {
@@ -10,12 +11,14 @@ export interface PlayerAuthHttpOptions {
   enabled: boolean
   auth?: Awaited<ReturnType<typeof createAuth>>
   profiles?: PlayerProfileStore
+  getAzcSummary?: (sgtMint: string | null) => Promise<PlayerAzcSummary>
 }
 
 type ActivePlayerAuthOptions = {
   enabled: true
   auth: Awaited<ReturnType<typeof createAuth>>
   profiles: PlayerProfileStore
+  getAzcSummary?: (sgtMint: string | null) => Promise<PlayerAzcSummary>
 }
 
 type ErrorStatus = 400 | 401 | 403 | 409 | 500 | 503
@@ -220,11 +223,9 @@ export function installPlayerAuthRoutes(
           wallet: session.wallet,
           seekerVerified: session.sgtMint !== null,
           displayName: profile.displayName,
-          azc: {
-            balance: 0,
-            earnedToday: 0,
-            dailyCap: null,
-          },
+          azc: options.getAzcSummary
+            ? await options.getAzcSummary(session.sgtMint)
+            : { balance: 0, earnedToday: 0, dailyCap: null },
           rank: null,
           pixelsSprayed: 0,
           hasSeasonPass: false,

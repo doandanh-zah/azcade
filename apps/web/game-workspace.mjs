@@ -578,6 +578,7 @@ export function renderGameWorkspace({
   ownerWallet = "",
   apkUpload = null,
   pricing = null,
+  revenue = null,
 }) {
   const activeView =
     artOpen && section === "listing"
@@ -639,7 +640,7 @@ export function renderGameWorkspace({
       pending,
       saveState,
     });
-  else if (activeView === "pricing") body = renderPricing({ pricing });
+  else if (activeView === "pricing") body = renderPricing({ pricing, revenue });
   else if (activeView === "builds")
     body = renderBuilds({
       revision,

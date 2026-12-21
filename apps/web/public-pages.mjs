@@ -111,6 +111,10 @@ export async function fetchPublicCatalog({
     .map((item) => ({
       id: typeof item.id === 'string' ? item.id : '',
       name: item.name.trim(),
+      azcPerRound: (() => {
+        const value = Object.hasOwn(item, 'azcPerRound') ? item.azcPerRound : item.paintPerRound;
+        return Number.isSafeInteger(value) && value >= 0 ? value : null;
+      })(),
       maker: typeof item.maker === 'string' && item.maker.trim() ? item.maker.trim() : null,
       category: typeof item.category === 'string' ? item.category : '',
       description: typeof item.description === 'string' ? item.description.trim() : '',
