@@ -255,3 +255,69 @@ Deno.test('headObject inspects R2 HEAD response and handles 404', async () => {
   )
   assert(!missing.exists && missing.contentLength === null, '404 means missing')
 })
+
+Deno.test('single credential presentation wrappers sign identically to raw hex values', async () => {
+  const raw = {
+    ...SYNTHETIC_CONFIG,
+    accessKeyId: 'a'.repeat(32),
+    secretAccessKey: 'b'.repeat(64),
+  }
+  const input = {
+    objectKey: buildObjectKey(GAME_ID, REVISION_ID, EMPTY_SHA256),
+    byteLength: 42,
+    sha256: EMPTY_SHA256,
+    now: new Date('2026-12-21T00:00:00Z'),
+  }
+  const expected = await createR2Signer(raw).presignPut(input)
+  for (
+    const config of [
+      { ...raw, accessKeyId: `<${raw.accessKeyId}>` },
+      { ...raw, secretAccessKey: `<${raw.secretAccessKey}>` },
+      {
+        ...raw,
+        accessKeyId: `<${raw.accessKeyId}>`,
+        secretAccessKey: `<${raw.secretAccessKey}>`,
+      },
+    ]
+  ) {
+    const actual = await createR2Signer(config).presignPut(input)
+    assert(
+      JSON.stringify(actual) === JSON.stringify(expected),
+      'Normalized signing must equal raw signing',
+    )
+  }
+})
+
+Deno.test('credential normalization rejects ambiguous delimiters without disclosing inputs', () => {
+  for (const field of ['accessKeyId', 'secretAccessKey'] as const) {
+    const length = field === 'accessKeyId' ? 32 : 64
+    for (
+      const value of [
+        `<${'a'.repeat(length)}`,
+        `${'a'.repeat(length)}>`,
+        `<<${'a'.repeat(length)}>>`,
+        `<${'a'.repeat(length - 1)}>`,
+        `<${'a'.repeat(length + 1)}>`,
+        '<placeholder>',
+        `<${'a'.repeat(length - 1)}g>`,
+        `<${'a'.repeat(length - 1)}\n>`,
+        `<${'a'.repeat(length - 1)}\u0000>`,
+        'opaque<value>suffix',
+        `\n<${'a'.repeat(length)}>`,
+        `opaque\nvalue`,
+      ]
+    ) {
+      let error: unknown
+      try {
+        createR2Signer({ ...SYNTHETIC_CONFIG, [field]: value })
+      } catch (caught) {
+        error = caught
+      }
+      assert(
+        error instanceof R2ConfigError,
+        'Malformed presentation must fail closed',
+      )
+      assert(!error.message.includes(value), 'Error must not echo credential')
+    }
+  }
+})

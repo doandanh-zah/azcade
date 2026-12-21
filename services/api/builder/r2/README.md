@@ -16,6 +16,14 @@ Set these on the Supabase Edge Function deployment (never commit real values):
 | `R2_BUCKET_NAME`       |   Yes    | Target Cloudflare R2 bucket name (lowercase alphanumeric and hyphens)                |
 | `R2_PUBLIC_BASE_URL`   |    No    | Optional custom HTTPS domain for public APK downloads (no query/hash/trailing slash) |
 
+Store the raw Access Key ID and Secret Access Key without presentation delimiters.
+For compatibility with copied configuration, exactly one outer `<...>` pair is
+removed only around a complete 32-hex Access Key ID or 64-hex Secret Access Key.
+Other angle-delimited, nested, incomplete or placeholder values fail closed.
+Already unwrapped credentials retain their existing validation. This does not
+prove credentials are active or authorized; successful R2 responses are still required.
+No credential value is logged.
+
 Missing or malformed config fails closed at startup or request time
 (`503 R2_NOT_CONFIGURED`).
 
