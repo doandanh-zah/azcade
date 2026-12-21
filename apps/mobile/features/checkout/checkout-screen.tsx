@@ -6,7 +6,7 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Icon } from '@/components/ui/icon'
 import { LeanAction, LeanPage, LeanPanel, lean } from '@/components/ui/lean'
 import { Text } from '@/components/ui/text'
-import { getAuthToken } from '@/features/data/auth-token'
+import { getAuthSessionId } from '@/features/data/auth-token'
 import { isClientError } from '@/features/data/client-error'
 import { displayAmount } from '@/features/profile/purchase'
 import { colors, spacing } from '@/theme'
@@ -39,18 +39,11 @@ function errorMessage(error: unknown, fallback: string): string {
 // Retain uncertain submissions across sheet remounts in this signed-in app session.
 const pendingAttempts = new Map<string, { quote: CheckoutQuote; signature: string }>()
 let nextAttempt = 0
-let lastSessionToken: string | null = null
-let authSession = 0
 
 export function CheckoutScreen() {
   const params = useLocalSearchParams<{ gameSlug?: string; quoteId?: string; returnUrl?: string }>()
   const wallet = useSeekerWallet()
-  const token = getAuthToken()
-  if (token !== lastSessionToken) {
-    lastSessionToken = token
-    authSession += 1
-  }
-  const identity = `${wallet.account?.address ?? ''}:${authSession}`
+  const identity = `${wallet.account?.address ?? ''}:${getAuthSessionId()}`
   const routeKey = JSON.stringify([params.gameSlug, params.returnUrl, params.quoteId, identity])
   return <CheckoutAttempt key={routeKey} attemptKey={routeKey} />
 }
