@@ -54,7 +54,7 @@ function buildSgtMintBase64(mint: string, group: string): string {
   view.setBigUint64(36, 1n, true)
   bytes[45] = 1
   bytes[165] = 1
-  view.setUint16(166, 22, true)
+  view.setUint16(166, 23, true)
   view.setUint16(168, 72, true)
   bytes.set(decodeBase58(mint), 170)
   bytes.set(decodeBase58(group), 202)

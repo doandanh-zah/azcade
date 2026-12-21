@@ -234,7 +234,12 @@ function validSgtMintBase64(
         ),
       },
       {
+        // Canonical GroupMemberPointer is 64 bytes and is not membership data.
         type: 22,
+        data: buildMetadataPointerData(SGT_GROUP_AUTHORITY, mint),
+      },
+      {
+        type: 23,
         data: buildTokenGroupMemberData(
           mint,
           options.group ?? SGT_COLLECTION_MINT,
@@ -503,6 +508,26 @@ Deno.test('verifySgt returns null for ineligible token accounts and invalid Toke
       expectMintCall: false,
     },
     {
+      name: 'canonical type22 pointer without type23 membership',
+      tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
+      mintAccounts: [mintAccountValue(buildToken2022MintBase64({
+        extensions: [{
+          type: 22,
+          data: buildMetadataPointerData(SGT_GROUP_AUTHORITY, SGT_MINT),
+        }],
+      }))],
+    },
+    {
+      name: 'membership bytes mislabeled as type22 pointer',
+      tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
+      mintAccounts: [mintAccountValue(buildToken2022MintBase64({
+        extensions: [{
+          type: 22,
+          data: buildTokenGroupMemberData(SGT_MINT, SGT_COLLECTION_MINT),
+        }],
+      }))],
+    },
+    {
       name: 'wrong TokenGroupMember group pubkey',
       tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
       mintAccounts: [
@@ -556,7 +581,7 @@ Deno.test('verifySgt returns null for ineligible token accounts and invalid Toke
             mintAuthority: SGT_GROUP_AUTHORITY,
             extensions: [
               {
-                type: 22,
+                type: 23,
                 data: buildTokenGroupMemberData(
                   SGT_MINT,
                   SGT_COLLECTION_MINT,
