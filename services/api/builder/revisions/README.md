@@ -232,3 +232,16 @@ The sole canonical portal is `https://azcade.zahdoan.space`, SIWS domain
 require fresh wallet login. Existing builder IDs, games, revisions, receipts and
 ownership remain unchanged; this migration rotates no signing secret or provider
 root and grants no admin capability. Explicit settings still take precedence.
+
+## R2 manual-review submission (#410)
+
+The existing `POST /v1/dev/games/:id/submit` accepts exactly `{revisionId}` with
+Builder auth, current strong revision If-Match and Idempotency-Key. The owned
+game, revision, approved artwork and bound confirmed storage are checked inside
+one transaction; metadata stays subject to `validateSubmission`. A scoped SQL
+helper locks the artifact after game/revision without widening R2 table grants.
+Submission freezes the snapshot, clears only the editable draft pointer, sets
+inReview, versions once and writes one receipt/audit. It does not change the
+previous live pointer, claim a scan pass or grant Admin approval. Identical
+authorized retries replay before stale-tag rejection. Apply migration
+`20261221050000` after the #408 foundation and before runtime deployment.

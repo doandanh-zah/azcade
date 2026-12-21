@@ -18,6 +18,7 @@ import {
   type ReviewHistory,
   type Revision,
   THEME_KEYS,
+  validateSubmission,
 } from './model.ts'
 
 type Tx = postgres.TransactionSql
@@ -461,6 +462,65 @@ export function createRevisionRepository(
             status: 200,
             result: await projected(tx, r),
             etag: resourceETag('revision', revisionId, Number(r.version)),
+          }
+        },
+      ),
+    submit: (
+      a: VerifiedRevisionActor,
+      id: string,
+      key: string,
+      body: unknown,
+      etag: string | undefined,
+    ) =>
+      mutation(
+        a,
+        `POST /v1/dev/games/${id}/submit`,
+        key,
+        body,
+        id,
+        async (tx, g) => {
+          if (
+            !body || typeof body !== 'object' || Array.isArray(body) ||
+            Object.keys(body).length !== 1 || !('revisionId' in body) ||
+            typeof body.revisionId !== 'string' ||
+            !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+              .test(body.revisionId)
+          ) {
+            throw new ModelError('BAD_REQUEST')
+          }
+          const old = await row(tx, id, body.revisionId)
+          requireETag(etag, 'revision', body.revisionId, Number(old.version))
+          if (
+            old.submitted_at !== null || old.review_state !== 'draft' ||
+            g?.draft_revision_id !== body.revisionId
+          ) {
+            throw new ModelError('CONFLICT')
+          }
+          validateSubmission(
+            old.metadata,
+            await metadataOptions(tx, actorId(a)),
+          )
+          const [bound] =
+            await tx`select * from azcade_builder.lock_revision_r2_artifact(${
+              actorId(a)
+            },${id},${body.revisionId})`
+          if (!bound) throw new ModelError('CONFLICT')
+          const [updated] =
+            await tx`update azcade_builder.revisions set submitted_at=clock_timestamp(),
+          review_state='inReview',version=version+1 where id=${body.revisionId} returning *`
+          await tx`update azcade_builder.games set draft_revision_id=null,updated_at=clock_timestamp() where id=${id}`
+          await audit(tx, a, 'submitRevision', id, body.revisionId)
+          return {
+            status: 200,
+            result: {
+              revisionId: body.revisionId,
+              review: (await reviewHistory(tx, updated)).review,
+            },
+            etag: resourceETag(
+              'revision',
+              body.revisionId,
+              Number(updated.version),
+            ),
           }
         },
       ),
