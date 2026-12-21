@@ -2,7 +2,7 @@
 // Usage: node gen-tokens.mjs  (run from this folder). Never edit tokens.css by hand.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const src = new URL("../../../docs/design/tokens.json", import.meta.url);
+const src = new URL("../docs/design/tokens.json", import.meta.url);
 const tokens = JSON.parse(readFileSync(src, "utf8"));
 const flat = new Map();
 

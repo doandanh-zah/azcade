@@ -44,3 +44,6 @@ Thumbs.db
 
 # agent worktrees
 .claude/worktrees/
+
+# local planning notes, kept out of git
+plans/
