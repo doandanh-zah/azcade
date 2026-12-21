@@ -41,3 +41,5 @@
 ## Frontend validation notes
 
 - #393: repair legacy/Lean token source classification; device and R2 acceptance statuses remain unchanged.
+
+- #412: publish three owner-approved Chill Night artwork files byte-for-byte for R2 integration acceptance; registration and device/publication acceptance remain separate.

@@ -136,3 +136,8 @@ for (const module of ["public-pages.mjs", "admin-console.mjs"]) {
   await writeFile(path, source.replace(/(['"])([a-f0-9]+\.png)\1/g,
     (literal, quote, name) => names.has(name) ? quote + names.get(name) + quote : literal));
 }
+
+await mkdir(resolve(root, "dist/assets/games/chill-night"), { recursive: true });
+for (const file of ["icon.jpg", "key-art.jpg", "screenshot-1.jpg"]) {
+  await cp(resolve(root, "assets/games/chill-night", file), resolve(root, "dist/assets/games/chill-night", file));
+}
