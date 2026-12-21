@@ -55,6 +55,20 @@ namespace AzcadeSdk
             AndroidManifestProcessor.Inject(XDocument.Parse("<manifest><application/></manifest>"), "test-game"));
 
         [Test]
+        public void LinkerCallbackRegistersPackagePreservationFile()
+        {
+            var path = new LinkerProcessor().GenerateAdditionalLinkXmlFile(null, null);
+            var document = XDocument.Load(path);
+            Assert.That(document.Root.Name.LocalName, Is.EqualTo("linker"));
+            Assert.That(document.Descendants("assembly").Any(a =>
+                (string)a.Attribute("fullname") == "Azcade.Runtime" &&
+                (string)a.Attribute("preserve") == "all"), Is.True);
+            Assert.That(document.Descendants("assembly").Any(a =>
+                (string)a.Attribute("fullname") == "Newtonsoft.Json" &&
+                (string)a.Attribute("preserve") == "all"), Is.True);
+        }
+
+        [Test]
         public void ConfigRequiresGameIdentity()
         {
             var config = ScriptableObject.CreateInstance<AzcadeConfig>();

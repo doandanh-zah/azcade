@@ -8,6 +8,8 @@ Use Package Manager > Add package from disk and select this folder's package.jso
 
 Create an AZCADE/Config asset named `AzcadeConfig` inside your game's `Assets/Resources`. Set GameID and GameSlug from the catalog. ApiBaseUrl defaults to the hosted dev API. The public game identity is not a credential. Never add private keys or signing secrets.
 
+The linker callback explicitly registers Runtime/link.xml through IUnityLinkerProcessor because Unity 2022.3 does not automatically discover package link.xml files.
+
 The Android Gradle callback adds `com.azcade.GAME` discovery and `azcade-game://<gameSlug>` VIEW filters to the Unity launcher activity. It replaces its own filters on rebuild, preserves other integrations and rejects `QUERY_ALL_PACKAGES` in generated manifests. Custom launchers without exactly one MAIN/LAUNCHER activity in unityLibrary fail with an actionable build error. Check the final merged APK manifest too: later Gradle dependencies can contribute permissions after this callback.
 
 ## Validation
