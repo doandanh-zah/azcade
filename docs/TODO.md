@@ -28,7 +28,7 @@
 | M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
 | M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372 |
 | M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376 |
-| M2-FE-01 | FE | P1 | IN_REVIEW | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Rewards/Drops tab, $AZC rename & Deep Link Seed Vault Checkout Sheet in PR; awaiting M2-BE-01/02 live endpoints |
+| M2-FE-01 | FE | P1 | IN_REVIEW | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Rewards/Drops baseline #378; api v18 catalog and checkout alignment #380; Seeker E2E pending. Quote-only links and SDK launch intent delivery remain blocked by missing wire/native support |
 
 ## Phase 3: On-chain `$AZC`, Anchor Canvas & SDK v2/v3
 

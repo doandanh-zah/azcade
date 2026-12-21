@@ -39,6 +39,7 @@ export interface Stage1GameSummary {
   publishedRevisionId: string
   versionName: string
   versionCode: number
+  azcPerRound?: OrTbd<number>
   rewardEligible: false
 }
 export interface Stage1GameDetail extends Stage1GameSummary {
@@ -121,6 +122,7 @@ export function toStage1GameSummary(game: CatalogGame): Stage1GameSummary {
     publishedRevisionId: game.publishedRevisionId,
     versionName: game.launch.versionName,
     versionCode: game.launch.versionCode,
+    azcPerRound: game.azcPerRound ?? TBD,
     rewardEligible: false as const,
   }
 }
@@ -134,6 +136,7 @@ export function toStage1GameDetail(game: CatalogGame): Stage1GameDetail {
     sha256: game.launch.sha256,
     signingCertificateSha256: game.launch.signingCertificateSha256,
     artifactId: game.launch.destination.artifactId,
+    azcPerRound: game.azcPerRound ?? TBD,
     rewardEligible: false as const,
   }
 }

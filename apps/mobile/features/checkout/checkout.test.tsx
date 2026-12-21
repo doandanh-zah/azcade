@@ -9,6 +9,7 @@ import { buildReturnUrl, validateQuoteId, validateReturnUrl } from './checkout-v
 
 const { params, routerMock, walletMock } = vi.hoisted(() => ({
   params: {
+    gameSlug: 'comet-courier',
     quoteId: 'quote_123' as string | undefined,
     returnUrl: 'cometgame://checkout-result' as string | undefined,
   },
@@ -33,15 +34,18 @@ vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 
 const SAMPLE_QUOTE = {
   quoteId: 'quote_123',
-  itemTitle: 'Starter Booster Pack',
-  gameName: 'Comet Courier',
-  currency: 'USDC' as const,
-  amount: '1500000',
-  devSharePct: 85,
-  platformFeePct: 15,
-  recipientSummary: 'Orbit Studio (85%) + AZCADE (15%)',
-  serializedTransaction: 'AQIDBA==',
+  gameId: 'Comet Courier',
+  currency: 'USDC',
+  totalBaseUnits: '1500000',
+  devBaseUnits: '1275000',
+  platformBaseUnits: '225000',
+  feeBps: 1500,
+  publishingTier: 'standard_15',
+  devWallet: 'Orbit Studio',
+  treasuryWallet: 'Treasury',
+  expiresAt: '2099-01-01T00:00:00Z',
 }
+const BUILD = { quoteId: 'quote_123', transaction: 'AQIDBA==' }
 
 function renderCheckout() {
   return render(
@@ -125,6 +129,7 @@ describe('CheckoutScreen', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify(SAMPLE_QUOTE), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(BUILD), { status: 200 }))
       .mockResolvedValueOnce(
         new Response(JSON.stringify({ status: 'confirmed', quoteId: 'quote_123', txSignature: '5TxSigVerified' }), {
           status: 200,
@@ -134,17 +139,24 @@ describe('CheckoutScreen', () => {
     walletMock.signAndSendSerializedTransaction.mockResolvedValueOnce('5TxSigVerified')
 
     const screen = await renderCheckout()
-    expect(await screen.findByText('Starter Booster Pack')).toBeTruthy()
+    expect(await screen.findByText('Game purchase')).toBeTruthy()
     expect(screen.getByText('Comet Courier')).toBeTruthy()
     expect(screen.getByText('1.5 USDC')).toBeTruthy()
     expect(screen.getByText('85% Dev / 15% AZCADE')).toBeTruthy()
-    expect(screen.getByText('Orbit Studio (85%) + AZCADE (15%)')).toBeTruthy()
+    expect(screen.getByText('Orbit Studio')).toBeTruthy()
 
     await fireEvent.press(screen.getByRole('button', { name: 'Approve with Seed Vault' }))
 
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1))
     expect(walletMock.signAndSendSerializedTransaction).toHaveBeenCalledTimes(1)
-    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/v1/checkout/quotes/quote_123/confirm')
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/v1/checkout/quote')
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toEqual({ gameSlug: 'comet-courier' })
+    expect(String(fetchMock.mock.calls[1]?.[0])).toContain('/v1/checkout/build-tx')
+    expect(String(fetchMock.mock.calls[2]?.[0])).toContain('/v1/checkout/confirm')
+    expect(JSON.parse(String(fetchMock.mock.calls[2]?.[1]?.body))).toEqual({
+      quoteId: 'quote_123',
+      txSignature: '5TxSigVerified',
+    })
     const openedUrl = new URL(vi.mocked(Linking.openURL).mock.calls[0]![0])
     expect(openedUrl.searchParams.get('status')).toBe('confirmed')
     expect(openedUrl.searchParams.get('quoteId')).toBe('quote_123')
@@ -155,11 +167,12 @@ describe('CheckoutScreen', () => {
     const fetchMock = vi
       .fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify(SAMPLE_QUOTE), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(BUILD), { status: 200 }))
     setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
     walletMock.signAndSendSerializedTransaction.mockRejectedValueOnce(new Error('User cancelled request'))
 
     const screen = await renderCheckout()
-    await screen.findByText('Starter Booster Pack')
+    await screen.findByText('Game purchase')
     await fireEvent.press(screen.getByRole('button', { name: 'Approve with Seed Vault' }))
 
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1))
@@ -185,5 +198,42 @@ describe('CheckoutScreen', () => {
     const openedUrl = new URL(vi.mocked(Linking.openURL).mock.calls[0]![0])
     expect(openedUrl.searchParams.get('status')).toBe('error')
     expect(openedUrl.searchParams.get('quoteId')).toBe('quote_123')
+  })
+})
+
+describe('api v18 unavailable checkout', () => {
+  it('surfaces unconfigured 503 without wallet signing', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify({ error: { code: 'CHECKOUT_NOT_CONFIGURED' } }), { status: 503 }))
+    setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    const screen = await renderCheckout()
+    expect(
+      await screen.findByText('Checkout service unavailable. Any submitted payment still needs confirmation.'),
+    ).toBeTruthy()
+    expect(walletMock.signAndSendSerializedTransaction).not.toHaveBeenCalled()
+  })
+})
+
+describe('uncertain checkout confirmation', () => {
+  it('retries confirmation without signing and sending a second payment', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify(SAMPLE_QUOTE)))
+      .mockResolvedValueOnce(new Response(JSON.stringify(BUILD)))
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 'confirmed', quoteId: 'quote_123', txSignature: 'sig' })),
+      )
+    walletMock.signAndSendSerializedTransaction.mockResolvedValue('sig')
+    setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    const screen = await renderCheckout()
+    await screen.findByText('Game purchase')
+    await fireEvent.press(screen.getByRole('button', { name: 'Approve with Seed Vault' }))
+    await screen.findByText('Network error during checkout. Status may be pending.')
+    await fireEvent.press(screen.getByRole('button', { name: 'Retry confirmation' }))
+    await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1))
+    expect(walletMock.signAndSendSerializedTransaction).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/v1/checkout/confirm')
   })
 })
