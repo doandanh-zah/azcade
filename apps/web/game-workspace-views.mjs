@@ -49,6 +49,37 @@ const isPositiveSafeInteger = (value) =>
 const isSha256Hex = (value) =>
   typeof value === "string" && SHA256_RE.test(value);
 
+export function hasConfirmedR2(artifact) {
+  return Boolean(artifact && typeof artifact === "object" &&
+    isNonEmptyString(artifact.id) && artifact.status === "uploaded" &&
+    isPositiveSafeInteger(artifact.byteLength) && artifact.byteLength <= 512 * 1024 * 1024 &&
+    isSha256Hex(artifact.sha256) && typeof artifact.confirmedAt === "string" &&
+    Number.isFinite(Date.parse(artifact.confirmedAt)));
+}
+
+export function canSubmitR2(revision, game, options) {
+  const m = revision?.metadata;
+  if (!m || !hasConfirmedR2(revision.r2Artifact) || revision.submittedAt !== null ||
+      revision.review?.state !== "draft" || game?.draftRevisionId !== revision.id) return false;
+  const text = value => typeof value === "string" ? value.trim() : "";
+  const approved = (image, kind) => image?.kind === "url" && options?.assets?.some(
+    asset => asset.kind === kind && asset.url === image.url);
+  return Boolean(text(m.name) && [...text(m.name)].length <= 80 && text(m.description) &&
+    [...text(m.description)].length <= 4000 &&
+    (m.maker === null || (text(m.maker) && [...text(m.maker)].length <= 80)) &&
+    options?.categories?.some(c => c.id === m.category) && options?.themeKeys?.includes(m.themeKey) &&
+    approved(m.icon, "icon") && approved(m.keyArt, "keyArt") &&
+    Array.isArray(m.screenshots) && m.screenshots.length >= 1 && m.screenshots.length <= 8 &&
+    new Set(m.screenshots.map(i => i?.url)).size === m.screenshots.length &&
+    m.screenshots.every(i => approved(i, "screenshot")));
+}
+
+export function revisionStorageStatus(revision) {
+  return hasConfirmedR2(revision?.r2Artifact)
+    ? { label: "R2 uploaded", tone: "info" }
+    : artifactStatusInfo(revision?.artifact);
+}
+
 export function hasValidPassedArtifact(artifact) {
   if (!artifact || typeof artifact !== "object") return false;
   return (
@@ -135,7 +166,9 @@ export function derivePipelineStatus({
   const isLive = Boolean(publishedRevision);
 
   let scan;
-  if (isLive || hasValidPassedArtifact(artifact)) {
+  if (hasConfirmedR2(revision?.r2Artifact)) {
+    scan = { id: "scan", label: "R2 upload", state: "done", tone: "info", detail: "Storage confirmed, not scanned" };
+  } else if (isLive || hasValidPassedArtifact(artifact)) {
     scan = { id: "scan", label: "Pending Scan", state: "done", tone: "success", detail: "Scan passed" };
   } else if (artifact?.validationStatus === "failed") {
     scan = { id: "scan", label: "Pending Scan", state: "failed", tone: "danger", detail: "Scan failed" };
@@ -419,7 +452,7 @@ export function renderBuilds({
   apkUpload = null,
 }) {
   const artifact = revision.artifact;
-  const status = artifactStatusInfo(artifact);
+  const status = revisionStorageStatus(revision);
   const rows = [
     [readonly ? "Selected revision" : "Current draft", revision],
     ...(publishedRevision &&
@@ -466,10 +499,11 @@ export function renderBuilds({
       <p class="gw-eyebrow">Revision ${escape(revision.id)} artifact identity</p>
       ${dot(status.label, status.tone)}
     </div>
+    ${hasConfirmedR2(revision.r2Artifact) ? `<dl class="gw-kv"><div><dt>Bytes</dt><dd>${escape(revision.r2Artifact.byteLength)}</dd></div><div><dt>APK SHA-256</dt><dd>${escape(revision.r2Artifact.sha256)}</dd></div></dl><p class="gw-helper">Storage confirmed. Manual Admin review required. No scan result is available.</p>` : ""}
     ${
       artifact
         ? `<dl class="gw-kv">${identityRows.map(([k, v]) => `<div><dt>${escape(k)}</dt><dd>${escape(v)}</dd></div>`).join("")}</dl>`
-        : `<div class="gw-callout"><div><p class="gw-callout-title">No APK attached to this revision</p><p class="gw-callout-desc">${apkUpload?.enabled && !readonly ? "Choose a signed .apk above to upload directly to Cloudflare R2." : "Uploads are unavailable for this view. You can still inspect the revision."}</p></div></div>`
+        : hasConfirmedR2(revision.r2Artifact) ? "" : `<div class="gw-callout"><div><p class="gw-callout-title">No APK attached to this revision</p><p class="gw-callout-desc">${apkUpload?.enabled && !readonly ? "Choose a signed .apk above to upload directly to Cloudflare R2." : "Uploads are unavailable for this view. You can still inspect the revision."}</p></div></div>`
     }
     ${artifact?.validationStatus === "pending" ? `<div class="gw-banner" role="status"><p>APK validation is pending (HTTP 202). Refresh after the server Retry-After window.</p></div>` : ""}
     ${artifact?.validationStatus === "failed" ? `<div class="gw-banner gw-banner-danger" role="status"><p>${artifact.failure?.code === "security" ? "APK security validation failed." : "APK validation failed."} Currently live builds remain unaffected.</p></div>` : ""}
@@ -479,10 +513,10 @@ export function renderBuilds({
         <tbody>
           ${rows
             .map(([label, item]) => {
-              const st = artifactStatusInfo(item.artifact);
+              const st = revisionStorageStatus(item);
               const buildLabel = hasValidPassedArtifact(item.artifact)
                 ? item.artifact.versionName
-                : "No verified build";
+                : hasConfirmedR2(item.r2Artifact) ? "Confirmed R2 bytes" : "No verified build";
               return `<tr><td>${escape(label)} (${escape(item.id)})</td><td class="gw-mono">${escape(buildLabel)}</td><td>${dot(st.label, st.tone)}</td><td>${button("View", `revision:${item.id}`)}</td></tr>`;
             })
             .join("")}

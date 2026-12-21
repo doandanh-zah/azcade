@@ -4,6 +4,9 @@ import {
   dot,
   button,
   artifactStatusInfo,
+  hasConfirmedR2,
+  canSubmitR2,
+  revisionStorageStatus,
   hasValidPassedArtifact,
   isVerifiedLivePublication,
   isValidSolanaWallet,
@@ -210,7 +213,7 @@ function renderOverview({
 }) {
   const metadata = revision.metadata;
   const artifact = revision.artifact;
-  const artStatus = artifactStatusInfo(artifact);
+  const artStatus = revisionStorageStatus(revision);
   const reviewState = revision.review.state;
   const reviewLabel = REVIEW_LABELS[reviewState] ?? reviewState;
   const detailsSummary = detailsComplete
@@ -247,12 +250,12 @@ function renderOverview({
         <div class="gw-row-side">${dot(artworkComplete ? "Selected" : "Incomplete", artworkComplete ? "success" : "warning")}${button("Manage art", "listing", { disabled: readonly })}</div>
       </div>
       <div class="gw-row">
-        <div class="gw-row-main"><p class="gw-row-title">Android APK build</p><p class="gw-row-desc">${artifact ? `Server validation: ${escape(artStatus.label)}` : "Upload activates after pilot storage approval. Drafts still save."}</p></div>
-        <div class="gw-row-side">${dot(artifact ? artStatus.label : "Pilot unavailable", artifact ? artStatus.tone : "warning")}${button("Open Builds", "builds")}</div>
+        <div class="gw-row-main"><p class="gw-row-title">Android APK build</p><p class="gw-row-desc">${hasConfirmedR2(revision.r2Artifact) ? "Storage confirmed. Manual review required." : artifact ? `Server validation: ${escape(artStatus.label)}` : "Upload activates after pilot storage approval. Drafts still save."}</p></div>
+        <div class="gw-row-side">${dot(hasConfirmedR2(revision.r2Artifact) || artifact ? artStatus.label : "Awaiting APK", hasConfirmedR2(revision.r2Artifact) || artifact ? artStatus.tone : "warning")}${button("Open Builds", "builds")}</div>
       </div>
       <div class="gw-row">
-        <div class="gw-row-main"><p class="gw-row-title">Submit for AZCADE review</p><p class="gw-row-desc">${readonly ? "This submitted revision is read only." : "Requires validated APK. Submitting locks this revision as immutable."}</p></div>
-        <div class="gw-row-side">${dot(reviewState === "draft" ? (hasValidPassedArtifact(artifact) ? "Review not submitted" : "Waiting for APK") : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
+        <div class="gw-row-main"><p class="gw-row-title">Submit for AZCADE review</p><p class="gw-row-desc">${readonly ? "This submitted revision is read only." : "Requires confirmed R2 upload and complete listing. Submitting locks this revision."}</p></div>
+        <div class="gw-row-side">${dot(reviewState === "draft" ? (hasConfirmedR2(revision.r2Artifact) || hasValidPassedArtifact(artifact) ? "Review not submitted" : "Waiting for APK") : reviewLabel, REVIEW_TONES[reviewState] ?? "neutral")}${button("Open Review", "review")}</div>
       </div>
     </div>
     <div class="gw-callout">
@@ -389,7 +392,7 @@ function renderListing({
 }
 
 function renderInReviewLocked({ revision }) {
-  const art = artifactStatusInfo(revision.artifact);
+  const art = revisionStorageStatus(revision);
   return `
     <div class="gw-header">
       <div>
@@ -402,7 +405,7 @@ function renderInReviewLocked({ revision }) {
     </div>
     <div class="gw-list">
       <div class="gw-info-row"><div>${dot("1. Draft created & saved", "success")}</div><p class="gw-row-desc">Store listing and approved artwork locked</p></div>
-      <div class="gw-info-row"><div>${dot(hasValidPassedArtifact(revision.artifact) ? "2. APK validated" : "2. APK validation not confirmed", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
+      <div class="gw-info-row"><div>${dot(hasConfirmedR2(revision.r2Artifact) ? "2. R2 storage confirmed, not scanned" : hasValidPassedArtifact(revision.artifact) ? "2. APK validated" : "2. APK validation not confirmed", art.tone)}</div><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "[TBD]")} · ${escape(art.label)}</p></div>
       <div class="gw-info-row"><div>${dot("3. In AZCADE review (Current)", "info")}</div><p class="gw-row-desc">Waiting for AZCADE reviewer decision. Editing is locked until review finishes.</p></div>
       <div class="gw-info-row"><div>${dot("4. AZCADE catalog publication", "neutral")}</div><p class="gw-row-desc">Separate step after review approval. Not started yet.</p></div>
     </div>`;
@@ -414,9 +417,10 @@ function renderPreflight({
   liveUnverified,
   detailsComplete,
   artworkComplete,
+  submitReady,
 }) {
   const metadata = revision.metadata;
-  const art = artifactStatusInfo(revision.artifact);
+  const art = revisionStorageStatus(revision);
   return `
     <button type="button" class="gw-back" data-workspace-action="review">&larr; Back to Revisions &amp; review</button>
     <div class="gw-header">
@@ -428,19 +432,20 @@ function renderPreflight({
     <div class="gw-list">
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Store listing</p><p class="gw-row-desc">${escape(metadata.name || "Untitled")} · ${escape(metadata.category ?? "No category")} · ${[...normalize(metadata.description)].length} chars</p></div><div class="gw-row-side">${dot(detailsComplete ? "Ready" : "Incomplete", detailsComplete ? "success" : "warning")}</div></div>
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Approved artwork</p><p class="gw-row-desc">Icon (1:1), Key art (2:3), and screenshots from approved registry</p></div><div class="gw-row-side">${dot(artworkComplete ? "Ready" : "Incomplete", artworkComplete ? "success" : "warning")}</div></div>
-      <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Validated APK</p><p class="gw-row-desc">${escape(revision.artifact?.packageName ?? "No APK uploaded yet")}</p></div><div class="gw-row-side">${dot(art.label, art.tone)}</div></div>
+      <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Confirmed R2 APK</p><p class="gw-row-desc">${escape(hasConfirmedR2(revision.r2Artifact) ? "Storage confirmed, not scanned" : "No confirmed R2 APK")}</p></div><div class="gw-row-side">${dot(art.label, art.tone)}</div></div>
       <div class="gw-row"><div class="gw-row-main"><p class="gw-row-title">Live version protection</p><p class="gw-row-desc">${publishedRevision ? `Revision ${escape(publishedRevision.id)} stays live on AZCADE during review and until publication succeeds.` : liveUnverified ? "Live catalog status could not be verified from the current pointer and destination." : "No live version exists yet."}</p></div><div class="gw-row-side">${publishedRevision ? dot("Protected", "success") : liveUnverified ? dot("Unverified", "neutral") : dot("No live version", "neutral")}</div></div>
     </div>
     <div class="gw-callout">
-      <p class="gw-callout-desc">Review submission is not active yet. Approval does not automatically publish to AZCADE or Solana dApp Store.</p>
+      <p class="gw-callout-desc">Submission requests manual Admin review. No malware scan is implied. Solana dApp Store approval is separate.</p>
     </div>
     <div class="gw-actions-bar">
       ${button("Cancel", "review")}
-      ${button("Submit revision for review", "submit", { disabled: true, primary: true })}
+      ${button("Submit revision for review", "submit", { disabled: !submitReady, primary: true })}
     </div>`;
 }
 
 function renderReview({
+  submitReady,
   game,
   revision,
   publishedRevision,
@@ -492,7 +497,7 @@ function renderReview({
                 primary: true,
               })
             : state === "draft"
-              ? `${button("Submit pre-flight", "preflight")}${button("Submit for review", "submit", { disabled: true, primary: true })}`
+              ? `${button("Submit pre-flight", "preflight")}${button("Submit for review", "submit", { disabled: !submitReady, primary: true })}`
               : ""
         }
       </div>
@@ -525,6 +530,11 @@ function resolveVerifiedLive({
   publishedRevision,
   livePublication,
 }) {
+  const r2Live = candidate => candidate?.id === game?.publishedRevisionId &&
+    candidate?.gameId === game?.id && candidate?.submittedAt != null &&
+    candidate?.review?.state === "approved" && hasConfirmedR2(candidate.r2Artifact);
+  if (r2Live(publishedRevision)) return publishedRevision;
+  if (r2Live(revision)) return revision;
   if (publishedRevision) {
     const pub = publishedRevision.publication ?? livePublication;
     const primaryOk = isVerifiedLivePublication(game, pub, publishedRevision);
@@ -660,9 +670,11 @@ export function renderGameWorkspace({
       liveUnverified,
       detailsComplete,
       artworkComplete,
+      submitReady: !busy && !locked && !dirty && !pending && !refreshRequired && canSubmitR2(revision, game, options),
     });
   else if (activeView === "review")
     body = renderReview({
+      submitReady: !busy && !locked && !dirty && !pending && !refreshRequired && canSubmitR2(revision, game, options),
       game,
       revision,
       publishedRevision,

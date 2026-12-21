@@ -536,3 +536,31 @@ test('Direct R2 APK upload updates live upload progress via XHR callback and ren
 test('revenue displays live data, honest 503, and discards logout race',async()=>{
  const {model,api}=fixture();api.getGameRevenue=async()=>({data:{publishingTier:'founding_0',feeBps:0,payoutWallet:null,totals:{salesCount:0,byCurrency:{}},receipts:[]}});await model.open('game');model.action('pricing');assert.match(model.render(),/Active publishing tier: founding_0/);assert.match(model.render(),/No confirmed receipts yet/);api.getGameRevenue=async()=>{throw {status:503};};await model.open('game');assert.match(model.render(),/unavailable \(503\)/);assert.doesNotMatch(model.render(),/Confirmed sales: 0/);let done;api.getGameRevenue=()=>new Promise(r=>done=r);const read=model.open('game');await new Promise(r=>setImmediate(r));model.clear();done({data:{payoutWallet:'private'}});await read;assert.doesNotMatch(model.render(),/private/);
 });
+
+const r2 = {id:'r2',status:'uploaded',byteLength:123,sha256:'a'.repeat(64),confirmedAt:'2026-12-21T12:00:00Z'};
+const readyMetadata = {...metadata,description:'A real test description',category:'action',themeKey:'cometCourier',icon:{kind:'url',url:'https://example.com/icon'},keyArt:{kind:'url',url:'https://example.com/key'},screenshots:[{kind:'url',url:'https://example.com/shot'}]};
+const readyOptions = {categories:[{id:'action'}],themeKeys:['cometCourier'],assets:[{kind:'icon',url:'https://example.com/icon'},{kind:'keyArt',url:'https://example.com/key'},{kind:'screenshot',url:'https://example.com/shot'}]};
+function r2Fixture() {
+ const f=fixture(); let current={...revision,gameId:'game',metadata:readyMetadata,r2Artifact:r2};
+ f.api.review=async()=>({data:{review:current.review,decisions:[]}});
+ f.api.metadataOptions=async()=>({data:readyOptions}); f.api.revision=async()=>({data:structuredClone(current),etag:'"revision:1"'});
+ f.api.mutate=async(action,op)=>{ f.calls.push([action,structuredClone(op)]);current={...current,submittedAt:'2026-12-21T13:00:00Z',review:{state:'inReview',feedback:[]}};return {data:{revisionId:current.id,review:current.review}};};
+ return f;
+}
+test('R2 reload shows confirmed storage and submit uses authoritative tag/body then locks',async()=>{
+ const {model,calls}=r2Fixture(); await model.open('game'); await model.action('builds'); assert.match(model.render(),/R2 uploaded/);assert.match(model.render(),/not scanned/);assert.doesNotMatch(model.render(),/Scan passed/);
+ await model.action('preflight'); assert.match(model.render(),/data-workspace-action="submit">/);
+ await model.action('submit'); assert.equal(calls[0][0],'submit');assert.deepEqual(calls[0][1].body,{revisionId:'revision'});assert.equal(calls[0][1].etag,'"revision:1"');assert.equal(model.snapshot().revision.review.state,'inReview');await model.action('submit');assert.equal(calls.length,1);
+});
+test('R2 submit rejects unregistered artwork and locally dirty metadata',async()=>{
+ const f=r2Fixture();f.api.metadataOptions=async()=>({data:{...readyOptions,assets:[]}});await f.model.open('game');await f.model.action('submit');assert.equal(f.calls.length,0);
+ const g=r2Fixture();await g.model.open('game');g.model.capture({...readyMetadata,name:'Unsaved'});await g.model.action('submit');assert.equal(g.calls.length,0);
+});
+test('R2 uncertain submit retry freezes key and ETag and refreshes exact revision',async()=>{
+ const f=r2Fixture();const original=f.api.mutate;let first=true;
+ f.api.mutate=async(a,op)=>{if(first){first=false;f.calls.push([a,structuredClone(op)]);throw Error('offline');}return original(a,op);};
+ await f.model.open('game');await f.model.action('submit');await f.model.action('retry');assert.deepEqual(f.calls[0],f.calls[1]);assert.equal(f.model.snapshot().revision.id,'revision');assert.equal(f.model.snapshot().revision.review.state,'inReview');
+});
+test('R2 submit stale tag stays non-success and requires explicit reload',async()=>{
+ const f=r2Fixture();f.api.mutate=async()=>{throw {status:409};};await f.model.open('game');await f.model.action('submit');assert.equal(f.model.snapshot().revision.review.state,'draft');assert.equal(f.model.snapshot().conflict,true);assert.doesNotMatch(f.model.render(),/earlier write is unconfirmed/);
+});

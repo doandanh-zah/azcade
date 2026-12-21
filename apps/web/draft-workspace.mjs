@@ -1,3 +1,4 @@
+import { canSubmitR2 } from "./game-workspace-views.mjs";
 import { createR2ApkUpload, MAX_APK_BYTES } from "./apk-upload.mjs";
 import {
   draftMetadata,
@@ -351,7 +352,7 @@ export function createDraftWorkspace({
           ? await api.createGame(op.body, op.key)
           : op.type === "successor"
             ? await api.createRevision(op.game, op.body, op.key)
-            : await api.mutate("patch", {
+            : await api.mutate(op.type === "submit" ? "submit" : "patch", {
                 game: op.game,
                 revision: op.revision,
                 body: op.body,
@@ -374,9 +375,9 @@ export function createDraftWorkspace({
     // A successful mutation is final even if the subsequent read fails.
     const gameId = op.type === "create" ? result.data.game.id : op.game;
     const revisionId =
-      op.type === "create" ? result.data.revision.id : result.data.id;
+      op.type === "create" ? result.data.revision.id : op.type === "submit" ? op.revision : result.data.id;
     state.game = { ...state.game, id: gameId };
-    state.revision = op.type === "create" ? result.data.revision : result.data;
+    state.revision = op.type === "create" ? result.data.revision : op.type === "submit" ? state.revision : result.data;
     state.message = "Saved. Refreshing the authoritative revision.";
     await load(gameId, revisionId, guard);
   }
@@ -784,6 +785,14 @@ export function createDraftWorkspace({
         state.createName = "";
         emit();
         return;
+      }
+      if (action === "submit") {
+        if (pending || state.busy || state.refreshRequired ||
+            !metadataEqual(state.revision?.metadata, state.savedMetadata) ||
+            !canSubmitR2(state.revision, state.game, state.options)) return;
+        return run(guard => mutate({ type: "submit", game: state.game.id,
+          revision: state.revision.id, body: { revisionId: state.revision.id },
+          etag: state.etag }, guard));
       }
       if (action === "apk-upload") return uploadApk();
       if (action === "apk-retry-confirm")

@@ -565,3 +565,11 @@ test('SDK Quickstart panel exposes copyable GameID, 3-line C# snippet copy, and 
 test('revenue escapes server values and constructs safe devnet receipt links',async()=>{
  const {renderPricing}=await import('./game-workspace-views.mjs');const html=renderPricing({revenue:{status:'ready',data:{publishingTier:'<script>bad</script>',feeBps:1500,payoutWallet:'<img src=x>',totals:{salesCount:1,byCurrency:{}},receipts:[{txSignature:'1'.repeat(64),solscanUrl:'javascript:evil',currency:'USDC',totalBaseUnits:'100',devBaseUnits:'85',platformBaseUnits:'15'}]}}});assert.match(html,/solscan.io\/tx\/1+\?cluster=devnet/);assert.doesNotMatch(html,/<script>|<img src=x>|javascript:evil/);assert.match(html,/Total 100, Dev 85, Platform 15/);
 });
+
+test('R2 storage predicate rejects malformed confirmation and never grants scan status',async()=>{
+ const {hasConfirmedR2,derivePipelineStatus}=await import('./game-workspace-views.mjs');
+ const a={id:'r2',status:'uploaded',byteLength:1,sha256:'a'.repeat(64),confirmedAt:'2026-12-21T00:00:00Z'};
+ assert.equal(hasConfirmedR2(a),true);
+ for(const change of [{status:'pending'},{byteLength:0},{byteLength:536870913},{confirmedAt:'bad'},{sha256:'wrong'}])assert.equal(hasConfirmedR2({...a,...change}),false);
+ assert.equal(derivePipelineStatus({revision:{r2Artifact:a,review:{state:'approved'}},publishedRevision:{id:'live'}})[0].detail,'Storage confirmed, not scanned');
+});
