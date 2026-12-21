@@ -301,6 +301,17 @@ endpoint is admitted. Submitted metadata and public catalog metadata require
 the submit column; only maker remains nullable. Draft nullability never weakens
 publication validation.
 
+Under Decision 0011, the metadata, game and revision routes below also accept
+Web Builder Privy access JWTs. The server verifies the Privy signature, issuer,
+audience and expiry, resolves the subject to its stable builder identity, and
+checks that binding and expiry again inside each repository transaction.
+Ownership, approved assets, idempotency and audit records use that identity;
+Privy identities are never automatically linked to wallet identities. Existing
+Builder wallet sessions retain their session-row and revocation checks. Player
+and admin tokens are not Builder credentials. These routes require a configured
+Builder verifier, repository and HTTPS portal origin, including in Privy-only
+configurations; disabled or unavailable configuration remains fail-closed.
+
 `POST /v1/dev/games` accepts only `{name}` and creates metadata
 `{name: normalizedName, description:"", maker:null, category:null, themeKey:null,
 icon:null, keyArt:null, screenshots:[]}`. `PATCH` accepts only `{metadata}` and

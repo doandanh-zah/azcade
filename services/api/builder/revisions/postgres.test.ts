@@ -26,7 +26,11 @@ Deno.test({
           new URL(connection).hostname,
         ),
     )
-    const sql = postgres(connection, { prepare: false, onnotice: () => {} })
+    const sql = postgres(connection, {
+      max: 1,
+      prepare: false,
+      onnotice: () => {},
+    })
     let repo = createRevisionRepository(connection, { localTest: true })
     try {
       await sql`drop schema if exists azcade_builder cascade`
