@@ -90,6 +90,10 @@ const SGT_MINT = syntheticPubkey(5)
 const METADATA_ADDR = syntheticPubkey(6)
 const LEGACY_SPL_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA'
 
+// Canonical ExtensionType: GroupMemberPointer=22, TokenGroupMember=23.
+// https://github.com/solana-program/token-2022/blob/b5b7511e5d4f19a6a118b858d83a7fe3b0017b1e/interface/src/extension/mod.rs
+// TokenGroupMember layout: mint[32], group[32], member_number[8].
+// https://github.com/solana-program/token-group/blob/19001a7d03207c711115fca4fb410491b6afa2ea/interface/src/state.rs
 interface TlvEntry {
   type: number
   data: Uint8Array
@@ -235,6 +239,11 @@ function validSgtMintBase64(
       },
       {
         type: 22,
+        // GroupMemberPointer: authority[32], member_address[32].
+        data: buildMetadataPointerData(SGT_GROUP_AUTHORITY, mint),
+      },
+      {
+        type: 23,
         data: buildTokenGroupMemberData(
           mint,
           options.group ?? SGT_COLLECTION_MINT,
@@ -503,6 +512,28 @@ Deno.test('verifySgt returns null for ineligible token accounts and invalid Toke
       expectMintCall: false,
     },
     {
+      name: 'canonical type22 pointer alone is not membership',
+      tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
+      mintAccounts: [mintAccountValue(buildToken2022MintBase64({
+        mintAuthority: SGT_GROUP_AUTHORITY,
+        extensions: [{
+          type: 22,
+          data: buildMetadataPointerData(SGT_GROUP_AUTHORITY, SGT_MINT),
+        }],
+      }))],
+    },
+    {
+      name: 'legacy type22 membership-shaped bytes are not membership',
+      tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
+      mintAccounts: [mintAccountValue(buildToken2022MintBase64({
+        mintAuthority: SGT_GROUP_AUTHORITY,
+        extensions: [{
+          type: 22,
+          data: buildTokenGroupMemberData(SGT_MINT, SGT_COLLECTION_MINT),
+        }],
+      }))],
+    },
+    {
       name: 'wrong TokenGroupMember group pubkey',
       tokenAccounts: [tokenAccountEntry({ mint: SGT_MINT })],
       mintAccounts: [
@@ -556,7 +587,7 @@ Deno.test('verifySgt returns null for ineligible token accounts and invalid Toke
             mintAuthority: SGT_GROUP_AUTHORITY,
             extensions: [
               {
-                type: 22,
+                type: 23,
                 data: buildTokenGroupMemberData(
                   SGT_MINT,
                   SGT_COLLECTION_MINT,
