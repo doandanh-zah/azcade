@@ -23,9 +23,9 @@
 
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| M2-SDK-01 | SDK | P0 | TODO | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Giai quyet Android 11+ Package Visibility |
-| M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
-| M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
+| M2-SDK-01 | SDK | P0 | IN_PROGRESS | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Scaffold #387: package, config, assemblies, linker and manifest tests; Unity/Seeker checks pending |
+| M2-SDK-02 | SDK | P0 | BLOCKED | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | status:needs-spec #390: Lobby login entry, submission envelope, SKU checkout and entitlements |
+| M2-SDK-03 | SDK | P1 | BLOCKED | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Waiting for runtime surface in #390; no simulator or reference integration acceptance yet |
 | M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372; live player AZC summary follow-up #383 |
 | M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376 |
 | M2-FE-01 | FE | P1 | IN_REVIEW | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Rewards/Drops tab, $AZC rename & Deep Link Seed Vault Checkout Sheet in PR; awaiting M2-BE-01/02 live endpoints |

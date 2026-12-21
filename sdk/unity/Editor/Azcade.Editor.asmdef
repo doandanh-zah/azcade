@@ -1,0 +1,10 @@
+{
+  "name": "Azcade.Editor",
+  "rootNamespace": "AzcadeSdk",
+  "references": [
+    "Azcade.Runtime"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}
