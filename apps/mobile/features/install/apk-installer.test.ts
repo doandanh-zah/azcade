@@ -357,7 +357,7 @@ describe('createApkInstaller', () => {
     const games = await installer.queryAzcadeGames()
     expect(games).toHaveLength(1)
     expect(games[0]?.packageName).toBe('com.example.knowngame')
-    expect(await installer.launchGame(games[0]!.packageName)).toBe(true)
+    expect(await installer.launchGame(games[0]!.packageName!)).toBe(true)
     expect(launchPackage).toHaveBeenCalledExactlyOnceWith('com.example.knowngame')
     expect(queryAzcadeGames).toHaveBeenCalledExactlyOnceWith(AZCADE_GAME_INTENT_ACTION)
   })
