@@ -221,3 +221,15 @@ describe('Lean v1 mock removal invariants', () => {
     expect(existsSync(join(mobileRoot, 'assets', 'store'))).toBe(false)
   })
 })
+
+describe('api v18 reward names', () => {
+  it.each([
+    [{ azcPerRound: 7 }, 7],
+    [{ paintPerRound: 4 }, 4],
+    [{ azcPerRound: null, paintPerRound: 4 }, '[TBD]'],
+  ])('maps reward metadata %j', async (metadata, expected) => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(jsonRes([{ ...makeCatalogGame(), ...metadata }]))
+    const api = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock })
+    expect((await api.getGames())[0]?.paintPerRound).toBe(expected)
+  })
+})

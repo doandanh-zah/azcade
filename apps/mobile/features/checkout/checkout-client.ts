@@ -25,7 +25,8 @@ export interface CheckoutConfirmResult {
 }
 
 export interface CheckoutApiClient {
-  getCheckoutQuote(quoteId: string): Promise<CheckoutQuote>
+  getCheckoutQuote(gameSlug: string): Promise<CheckoutQuote>
+  buildCheckoutTransaction(quoteId: string): Promise<string>
   submitCheckoutSignature(quoteId: string, signature: string): Promise<CheckoutConfirmResult>
 }
 
@@ -43,10 +44,6 @@ function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.trim().length > 0
 }
 
-function isValidPct(value: unknown): value is number {
-  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 100
-}
-
 export function formatFeeTier(quote: Pick<CheckoutQuote, 'devSharePct' | 'platformFeePct' | 'feeTierLabel'>): string {
   if (isNonEmptyString(quote.feeTierLabel)) return quote.feeTierLabel.trim()
   if (quote.platformFeePct === 0) return '0% Founding Dev'
@@ -56,46 +53,50 @@ export function formatFeeTier(quote: Pick<CheckoutQuote, 'devSharePct' | 'platfo
 function parseCheckoutQuote(payload: unknown): CheckoutQuote {
   if (!isObject(payload)) throw new ClientError('INTERNAL', 'Invalid checkout quote response.')
   const quoteId = validateQuoteId(typeof payload.quoteId === 'string' ? payload.quoteId : undefined)
-  const currency = payload.currency
+  const units = [payload.totalBaseUnits, payload.devBaseUnits, payload.platformBaseUnits]
   if (
     !quoteId ||
-    !isNonEmptyString(payload.itemTitle) ||
-    !isNonEmptyString(payload.gameName) ||
-    (currency !== 'USDC' && currency !== 'SOL') ||
-    !isNonEmptyString(payload.amount) ||
-    !/^\d+$/.test(payload.amount) ||
-    !isValidPct(payload.devSharePct) ||
-    !isValidPct(payload.platformFeePct) ||
-    payload.devSharePct + payload.platformFeePct !== 100 ||
-    !isNonEmptyString(payload.recipientSummary) ||
-    !isNonEmptyString(payload.serializedTransaction)
+    !isNonEmptyString(payload.gameId) ||
+    (payload.currency !== 'USDC' && payload.currency !== 'SOL') ||
+    !units.every((v) => typeof v === 'string' && /^\d+$/.test(v)) ||
+    typeof payload.feeBps !== 'number' ||
+    !Number.isInteger(payload.feeBps) ||
+    payload.feeBps < 0 ||
+    payload.feeBps > 10000 ||
+    !['founding_0', 'standard_15', 'full_service_30'].includes(String(payload.publishingTier)) ||
+    !isNonEmptyString(payload.devWallet) ||
+    !isNonEmptyString(payload.treasuryWallet) ||
+    !isNonEmptyString(payload.expiresAt) ||
+    !Number.isFinite(Date.parse(payload.expiresAt)) ||
+    Date.parse(payload.expiresAt) <= Date.now() ||
+    BigInt(payload.totalBaseUnits as string) !==
+      BigInt(payload.devBaseUnits as string) + BigInt(payload.platformBaseUnits as string)
   ) {
     throw new ClientError('INTERNAL', 'Invalid checkout quote response.')
   }
   return {
     quoteId,
-    itemTitle: payload.itemTitle.trim(),
-    gameName: payload.gameName.trim(),
-    currency,
-    amount: payload.amount,
-    devSharePct: payload.devSharePct,
-    platformFeePct: payload.platformFeePct,
-    ...(isNonEmptyString(payload.feeTierLabel) ? { feeTierLabel: payload.feeTierLabel.trim() } : {}),
-    recipientSummary: payload.recipientSummary.trim(),
-    serializedTransaction: payload.serializedTransaction.trim(),
-    ...(isNonEmptyString(payload.expiresAt) ? { expiresAt: payload.expiresAt } : {}),
+    itemTitle: 'Game purchase',
+    gameName: payload.gameId,
+    currency: payload.currency,
+    amount: payload.totalBaseUnits as string,
+    platformFeePct: payload.feeBps / 100,
+    devSharePct: 100 - payload.feeBps / 100,
+    recipientSummary: payload.devWallet,
+    serializedTransaction: '',
+    expiresAt: payload.expiresAt,
   }
 }
 
-function parseCheckoutConfirm(
-  payload: unknown,
-  fallbackQuoteId: string,
-  fallbackSignature: string,
-): CheckoutConfirmResult {
-  if (!isObject(payload)) throw new ClientError('INTERNAL', 'Invalid checkout confirmation response.')
-  if (payload.status !== 'confirmed') throw new ClientError('INTERNAL', 'Checkout was not confirmed.')
-  const quoteId = isNonEmptyString(payload.quoteId) ? payload.quoteId : fallbackQuoteId
-  const txSignature = isNonEmptyString(payload.txSignature) ? payload.txSignature : fallbackSignature
+function parseCheckoutConfirm(payload: unknown, quoteId: string, txSignature: string): CheckoutConfirmResult {
+  if (
+    !isObject(payload) ||
+    payload.status !== 'confirmed' ||
+    payload.quoteId !== quoteId ||
+    payload.txSignature !== txSignature
+  ) {
+    throw new ClientError('INTERNAL', 'Invalid checkout confirmation response.')
+  }
   return { status: 'confirmed', quoteId, txSignature }
 }
 
@@ -110,6 +111,8 @@ async function mapCheckoutHttpError(res: Response, unavailableMessage: string): 
       message = body.error.message
     }
   } catch {}
+  if (res.status === 503)
+    return new ClientError('INTERNAL', 'Checkout service unavailable. Any submitted payment still needs confirmation.')
   if (res.status === 400) return new ClientError('BAD_REQUEST', message)
   if (res.status === 401) return new ClientError('UNAUTHORIZED', message)
   if (res.status === 403) return new ClientError('FORBIDDEN', message)
@@ -130,68 +133,48 @@ export function createCheckoutApiClient(options: CheckoutClientOptions = {}): Ch
     return headers
   }
 
+  async function post(path: string, body: object): Promise<unknown> {
+    let res: Response
+    try {
+      res = await fetchFn(new URL(`v1/${path}`, baseUrl).toString(), {
+        method: 'POST',
+        headers: buildHeaders(true),
+        body: JSON.stringify(body),
+        credentials: 'omit',
+        redirect: 'error',
+        cache: 'no-store',
+      })
+    } catch {
+      throw new ClientError('NETWORK', 'Network error during checkout. Status may be pending.')
+    }
+    if (!res.ok)
+      throw await mapCheckoutHttpError(
+        res,
+        'Checkout is not available yet. The checkout service is not live on this environment.',
+      )
+    try {
+      return await res.json()
+    } catch {
+      throw new ClientError('INTERNAL', 'Invalid checkout response.')
+    }
+  }
   return {
-    async getCheckoutQuote(rawQuoteId: string): Promise<CheckoutQuote> {
-      const quoteId = validateQuoteId(rawQuoteId)
-      if (!quoteId) throw new ClientError('BAD_REQUEST', 'Invalid checkout quote ID.')
-      let res: Response
-      try {
-        res = await fetchFn(new URL(`v1/checkout/quotes/${encodeURIComponent(quoteId)}`, baseUrl).toString(), {
-          method: 'GET',
-          headers: buildHeaders(false),
-          credentials: 'omit',
-          redirect: 'error',
-          cache: 'no-store',
-        })
-      } catch {
-        throw new ClientError('NETWORK', 'Network error while loading checkout quote.')
-      }
-      if (!res.ok) {
-        throw await mapCheckoutHttpError(
-          res,
-          'Checkout is not available yet. The checkout service is not live on this environment.',
-        )
-      }
-      let payload: unknown
-      try {
-        payload = await res.json()
-      } catch {
-        throw new ClientError('INTERNAL', 'Invalid checkout quote response.')
-      }
-      return parseCheckoutQuote(payload)
+    async getCheckoutQuote(gameSlug: string): Promise<CheckoutQuote> {
+      if (!gameSlug.trim()) throw new ClientError('BAD_REQUEST', 'Game slug is required.')
+      return parseCheckoutQuote(await post('checkout/quote', { gameSlug }))
     },
-
-    async submitCheckoutSignature(rawQuoteId: string, rawSignature: string): Promise<CheckoutConfirmResult> {
-      const quoteId = validateQuoteId(rawQuoteId)
-      if (!quoteId) throw new ClientError('BAD_REQUEST', 'Invalid checkout quote ID.')
-      const signature = rawSignature.trim()
-      if (!signature) throw new ClientError('BAD_REQUEST', 'Transaction signature is required.')
-      let res: Response
-      try {
-        res = await fetchFn(new URL(`v1/checkout/quotes/${encodeURIComponent(quoteId)}/confirm`, baseUrl).toString(), {
-          method: 'POST',
-          headers: buildHeaders(true),
-          body: JSON.stringify({ signature }),
-          credentials: 'omit',
-          redirect: 'error',
-          cache: 'no-store',
-        })
-      } catch {
-        throw new ClientError('NETWORK', 'Network error while confirming checkout.')
+    async buildCheckoutTransaction(quoteId: string): Promise<string> {
+      if (!validateQuoteId(quoteId)) throw new ClientError('BAD_REQUEST', 'Invalid checkout quote ID.')
+      const result = await post('checkout/build-tx', { quoteId })
+      if (!isObject(result) || result.quoteId !== quoteId || !isNonEmptyString(result.transaction)) {
+        throw new ClientError('INTERNAL', 'Invalid checkout transaction response.')
       }
-      if (!res.ok) {
-        throw await mapCheckoutHttpError(
-          res,
-          'Checkout confirmation is not available yet. The checkout service is not live on this environment.',
-        )
-      }
-      let payload: unknown
-      try {
-        payload = await res.json()
-      } catch {
-        throw new ClientError('INTERNAL', 'Invalid checkout confirmation response.')
-      }
-      return parseCheckoutConfirm(payload, quoteId, signature)
+      return result.transaction
+    },
+    async submitCheckoutSignature(quoteId: string, txSignature: string): Promise<CheckoutConfirmResult> {
+      if (!validateQuoteId(quoteId) || !txSignature.trim())
+        throw new ClientError('BAD_REQUEST', 'Invalid checkout confirmation.')
+      return parseCheckoutConfirm(await post('checkout/confirm', { quoteId, txSignature }), quoteId, txSignature)
     },
   }
 }
@@ -213,4 +196,8 @@ export function getCheckoutQuote(quoteId: string): Promise<CheckoutQuote> {
 
 export function submitCheckoutSignature(quoteId: string, signature: string): Promise<CheckoutConfirmResult> {
   return getCheckoutApiClient().submitCheckoutSignature(quoteId, signature)
+}
+
+export function buildCheckoutTransaction(quoteId: string): Promise<string> {
+  return getCheckoutApiClient().buildCheckoutTransaction(quoteId)
 }

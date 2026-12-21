@@ -99,7 +99,7 @@ function toGame(detail: Stage1GameDetail): Game {
     keyArt: detail.keyArt,
     screenshots: detail.screenshots,
     description: detail.description,
-    paintPerRound: TBD,
+    paintPerRound: detail.azcPerRound ?? TBD,
     price: { kind: 'free' },
     installed: false,
     owned: true,
@@ -155,7 +155,7 @@ function parseCatalogGameDto(value: unknown): Game {
   if (!isObject(price) || price.kind !== 'free') {
     throw new ClientError('INTERNAL', 'Unsupported catalog price.')
   }
-  const paintPerRound = value.paintPerRound
+  const paintPerRound = Object.hasOwn(value, 'azcPerRound') ? value.azcPerRound : value.paintPerRound
   if (paintPerRound !== null && paintPerRound !== undefined && !isNonNegativeInt(paintPerRound)) {
     throw new ClientError('INTERNAL', 'Invalid catalog reward value.')
   }

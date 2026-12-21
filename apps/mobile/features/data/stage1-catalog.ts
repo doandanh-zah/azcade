@@ -23,6 +23,7 @@ export interface CatalogGame {
   description: string
   publishedRevisionId: string
   launch: CatalogLaunch
+  azcPerRound?: number | null
   rewardEligibility: { eligible: false }
 }
 export const MAX_APK_BYTE_LENGTH = 536_870_912
@@ -149,7 +150,12 @@ function parseImage(v: unknown): CatalogUrlImage {
   return { kind: 'url', url: reqHttps(o.url, 'Invalid catalog image URL.') }
 }
 function parseGame(v: unknown): CatalogGame {
-  const g = reqObj(v, K_GAME, 'Invalid catalog game.')
+  if (!isObj(v)) invalid('Invalid catalog game.')
+  const { azcPerRound, paintPerRound, ...base } = v
+  const g: Record<string, unknown> = {
+    ...reqObj(base, K_GAME, 'Invalid catalog game.'),
+    ...(Object.hasOwn(v, 'azcPerRound') ? { azcPerRound } : { paintPerRound }),
+  }
   const maker = g.maker === null ? null : reqStr(g.maker, 'Invalid catalog maker.')
   if (typeof g.category !== 'string' || !CATEGORIES.has(g.category)) invalid('Invalid catalog category.')
   if (typeof g.themeKey !== 'string' || !THEMES.has(g.themeKey)) invalid('Invalid catalog themeKey.')
@@ -163,7 +169,15 @@ function parseGame(v: unknown): CatalogGame {
   const l = reqObj(g.launch, K_LAUNCH, 'Invalid catalog launch.')
   const d = reqObj(l.destination, K_DEST, 'Invalid catalog destination.')
   if (d.kind !== 'azcadeApk' || d.publishedRevisionId !== publishedRevisionId) invalid('Invalid catalog destination.')
+  const reward = Object.hasOwn(g, 'azcPerRound') ? g.azcPerRound : g.paintPerRound
+  if (
+    reward !== undefined &&
+    reward !== null &&
+    (typeof reward !== 'number' || !Number.isSafeInteger(reward) || reward < 0)
+  )
+    invalid('Invalid azcPerRound.')
   return {
+    azcPerRound: typeof reward === 'number' ? reward : null,
     id: reqStr(g.id, 'Invalid game id.'),
     name: reqStr(g.name, 'Invalid game name.'),
     maker,
