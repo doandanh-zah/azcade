@@ -242,7 +242,8 @@ submission object. Null is allowed. SDK must emit compact, finite JSON and apply
 an equivalent conservative preflight byte check; server parsing/reserialization
 is authoritative at the boundary. In addition, the current SQL function checks
 `octet_length(evidence::text) <= 4096` after JSONB normalization, which can add
-spaces/escaping; both checks must pass. The total HTTP body is bounded separately.
+spaces/escaping; both checks must pass. The total HTTP body limit is separately 16,384 UTF-8 bytes
+(`MAX_REQUEST_BODY_BYTES`); larger bodies return `413 PAYLOAD_TOO_LARGE`.
 A compact 4096-byte value is therefore not guaranteed accepted. Until a separate
 backend normalization change is agreed, the SDK must report `BAD_REQUEST` from
 either boundary without claiming an exact usable payload capacity.
@@ -251,7 +252,10 @@ verified gameplay: current Phase 2 checks are shape/size, duration, replay and c
 
 On first submit, snapshot outcome, score, evidence JSON, private nonce and measured
 duration into an immutable internal envelope. Mutating the caller's evidence later
-must not alter retries. Retry the same session and frozen envelope, never recompute
+must not alter retries. A subsequent call for that round with different supplied
+submission data fails locally with `InvalidOperationException`; never silently
+ignore new arguments. An identical retry reuses the frozen envelope.
+Retry the same session and frozen envelope, never recompute
 duration, invent a nonce, start a replacement round or award locally after uncertainty.
 Backend compares parsed JSONB evidence (object order is not significant), outcome,
 score and duration; a conflicting retry returns `422 SESSION_REJECTED`.
@@ -264,7 +268,7 @@ is a current query at replay time, not a guaranteed original balance snapshot.
 | `422 SESSION_REJECTED` | `Rejected`, terminal, no automatic retry or award. |
 | `429 AZC_CAP_REACHED` | `CapReached` with server AZC summary, terminal for this submitted round; do not retry after midnight to seek another award. |
 | `429 RATE_LIMITED` on start | API exception, no automatic start retry; caller waits and makes a deliberate new attempt. No fixed hourly reset timestamp is promised. |
-| `400`, `401`, `403`, `404`, `503` | API exception, no automatic retry. Fix payload/config, obtain fresh auth or report missing session; do not turn into rejection/false/success. |
+| `400`, `401`, `403`, `404`, `413 PAYLOAD_TOO_LARGE`, `503` | `AzcadeApiException`, no automatic retry. Fix payload/config, obtain fresh auth or report missing session; do not turn into rejection/false/success. |
 | Network failure, timeout, `500` after submit | Unknown outcome. Keep frozen envelope in memory and permit explicit identical retry. Proposed optional retry: at most two retries with 1s then 2s exponential delays plus random jitter up to 250ms, respecting cancellation. No infinite retries. |
 
 Start/exchange are non-idempotent and must not be automatically retried after an
