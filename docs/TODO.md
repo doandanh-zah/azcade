@@ -45,3 +45,4 @@
 - #412: publish three owner-approved Chill Night artwork files byte-for-byte for R2 integration acceptance; registration and device/publication acceptance remain separate.
 
 - #416: unversioned web modules and bundle CSS require revalidation after deploy; built-header check rejects stale module policies. Immutable asset caching is unchanged.
+- #418: compare Builder metadata by JSON object values, preserving screenshot array order, so unchanged JSONB field ordering cannot block review submission.
