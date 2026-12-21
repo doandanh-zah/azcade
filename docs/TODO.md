@@ -17,7 +17,7 @@
 | M1-FE-02 | FE | P0 | IN_REVIEW | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Transport #339/#346 and Privy modal #361 merged; #381 wires live revenue and catalog azcPerRound; live revenue acceptance pending backend checkout configuration and confirmed receipts |
 | M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Merged in PR #342; awaiting live BE dev env acceptance |
 | M1-FE-04 | FE | P0 | IN_REVIEW | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | Baseline #333; compact redesign and blue actions in #366; Seeker acceptance pending |
-| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Baseline #343; installer UI updated in #366; native `AzcadePackageInstallerModule.kt`, Expo config plugin, and Install Unknown Apps guide added in #368; Seeker live acceptance pending |
+| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Baseline #343; installer UI updated in #366; native `AzcadePackageInstallerModule.kt`, Expo config plugin, and Install Unknown Apps guide added in #368; Seeker live acceptance pending; tiny offline installation QA fixture tracked in #389 |
 
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 
