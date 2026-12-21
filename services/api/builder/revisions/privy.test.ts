@@ -145,6 +145,32 @@ Deno.test({
           'Idempotency-Key': 'other-patch-399',
         })).status === 403,
       )
+      assert(data.revision.r2Artifact === null)
+      const digest = 'a'.repeat(64)
+      const key = `apks/${data.game.id}/${data.revision.id}/${digest}.apk`
+      const [upload] = await sql`select * from azcade_builder.create_r2_upload(
+        ${data.game.ownerId},${data.game.id},${data.revision.id},${key},32,${digest})`
+      await sql`select * from azcade_builder.confirm_r2_upload(${data.game.ownerId},${upload.id})`
+      const projected = await request(revisionPath, first)
+      const current = await projected.json()
+      assert(
+        current.r2Artifact.id === upload.id &&
+          current.r2Artifact.status === 'uploaded',
+      )
+      assert(
+        current.r2Artifact.sha256 === digest &&
+          current.r2Artifact.byteLength === 32,
+      )
+      assert(current.artifact === null && current.version === 3)
+      assert(projected.headers.get('ETag') !== changed.headers.get('ETag'))
+      await sql`select * from azcade_builder.confirm_r2_upload(${data.game.ownerId},${upload.id})`
+      assert(
+        (await request(revisionPath, first)).headers.get('ETag') ===
+          projected.headers.get('ETag'),
+      )
+      const list =
+        await (await request(`games/${data.game.id}/revisions`, first)).json()
+      assert(list[0].r2Artifact.id === upload.id)
       for (
         const invalid of [
           'malformed',

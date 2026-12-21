@@ -54,6 +54,13 @@ export type Publication = {
   updatedAt: string
   failure: Failure | null
 }
+export type RevisionR2Artifact = {
+  id: string
+  byteLength: number
+  sha256: string
+  status: 'uploaded'
+  confirmedAt: string
+}
 export type Revision = {
   id: string
   gameId: string
@@ -61,6 +68,7 @@ export type Revision = {
   version: number
   metadata: DraftMetadata
   artifact: Artifact | null
+  r2Artifact: RevisionR2Artifact | null
   review: Review
   publication: Publication | null
   submittedAt: string | null
