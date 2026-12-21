@@ -682,6 +682,9 @@ export async function createBuilderRuntime(
         defaultDailyCap,
         defaultMaxRoundsPerHour,
       })
+      const activeSdkRepo = sdkRepo
+      playerAuthOptions.getAzcSummary = (sgtMint) =>
+        activeSdkRepo.getPlayerAzcSummary(sgtMint)
       sdkOptions = {
         enabled: true,
         repository: sdkRepo,

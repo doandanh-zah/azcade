@@ -371,3 +371,36 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   )
   assert(await verifyAdminJwt(wrongAlg, key, now) === null)
 })
+
+Deno.test('SDK bootstrap activates routes only with complete configuration', async () => {
+  for (const mode of ['active', 'disabled', 'invalid-secret']) {
+    const env: Record<string, string> = {
+      SOLANA_CLUSTER: 'devnet',
+      SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:5432/azcade',
+      PLAYER_AUTH_ENABLED: 'true',
+      PLAYER_SIWS_DOMAIN: 'play.example.invalid',
+      PLAYER_SIWS_URI: 'https://play.example.invalid/auth',
+      PLAYER_SESSION_SECRET: 'p'.repeat(48),
+      HELIUS_MAINNET_RPC_URL: 'https://mainnet.helius-rpc.example.invalid',
+      SGT_COLLECTION_MINT: '11111111111111111111111111111111',
+      SDK_ENABLED: mode === 'disabled' ? 'false' : 'true',
+      SDK_TOKEN_SECRET: mode === 'invalid-secret' ? 'short' : 's'.repeat(48),
+      SDK_DAILY_AZC_CAP: '500',
+    }
+    const runtime = await createBuilderRuntime((key) => env[key], {
+      localTest: true,
+    })
+    try {
+      const response = await runtime.fetch(
+        new Request('http://localhost/api/v1/sdk/rounds/start', {
+          method: 'POST',
+        }),
+      )
+      assert(response.status === (mode === 'active' ? 401 : 503))
+      const me = await runtime.fetch(new Request('http://localhost/api/v1/me'))
+      assert(me.status === 401, 'SDK configuration must preserve player auth')
+    } finally {
+      await runtime.close()
+    }
+  }
+})

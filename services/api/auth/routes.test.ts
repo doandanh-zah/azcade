@@ -1,5 +1,6 @@
 import { createApp } from '../app.ts'
 import { type Challenge, createAuth } from './core.ts'
+import type { PlayerAuthHttpOptions } from './routes.ts'
 import { createHeliusSgtVerifier, TOKEN_2022_PROGRAM_ID } from './helius-sgt.ts'
 import {
   PlayerBindingConflictError,
@@ -163,6 +164,7 @@ async function setupFixture(options: {
   sgtByWallet?: Map<string, string | null>
   heliusMode?: 'ok' | 'http500' | 'invalidJson'
   requireSgt?: boolean
+  getAzcSummary?: PlayerAuthHttpOptions['getAzcSummary']
 } = {}) {
   const challenges = new Map<string, Challenge>()
   const profiles = createMemoryProfileStore()
@@ -270,7 +272,7 @@ async function setupFixture(options: {
     undefined,
     undefined,
     undefined,
-    { enabled: true, auth, profiles },
+    { enabled: true, auth, profiles, getAzcSummary: options.getAzcSummary },
   )
 
   return {
@@ -735,4 +737,59 @@ Deno.test('non-SGT profile upgrades cleanly to SGT and rejects cross-wallet conf
   })
   assert(v3.status === 409)
   assert((await v3.json()).error.code === 'WALLET_BINDING_CONFLICT')
+})
+
+Deno.test('/v1/me reads authenticated ledger summary and fails closed on errors', async () => {
+  for (const hasSgt of [true, false]) {
+    const player = await generateSyntheticWallet()
+    let calls = 0
+    let fail = false
+    const expectedMint = hasSgt ? SGT_MINT_A : null
+    const summary = {
+      balance: hasSgt ? 123 : 0,
+      earnedToday: hasSgt ? 23 : 0,
+      dailyCap: 500,
+    }
+    const { app } = await setupFixture({
+      requireSgt: false,
+      sgtByWallet: new Map(hasSgt ? [[player.wallet, SGT_MINT_A]] : []),
+      getAzcSummary: (mint) => {
+        calls++
+        assert(mint === expectedMint)
+        if (fail) throw new Error('private database details')
+        return Promise.resolve(summary)
+      },
+    })
+    const missing = await app.request('/api/v1/me')
+    assert(missing.status === 401 && calls === 0)
+    const challenge = await (await app.request('/api/v1/auth/challenge', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ wallet: player.wallet }),
+    })).json()
+    const verified = await (await app.request('/api/v1/auth/verify', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        wallet: player.wallet,
+        message: challenge.message,
+        signature: await player.sign(challenge.message),
+      }),
+    })).json()
+    const headers = { Authorization: `Bearer ${verified.token}` }
+    const me = await app.request('/api/v1/me?sgtMint=untrusted', { headers })
+    assert(me.status === 200)
+    assert(me.headers.get('cache-control') === 'no-store')
+    assert(JSON.stringify((await me.json()).azc) === JSON.stringify(summary))
+    assert(Number(calls) === 1)
+    fail = true
+    const unavailable = await app.request('/api/v1/me', { headers })
+    assert(unavailable.status === 500)
+    assert(
+      JSON.stringify(await unavailable.json()) ===
+        JSON.stringify({
+          error: { code: 'INTERNAL', message: 'Unexpected error' },
+        }),
+    )
+  }
 })
