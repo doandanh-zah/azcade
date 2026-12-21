@@ -1086,3 +1086,76 @@ must match; uploaded/failed artifacts or mismatched descriptors return `409 CONF
 Stale/submitted drafts and non-owners remain denied. Recovery does not mark the
 object uploaded or bypass the existing HEAD/confirm checks; an uncertain PUT
 remains uncertain until confirmed. No automatic retry is implied.
+
+### Phase 1 R2 submission proposal (#406, approval pending)
+
+This is a **contract proposal**, not deployed behavior or acceptance evidence.
+It needs independent review, frontend agreement and `Approved by Zah` before
+merge or runtime implementation. Issue #405 remains the implementation follow-up.
+Decision 0011 replaces SSD intake with direct R2 transport; this proposal does
+not resume the frozen intake/scanner pipeline or manufacture legacy validation.
+
+The existing documented `POST /v1/dev/games/:id/submit` route has no active
+implementation. R2 confirmation currently records uploaded storage, while Admin
+review requires a submitted revision. Existing Admin/Catalog queries select the
+latest confirmed artifact for a revision; that selection alone cannot establish
+an immutable submitted artifact identity.
+
+**New choices requiring approval:**
+
+1. A server-confirmed R2 upload is eligible for **manual Admin review**, subject
+   to the complete metadata/artwork checks below. Uploaded storage is not a
+   malware scan or a legacy `validationStatus:"passed"` result. Submission never
+   approves or publishes automatically. This explicitly defines the Phase 1 R2
+   review criterion; it does not claim a scanner exists or that an APK is clean.
+2. Add required `Revision.r2Artifact`, either null or
+   `{id,byteLength,sha256,status:"uploaded",confirmedAt}`. IDs are opaque,
+   `byteLength` is a positive integer within the existing R2 cap, `sha256` is
+   lowercase 64-hex, and `confirmedAt` is ISO 8601 UTC. No storage key, signed URL,
+   package/signing identity or scan verdict is inferred. Before submission this
+   projects the current confirmed upload selected by the server; after submission
+   it projects only the bound artifact. No confirmed upload means null. Existing
+   `artifact` keeps its distinct legacy validation meaning and is not synthesized.
+3. Persist one immutable submitted R2 artifact binding to the exact revision,
+   owner, size and digest. Admin queue/approve and Catalog/download must resolve
+   that binding, never a later/latest upload. First successful confirmation
+   advances the revision version exactly once because its R2 projection changes;
+   confirmation replay does not. A different pending upload cannot be confirmed
+   after submission; replay of the already-confirmed bound artifact remains
+   idempotent. No unsubmitted historical row is silently promoted into the binding.
+
+**Existing route and guarantees retained:**
+
+- Request remains exactly `{revisionId}` on the existing submit route. Use the
+  verified Privy or existing wallet Builder identity, exact portal origin,
+  `Idempotency-Key` and current strong revision `If-Match`. Response remains
+  `200 {revisionId,review}` with the new revision ETag. No new endpoint or caller
+  supplied artifact/owner/approval fields are introduced.
+- In one transaction authorize the actor, lock the owned game/current draft,
+  authorize and resolve an identical idempotent replay before rejecting its old
+  ETag, then require an editable unsubmitted draft and the current revision tag.
+  Reuse `validateSubmission` against locked, current owner-approved metadata
+  options: name, description, category, theme, icon, key art and screenshots stay
+  required as already documented; maker stays nullable. Empty approved assets
+  blocks submission. No MOCK art or arbitrary URLs become approved by this change.
+- Bind the server-selected confirmed R2 artifact, snapshot `submittedAt`, move
+  review to `inReview`, advance the version once, and record audit/receipt
+  atomically. Neither metadata nor artifact identity can change after submission.
+  Serialize confirmation/submission with a consistent game/revision/artifact lock
+  order. Preserve the previous live publication throughout review or failure.
+- Retain existing error envelopes: invalid metadata/body is `400 BAD_REQUEST`,
+  invalid auth `401 UNAUTHORIZED`, non-owner `403 FORBIDDEN`, missing owned
+  resources `404 NOT_FOUND`, and stale tags, state/receipt conflicts or missing
+  confirmed upload `409 CONFLICT`. No successful submission is inferred from
+  storage confirmation, transport uncertainty or an Admin deep link.
+
+Runtime work must separately implement the binding/schema and confirmation/read
+projection, bind Admin/Catalog queries, and mount/test the existing submit command.
+FE must consume storage status separately from legacy validation and remove no
+submission gate before that implementation lands. Required regression evidence:
+Privy/wallet ownership, malformed/stale preconditions, identical/conflicting
+retries, metadata and revoked/unavailable artwork, concurrent/late confirmation,
+bound-artifact stability, unchanged previous live revision and Admin authorization.
+Actual approved serving artwork, a valid Admin session and hardware download/hash/
+install acceptance remain independent prerequisites. This proposal supplies none
+of those operational records and does not mark end-to-end delivery complete.
