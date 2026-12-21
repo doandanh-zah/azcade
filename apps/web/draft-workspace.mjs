@@ -288,7 +288,9 @@ export function createDraftWorkspace({
       detail.game.draftRevisionId ||
       detail.game.publishedRevisionId;
     if (!id) throw new Error("No revision");
-    const [result, history, published, revisionsResult] = await Promise.all([
+    state.revenue = { status: "loading" };
+    emit();
+    const [result, history, published, revisionsResult, revenueResult] = await Promise.all([
       api.revision(gameId, id),
       api.review(gameId, id),
       detail.game.publishedRevisionId && detail.game.publishedRevisionId !== id
@@ -297,6 +299,12 @@ export function createDraftWorkspace({
       typeof api.revisions === "function"
         ? api.revisions(gameId).catch(() => null)
         : null,
+      typeof api.getGameRevenue === "function"
+        ? api.getGameRevenue(gameId).then((result) => ({ status: "ready", data: result.data })).catch((error) => {
+            if (error.status === 401 || error.kind === "session-changed" || error.kind === "signed-out") throw error;
+            return { status: "error", message: error.status === 503 ? "Revenue is currently unavailable (503)." : "Could not load revenue." };
+          })
+        : { status: "unavailable" },
     ]);
     guard();
     if (!/^"[^"\r\n]+"$/.test(result.etag ?? ""))
@@ -313,6 +321,7 @@ export function createDraftWorkspace({
       message: "",
       conflict: false,
       game: detail.game,
+      revenue: revenueResult,
       revision,
       pricing: sameGame ? state.pricing : loadStoredPricing(detail.game.id),
       savedMetadata: structuredClone(revision.metadata),
@@ -918,6 +927,7 @@ export function createDraftWorkspace({
           ownerWallet,
           apkUpload: state.apkUpload,
           pricing: state.pricing,
+          revenue: state.revenue,
         });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;
