@@ -1,0 +1,70 @@
+{
+  "fileKey": "lFb9UsHFPjcHfZy5XauZIL",
+  "collection": "Mobile Lean v1 / Red",
+  "verifiedOn": "2026-12-21",
+  "verification": "Authenticated Figma Variables UI, recorded in issue #393; subset of 19 colors. Not a full collection export.",
+  "colors": {
+    "color.mobileLean.background": {
+      "variable": "mobile/bg",
+      "value": "#0B0B0D"
+    },
+    "color.mobileLean.panel": {
+      "variable": "mobile/panel",
+      "value": "#151417"
+    },
+    "color.mobileLean.raised": {
+      "variable": "mobile/raised",
+      "value": "#1D1A1E"
+    },
+    "color.mobileLean.border": {
+      "variable": "mobile/control",
+      "value": "#5B4B52"
+    },
+    "color.mobileLean.text": {
+      "variable": "mobile/text",
+      "value": "#FAF6F7"
+    },
+    "color.mobileLean.muted": {
+      "variable": "mobile/muted",
+      "value": "#C3B7BE"
+    },
+    "color.mobileLean.accent": {
+      "variable": "mobile/red",
+      "value": "#FF5753"
+    },
+    "color.mobileLean.selection": {
+      "variable": "mobile/tint",
+      "value": "#33191D"
+    },
+    "color.mobileLean.primary": {
+      "variable": "mobile/blue",
+      "value": "#65A8FF"
+    },
+    "color.mobileLean.onPrimary": {
+      "variable": "mobile/onBlue",
+      "value": "#081529"
+    },
+    "color.mobileLean.secondary": {
+      "variable": "mobile/blueSurface",
+      "value": "#182334"
+    },
+    "color.mobileLean.secondaryBorder": {
+      "variable": "mobile/blueLine",
+      "value": "#48658D"
+    },
+    "color.mobileLean.onSecondary": {
+      "variable": "mobile/blueText",
+      "value": "#CDE2FF"
+    }
+  },
+  "geometrySource": {
+    "frame": "3171:18",
+    "evidence": "Approved #366 handoff, introduced in #367. Frame geometry, not Figma variables; not remeasured in this repair."
+  },
+  "geometry": {
+    "spacing.leanRow": 60,
+    "spacing.leanCover": 224,
+    "spacing.leanFeature": 238,
+    "spacing.leanScreenshot": 186
+  }
+}

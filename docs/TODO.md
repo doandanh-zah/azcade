@@ -37,3 +37,7 @@
 | M3-SC-01 | SC | P1 | TODO | M2-BE-01 | Mint SPL Token-2022 NonTransferable (`$AZC`) khi anti-cheat on + Anchor Program cho Canvas burn | Tach vong doi thuong khoi Canvas; audit Gate 2/3 |
 | M3-SDK-01 | SDK | P2 | TODO | M2-BE-02 | Mo rong SDK v2 (Payments 90/10 qua Lobby Handoff) & v3 (Livestream via Supabase Realtime) | Tranh timeout Edge Function |
 | M3-FE-01 | FE | P2 | TODO | M3-SC-01 | Mo lai Canvas (Skia map) nhu Event tam trong tab Events (noi on-chain that) | Lam cuoi cung |
+
+## Frontend validation notes
+
+- #393: repair legacy/Lean token source classification; device and R2 acceptance statuses remain unchanged.
