@@ -53,8 +53,8 @@ test("dist/index.html wires single bundle.css, root-absolute assets, and Cloudfl
   const distHeaders = await readFile(new URL("./dist/_headers", import.meta.url), "utf8");
   assert.equal(distHeaders, sourceHeaders, "dist/_headers must match apps/web/_headers");
   assert.match(distHeaders, /^\/assets\/\*\r?\n\s+Cache-Control:\s*public, max-age=31536000, immutable$/m);
-  assert.match(distHeaders, /^\/\*\.mjs\r?\n\s+Cache-Control:\s*public, max-age=300, stale-while-revalidate=86400$/m);
-  assert.match(distHeaders, /^\/bundle\.css\r?\n\s+Cache-Control:\s*public, max-age=300, stale-while-revalidate=86400$/m);
+  assert.match(distHeaders, /^\/\*\.mjs\r?\n\s+Cache-Control:\s*no-cache, must-revalidate$/m);
+  assert.match(distHeaders, /^\/bundle\.css\r?\n\s+Cache-Control:\s*no-cache, must-revalidate$/m);
   await assert.rejects(
     stat(new URL("./dist/404.html", import.meta.url)),
     { code: "ENOENT" },

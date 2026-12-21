@@ -338,8 +338,8 @@ test('Cloudflare Pages _headers is copied into dist/_headers with expected Cache
   const distHeaders = await readFile(new URL('./dist/_headers', import.meta.url), 'utf8');
   assert.equal(distHeaders, srcHeaders);
   assert.match(distHeaders, /\/assets\/\*\r?\n  Cache-Control: public, max-age=31536000, immutable/);
-  assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
-  assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
+  assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: no-cache, must-revalidate/);
+  assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: no-cache, must-revalidate/);
 });
 
 test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Service tiers and 0% Founding Dev promo', () => {
