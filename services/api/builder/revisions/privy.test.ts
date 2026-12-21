@@ -1,4 +1,5 @@
 import postgres from 'postgres'
+import { canonicalJSON } from './model.ts'
 import { createBuilderRuntime } from '../auth/bootstrap.ts'
 import {
   createRevisionRepository,
@@ -181,12 +182,191 @@ Deno.test({
         ]
       ) {
         assert((await request('games', invalid)).status === 401)
+        assert(
+          (await request(`games/${data.game.id}/submit`, invalid, 'POST', {
+            revisionId: data.revision.id,
+          }, {
+            'If-Match': projected.headers.get('ETag')!,
+            'Idempotency-Key': 'invalid-auth',
+          }))
+            .status === 401,
+        )
       }
       assert(
         (await request('games', first, 'GET', undefined, {
           Origin: 'https://wrong.example.invalid',
         })).status === 403,
       )
+      const submission = await (await request('games', first, 'POST', {
+        name: 'Submission fixture',
+      }, { 'Idempotency-Key': 'submit-fixture-create' })).json()
+      const gameId = submission.game.id, revisionId = submission.revision.id
+      const submitPath = `games/${gameId}/submit`
+      const headers = (tag: string, key = 'submit-fixture') => ({
+        'If-Match': tag,
+        'Idempotency-Key': key,
+      })
+      const body = { revisionId }
+      const initialTag = `"revision:${revisionId}:1"`
+      assert(
+        (await request(submitPath, first, 'POST', body, headers(initialTag)))
+          .status === 400,
+      )
+      for (const kind of ['icon', 'keyArt', 'screenshot']) {
+        await sql`insert into azcade_builder.approved_assets(owner_id,kind,url,approval_reference,approved_at) values(${data.game.ownerId},${kind},${`https://example.invalid/submit-${kind}.png`},'synthetic:410',clock_timestamp())`
+      }
+      const complete = {
+        ...submission.revision.metadata,
+        description: 'Synthetic complete listing',
+        category: 'puzzle',
+        themeKey: 'cometCourier',
+        icon: { kind: 'url', url: 'https://example.invalid/submit-icon.png' },
+        keyArt: {
+          kind: 'url',
+          url: 'https://example.invalid/submit-keyArt.png',
+        },
+        screenshots: [{
+          kind: 'url',
+          url: 'https://example.invalid/submit-screenshot.png',
+        }],
+      }
+      const saved = await request(
+        `games/${gameId}/revisions/${revisionId}`,
+        first,
+        'PATCH',
+        { metadata: complete },
+        headers(initialTag, 'complete-listing'),
+      )
+      assert(saved.status === 200)
+      const beforeUploadTag = saved.headers.get('ETag')!
+      assert(
+        (await request(
+          submitPath,
+          first,
+          'POST',
+          body,
+          headers(beforeUploadTag),
+        )).status === 409,
+      )
+      const sha = 'b'.repeat(64),
+        objectKey = `apks/${gameId}/${revisionId}/${sha}.apk`
+      const [bytes] =
+        await sql`select * from azcade_builder.create_r2_upload(${data.game.ownerId},${gameId},${revisionId},${objectKey},32,${sha})`
+      await sql`select * from azcade_builder.confirm_r2_upload(${data.game.ownerId},${bytes.id})`
+      const ready = await request(
+        `games/${gameId}/revisions/${revisionId}`,
+        first,
+      )
+      let tag = ready.headers.get('ETag')!
+      assert(
+        (await request(
+          submitPath,
+          first,
+          'POST',
+          body,
+          headers(beforeUploadTag),
+        )).status === 409,
+      )
+      for (const invalidTag of [undefined, '*', `W/${tag}`, `${tag}, ${tag}`]) {
+        assert(
+          (await request(submitPath, first, 'POST', body, {
+            'Idempotency-Key': crypto.randomUUID(),
+            ...(invalidTag === undefined ? {} : { 'If-Match': invalidTag }),
+          })).status === 409,
+        )
+      }
+      assert(
+        (await request(submitPath, first, 'POST', body, { 'If-Match': tag }))
+          .status === 400,
+      )
+      for (
+        const wrong of [{}, { revisionId, extra: true }, {
+          revisionId: 'wrong',
+        }]
+      ) {
+        assert(
+          (await request(submitPath, first, 'POST', wrong, headers(tag)))
+            .status === 400,
+        )
+      }
+      assert(
+        (await request(submitPath, second, 'POST', body, headers(tag)))
+          .status === 403,
+      )
+      await sql`update azcade_builder.approved_assets set revoked_at=clock_timestamp() where url='https://example.invalid/submit-icon.png'`
+      assert(
+        (await request(submitPath, first, 'POST', body, headers(tag)))
+          .status === 400,
+      )
+      await sql`update azcade_builder.approved_assets set revoked_at=null where url='https://example.invalid/submit-icon.png'`
+      const lateSha = 'c'.repeat(64),
+        lateKey = `apks/${gameId}/${revisionId}/${lateSha}.apk`
+      const [late] =
+        await sql`select * from azcade_builder.create_r2_upload(${data.game.ownerId},${gameId},${revisionId},${lateKey},32,${lateSha})`
+      const racingSql = postgres(connection, {
+        max: 1,
+        prepare: false,
+        onnotice() {},
+      })
+      let raceSubmit: Response
+      try {
+        const race = await Promise.allSettled([
+          request(submitPath, first, 'POST', body, headers(tag)),
+          racingSql`select * from azcade_builder.confirm_r2_upload(${data.game.ownerId},${late.id})`,
+        ])
+        assert(race[0].status === 'fulfilled')
+        raceSubmit = race[0].value
+        if (raceSubmit.status === 200) assert(race[1].status === 'rejected')
+        else {
+          assert(raceSubmit.status === 409 && race[1].status === 'fulfilled')
+          tag =
+            (await request(`games/${gameId}/revisions/${revisionId}`, first))
+              .headers.get('ETag')!
+        }
+      } finally {
+        await racingSql.end()
+      }
+      const expectedTag = raceSubmit.status === 200
+        ? raceSubmit.headers.get('ETag')
+        : `"revision:${revisionId}:${
+          Number(tag.split(':').at(-1)!.replace('"', '')) + 1
+        }"`
+      const submitted = await Promise.all([
+        request(submitPath, first, 'POST', body, headers(tag)),
+        request(submitPath, first, 'POST', body, headers(tag)),
+      ])
+      assert(submitted.every((r) => r.status === 200))
+      const results = await Promise.all(submitted.map((r) => r.json()))
+      assert(canonicalJSON(results[0]) === canonicalJSON(results[1]))
+      assert(
+        results[0].review.state === 'inReview' &&
+          results[0].revisionId === revisionId,
+      )
+      assert(submitted[0].headers.get('ETag') === expectedTag)
+      assert(
+        (await request(submitPath, first, 'POST', {
+          revisionId: crypto.randomUUID(),
+        }, headers(tag))).status === 409,
+      )
+      const afterSubmit =
+        await (await request(`games/${gameId}/revisions/${revisionId}`, first))
+          .json()
+      assert(
+        [bytes.id, late.id].includes(afterSubmit.r2Artifact.id) &&
+          afterSubmit.artifact === null && afterSubmit.submittedAt !== null,
+      )
+      assert(
+        (await request(
+          `games/${gameId}/revisions/${revisionId}`,
+          first,
+          'PATCH',
+          { metadata: complete },
+          headers(submitted[0].headers.get('ETag')!, 'immutable'),
+        )).status === 409,
+      )
+      const [audit] =
+        await sql`select count(*)::int as count from azcade_builder.game_audit where game_id=${gameId} and action='submitRevision'`
+      assert(audit.count === 1)
       const actor: PrivyRevisionActor = {
         authMethod: 'privy',
         builderId: data.game.ownerId,
