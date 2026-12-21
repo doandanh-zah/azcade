@@ -95,6 +95,32 @@ begin
     raise exception 'unexpected created row';
   end if;
 
+  -- Exact pending retry keeps the reservation, never claims upload completion.
+  select * into strict v_fetched
+  from azcade_builder.create_r2_upload(v_owner, v_game, v_draft, v_key, 536870912, v_sha);
+  if v_fetched.id <> v_created.id or v_fetched.status <> 'pending'
+    or v_fetched.created_at <> v_created.created_at then
+    raise exception 'pending reservation changed during recovery';
+  end if;
+  begin
+    perform * from azcade_builder.create_r2_upload(v_other, v_game, v_draft, v_key, 536870912, v_sha);
+    raise exception 'non-owner recovered pending upload';
+  exception when check_violation then null;
+  end;
+
+  -- A matching pending descriptor cannot recover after it stops being current.
+  reset role;
+  update azcade_builder.games set draft_revision_id = null where id = v_game;
+  set local role service_role;
+  begin
+    perform * from azcade_builder.create_r2_upload(v_owner, v_game, v_draft, v_key, 536870912, v_sha);
+    raise exception 'non-current draft recovered pending upload';
+  exception when check_violation then null;
+  end;
+  reset role;
+  update azcade_builder.games set draft_revision_id = v_draft where id = v_game;
+  set local role service_role;
+
   -- Duplicate object_key must fail with unique_violation
   begin
     perform * from azcade_builder.create_r2_upload(v_owner, v_game, v_draft, v_key, 1024, v_sha);
@@ -129,6 +155,12 @@ begin
     raise exception 'confirm_r2_upload did not transition to uploaded';
   end if;
 
+  begin
+    perform * from azcade_builder.create_r2_upload(v_owner, v_game, v_draft, v_key, 536870912, v_sha);
+    raise exception 'uploaded artifact re-signed';
+  exception when unique_violation then null;
+  end;
+
   -- Idempotent re-confirm preserves confirmed_at
   select * into strict v_confirmed_again
   from azcade_builder.confirm_r2_upload(v_owner, v_created.id);
@@ -155,6 +187,16 @@ insert into azcade_builder.r2_artifacts(
 
 set local role service_role;
 do $$ begin
+  begin
+    perform * from azcade_builder.create_r2_upload(
+      '00000000-0000-4000-8000-000000000325',
+      '10000000-0000-4000-8000-000000000325',
+      '20000000-0000-4000-8000-000000000325',
+      'apks/10000000-0000-4000-8000-000000000325/20000000-0000-4000-8000-000000000325/' || repeat('b',64) || '.apk',
+      2048, repeat('b',64));
+    raise exception 'failed artifact re-signed';
+  exception when unique_violation then null;
+  end;
   begin
     perform * from azcade_builder.confirm_r2_upload(
       '00000000-0000-4000-8000-000000000325',

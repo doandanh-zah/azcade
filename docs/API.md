@@ -1074,3 +1074,15 @@ Operator capacity evidence preserves actual `statusOver`. New records also inclu
 HTTP 400 counts as size rejection only with a documented effective 413,
 EntityTooLarge envelope and provider-confirmed absence. Generic 400 is never
 capacity proof. Immutable legacy six-field evidence is retained unchanged.
+
+
+### Direct R2 pending-upload recovery (#401)
+
+`POST /v1/builder/r2/uploads/presign` accepts `{gameId,revisionId,byteLength,sha256}`
+for the authenticated builder's current editable draft. An explicit retry for
+the exact same pending object returns `201` with the original `artifactId` and
+a fresh signed PUT expiry. Owner, game, revision, object key, size and digest
+must match; uploaded/failed artifacts or mismatched descriptors return `409 CONFLICT`.
+Stale/submitted drafts and non-owners remain denied. Recovery does not mark the
+object uploaded or bypass the existing HEAD/confirm checks; an uncertain PUT
+remains uncertain until confirmed. No automatic retry is implied.

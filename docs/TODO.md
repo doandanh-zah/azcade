@@ -8,7 +8,7 @@
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
 | M1-DOC-01 | All | P0 | DONE | None | Commit Decision 0011 va dong bang nhanh SSD Intake (Decision 0010) | Completed in `docs/decision-0011-and-todo` |
-| M1-BE-01 | BE | P0 | DONE | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Merged in PR #331 |
+| M1-BE-01 | BE | P0 | DONE | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Merged in PR #331; pending-upload recovery #401 allows exact pending descriptor retry only |
 | M1-BE-02 | BE | P0 | DONE | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Merged in PR #332; #399 completes Privy identity support in metadata/game/revision CRUD, preserving wallet session checks |
 | M1-BE-03 | BE | P0 | DONE | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Merged in PR #334; canonical TokenGroupMember type23 hotfix #395, dev deployment and Seeker acceptance pending |
 | M1-BE-04 | BE | P0 | DONE | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Merged in PR #335 |

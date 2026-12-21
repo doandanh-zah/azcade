@@ -28,6 +28,9 @@ Missing or malformed config fails closed at startup or request time
     to `Content-Type: application/vnd.android.package-archive`,
     `Content-Length`, and `x-amz-checksum-sha256` (base64 of the 32-byte SHA-256
     digest).
+  - An explicit retry with the same pending descriptor reuses its artifact ID and
+    gets a fresh grant. Ownership/current editable draft checks still apply;
+    uploaded, failed or mismatched descriptors return 409. This never confirms a PUT.
 - `POST /api/v1/builder/r2/uploads/:id/confirm`
   - Authenticates the builder, optionally verifies the uploaded object via R2
     `HEAD` (checking object existence and exact `Content-Length` match),
