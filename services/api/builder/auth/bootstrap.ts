@@ -41,7 +41,7 @@ import {
 } from '../r2/signer.ts'
 import { createRevisionRepository } from '../revisions/postgres.ts'
 import type { RevisionHttpOptions } from '../revisions/routes.ts'
-import { createBuilderAuth } from './core.ts'
+import { AuthError, createBuilderAuth } from './core.ts'
 import {
   createPostgresStore,
   type DatabaseDiagnostic,
@@ -310,15 +310,6 @@ export async function createBuilderRuntime(
         false,
         ['sign'],
       )
-      repository = createRevisionRepository(connection, {
-        localTest: options.localTest,
-      })
-      try {
-        await repository.ready()
-      } catch {
-        await repository.close().catch(() => {})
-        repository = undefined
-      }
       builderAuth = auth
       builderOptions = {
         enabled: true,
@@ -326,9 +317,6 @@ export async function createBuilderRuntime(
         auth,
         limiter: store,
       }
-      revisionOptions = repository
-        ? { enabled: true, portalOrigin, auth, repository }
-        : undefined
     } catch {
       report(stage)
       hmac = undefined
@@ -426,6 +414,61 @@ export async function createBuilderRuntime(
         return null
       }
       : undefined
+
+  const revisionOrigin = parseHttpsOrigin(read('BUILDER_PORTAL_ORIGIN'))
+  if (
+    databaseUrl && revisionOrigin &&
+    (activeBuilderAuth || (activePrivyVerifier && activePrivyStore))
+  ) {
+    try {
+      repository = createRevisionRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      await repository.ready()
+      revisionOptions = {
+        enabled: true,
+        portalOrigin: revisionOrigin,
+        repository,
+        authenticate: async (token) => {
+          if (activePrivyVerifier && activePrivyStore) {
+            try {
+              const claims = await activePrivyVerifier.verify(token)
+              const builderId = await activePrivyStore.resolveIdentity(
+                claims.sub,
+              )
+              return {
+                authMethod: 'privy',
+                builderId,
+                privyUserId: claims.sub,
+                expiresAt: claims.exp,
+              }
+            } catch (error) {
+              if (
+                error instanceof PrivyAuthError &&
+                error.code === 'SERVICE_UNAVAILABLE'
+              ) throw new AuthError('UNAUTHORIZED')
+            }
+          }
+          if (!activeBuilderAuth) throw new AuthError('UNAUTHORIZED')
+          const session = await activeBuilderAuth.session(token)
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            encoder.encode(token),
+          )
+          return {
+            session,
+            tokenHash: [...new Uint8Array(digest)].map((b) =>
+              b.toString(16).padStart(2, '0')
+            ).join(''),
+          }
+        },
+      }
+    } catch {
+      await repository?.close().catch(() => {})
+      repository = undefined
+      revisionOptions = undefined
+    }
+  }
 
   // R2 upload routes (M1-BE-01) + Privy JWT auth (M1-BE-02)
   let r2Store: ReturnType<typeof createR2Repository> | undefined

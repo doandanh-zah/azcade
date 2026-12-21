@@ -29,7 +29,7 @@ Deno.test({
       connection &&
         ['localhost', '127.0.0.1'].includes(new URL(connection).hostname),
     )
-    const sql = postgres(connection, { prepare: false, onnotice() {} })
+    const sql = postgres(connection, { max: 1, prepare: false, onnotice() {} })
     const env: Record<string, string> = {
       SOLANA_CLUSTER: 'devnet',
       AZCADE_ENV: 'dev',
