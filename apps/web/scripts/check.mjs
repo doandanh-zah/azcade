@@ -5,6 +5,20 @@ import { resolve } from "node:path";
 const root = fileURLToPath(new URL("..", import.meta.url));
 const tokenCheck = spawnSync(process.execPath, [resolve(root, "../../docs/design/check-tokens.mjs")], {stdio:"inherit"});
 if (tokenCheck.status) process.exit(tokenCheck.status);
+// Unversioned module graphs must revalidate together after a deployment.
+const builtHeaders = await readFile(resolve(root, "dist/_headers"), "utf8");
+const headerBlocks = new Map(builtHeaders.trim().split(/\n\s*\n/).map(block => {
+  const [path, ...lines] = block.split("\n");
+  return [path.trim(), lines.join("\n")];
+}));
+for (const path of ["/*.mjs", "/bundle.css"]) {
+  const policy = headerBlocks.get(path)?.match(/Cache-Control:\s*([^\n]+)/i)?.[1];
+  const directives = policy?.toLowerCase().split(",").map(value => value.trim());
+  if (!directives?.includes("no-cache") || !directives.includes("must-revalidate") ||
+      directives.some(value => /^(?:max-age|s-maxage|stale-while-revalidate|stale-if-error|immutable)(?:=|$)/.test(value))) {
+    throw new Error(`Unsafe cache policy for unversioned ${path}`);
+  }
+}
 for (const file of [
   "qr.mjs",
   "public-pages.mjs", "apk-upload.mjs", "draft-workspace.mjs", "game-workspace.mjs", "game-workspace-views.mjs",
