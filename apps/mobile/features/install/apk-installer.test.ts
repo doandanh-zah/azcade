@@ -328,6 +328,40 @@ describe('createApkInstaller', () => {
     expect(await installer.getTrackedInstalls()).toEqual([])
   })
 
+  it('opens a known Lobby-tracked non-SDK package even when scoped SDK discovery is empty', async () => {
+    const storage = createMemoryStorage()
+    await storage.setItem(
+      INSTALLED_GAMES_STORAGE_KEY,
+      JSON.stringify([
+        {
+          gameId: 'known-game',
+          packageName: 'com.example.knowngame',
+          publishedRevisionId: 'rev-1',
+          sha256: APK_SHA256,
+          byteLength: APK_BYTES.byteLength,
+          installedAt: '2026-12-19T12:00:00.000Z',
+        },
+      ]),
+    )
+    const launchPackage = vi.fn().mockResolvedValue(true)
+    const queryAzcadeGames = vi.fn().mockResolvedValue([])
+    const installer = createApkInstaller({
+      apiBaseUrl: API_BASE,
+      storage,
+      nativeInstaller: createNativeApkInstaller({
+        installApk: vi.fn(),
+        queryAzcadeGames,
+        launchPackage,
+      }),
+    })
+    const games = await installer.queryAzcadeGames()
+    expect(games).toHaveLength(1)
+    expect(games[0]?.packageName).toBe('com.example.knowngame')
+    expect(await installer.launchGame(games[0]!.packageName)).toBe(true)
+    expect(launchPackage).toHaveBeenCalledExactlyOnceWith('com.example.knowngame')
+    expect(queryAzcadeGames).toHaveBeenCalledExactlyOnceWith(AZCADE_GAME_INTENT_ACTION)
+  })
+
   it('merges com.azcade.GAME intent queries with Lobby-tracked PackageInstaller installs', async () => {
     const storage = createMemoryStorage()
     await storage.setItem(
