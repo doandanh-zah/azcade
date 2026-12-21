@@ -352,3 +352,7 @@ test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Servi
   assert.match(homeHtml, /0% platform fee for Season 0 Founding Developers/);
   assert.doesNotMatch(homeHtml, /[\u2013\u2014]/);
 });
+
+test('catalog azcPerRound preserves null and zero with legacy fallback',async()=>{
+ const {games}=await fetchPublicCatalog({fetch:async()=>new Response(JSON.stringify([{name:'New',azcPerRound:0,paintPerRound:9},{name:'Null',azcPerRound:null,paintPerRound:9},{name:'Legacy',paintPerRound:3}]))});assert.deepEqual(games.map(g=>g.azcPerRound),[0,null,3]);
+});

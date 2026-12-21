@@ -6,10 +6,17 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Icon } from '@/components/ui/icon'
 import { LeanAction, LeanPage, LeanPanel, lean } from '@/components/ui/lean'
 import { Text } from '@/components/ui/text'
+import { getAuthSessionId } from '@/features/data/auth-token'
 import { isClientError } from '@/features/data/client-error'
 import { displayAmount } from '@/features/profile/purchase'
 import { colors, spacing } from '@/theme'
-import { formatFeeTier, getCheckoutQuote, submitCheckoutSignature } from './checkout-client'
+import {
+  buildCheckoutTransaction,
+  type CheckoutQuote,
+  formatFeeTier,
+  getCheckoutQuote,
+  submitCheckoutSignature,
+} from './checkout-client'
 import {
   buildReturnUrl,
   type CheckoutCallbackPayload,
@@ -29,20 +36,47 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+// Retain uncertain submissions across sheet remounts in this signed-in app session.
+const pendingAttempts = new Map<string, { quote: CheckoutQuote; signature: string }>()
+let nextAttempt = 0
+
 export function CheckoutScreen() {
-  const params = useLocalSearchParams<{ quoteId?: string | string[]; returnUrl?: string | string[] }>()
-  const quoteId = validateQuoteId(params.quoteId)
+  const params = useLocalSearchParams<{ gameSlug?: string; quoteId?: string; returnUrl?: string }>()
+  const wallet = useSeekerWallet()
+  const identity = `${wallet.account?.address ?? ''}:${getAuthSessionId()}`
+  const routeKey = JSON.stringify([params.gameSlug, params.returnUrl, params.quoteId, identity])
+  return <CheckoutAttempt key={routeKey} attemptKey={routeKey} />
+}
+
+function CheckoutAttempt({ attemptKey }: { attemptKey: string }) {
+  const params = useLocalSearchParams<{
+    gameSlug?: string
+    quoteId?: string | string[]
+    returnUrl?: string | string[]
+  }>()
+  const gameSlug = validateQuoteId(params.gameSlug)
+  const requestedQuoteId = validateQuoteId(params.quoteId)
   const returnUrl = validateReturnUrl(params.returnUrl)
   const wallet = useSeekerWallet()
   const [approving, setApproving] = useState(false)
+  const [attemptId] = useState(() => ++nextAttempt)
+  const [pending, setPending] = useState(() => pendingAttempts.get(attemptKey))
+  const [confirmed, setConfirmed] = useState(false)
+  const submittedSignature = pending?.signature
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const quoteQuery = useQuery({
-    queryKey: ['checkout-quote', quoteId],
-    queryFn: () => getCheckoutQuote(quoteId!),
-    enabled: Boolean(quoteId && returnUrl),
+    queryKey: ['checkout-quote', attemptKey, attemptId],
+    queryFn: () => getCheckoutQuote(gameSlug!),
+    enabled: Boolean(gameSlug && returnUrl && !pending),
+    initialData: pending?.quote,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     retry: false,
   })
+
+  const quoteId = quoteQuery.data?.quoteId ?? requestedQuoteId
 
   async function returnToGame(payload: CheckoutCallbackPayload) {
     if (!returnUrl) return
@@ -60,6 +94,10 @@ export function CheckoutScreen() {
       else router.replace('/home')
       return
     }
+    if (pending) {
+      setSubmitError('Payment submitted. Retry confirmation before starting another payment.')
+      return
+    }
     await returnToGame({
       status: 'cancelled',
       quoteId,
@@ -69,19 +107,30 @@ export function CheckoutScreen() {
 
   async function handleApprove() {
     const quote = quoteQuery.data
-    if (!quote || !quoteId || !returnUrl || approving) return
+    if (!quote || !quoteId || !returnUrl || approving || confirmed) return
+    if (!pending && quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) {
+      setSubmitError('Quote expired. Review the refreshed quote before approving.')
+      await quoteQuery.refetch()
+      return
+    }
     setSubmitError(null)
     setApproving(true)
     try {
       if (typeof wallet?.signAndSendSerializedTransaction !== 'function') {
         throw new Error('Seed Vault wallet is unavailable on this device.')
       }
-      if (!wallet.account && typeof wallet.connect === 'function') {
-        await wallet.connect()
+      if (!wallet.account) throw new Error('Connect your wallet before checkout.')
+      let txSignature = submittedSignature
+      if (!txSignature) {
+        const payload = decodeBase64(await buildCheckoutTransaction(quoteId))
+        txSignature = await wallet.signAndSendSerializedTransaction(payload)
+        const submitted = { quote, signature: txSignature }
+        pendingAttempts.set(attemptKey, submitted)
+        setPending(submitted)
       }
-      const payload = decodeBase64(quote.serializedTransaction)
-      const txSignature = await wallet.signAndSendSerializedTransaction(payload)
       const confirmed = await submitCheckoutSignature(quoteId, txSignature)
+      pendingAttempts.delete(attemptKey)
+      setConfirmed(true)
       await returnToGame({
         status: 'confirmed',
         quoteId,
@@ -102,7 +151,7 @@ export function CheckoutScreen() {
     }
   }
 
-  if (!quoteId || !returnUrl) {
+  if (!gameSlug || !returnUrl) {
     return (
       <LeanPage title="Checkout">
         <LeanPanel>
@@ -113,8 +162,8 @@ export function CheckoutScreen() {
             </Text>
           </View>
           <Text variant="ui.caption" color={lean.muted}>
-            {!quoteId
-              ? 'This checkout link has a missing or invalid quote ID.'
+            {!gameSlug
+              ? 'This checkout link requires a game slug. Quote-only checkout links are not supported by this API.'
               : 'This checkout link uses an unsupported return URL. Only custom game app schemes are allowed.'}
           </Text>
           <LeanAction label="Close" onPress={() => router.replace('/home')} />
@@ -149,7 +198,7 @@ export function CheckoutScreen() {
             onPress={() =>
               void returnToGame({
                 status: 'error',
-                quoteId,
+                quoteId: quoteId ?? '',
                 reason: errorMessage(quoteQuery.error, 'Checkout unavailable'),
               })
             }
@@ -198,7 +247,7 @@ export function CheckoutScreen() {
                 onPress={() =>
                   void returnToGame({
                     status: 'error',
-                    quoteId,
+                    quoteId: quoteId ?? '',
                     reason: submitError,
                   })
                 }
@@ -207,7 +256,15 @@ export function CheckoutScreen() {
           )}
 
           <LeanAction
-            label={approving ? 'Approving in Seed Vault...' : 'Approve with Seed Vault'}
+            label={
+              confirmed
+                ? 'Payment confirmed'
+                : approving
+                  ? 'Processing checkout...'
+                  : submittedSignature
+                    ? 'Retry confirmation'
+                    : 'Approve with Seed Vault'
+            }
             onPress={() => void handleApprove()}
             busy={approving}
             primary
