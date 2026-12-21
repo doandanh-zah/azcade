@@ -15,7 +15,7 @@ namespace AzcadeSdk
         {
             if (string.IsNullOrWhiteSpace(GameID))
                 throw new InvalidOperationException("Configure AZCADE GameID.");
-            if (!Regex.IsMatch(GameSlug ?? "", @"^[a-z0-9]+(?:-[a-z0-9]+)*$"))
+            if (!Regex.IsMatch(GameSlug ?? "", @"^[a-z0-9]+(?:-[a-z0-9]+)*\z"))
                 throw new InvalidOperationException("Configure a lowercase game slug.");
             if (!Uri.TryCreate(ApiBaseUrl, UriKind.Absolute, out var uri) ||
                 uri.Scheme != "https" || !string.IsNullOrEmpty(uri.UserInfo) ||

@@ -38,7 +38,7 @@ namespace AzcadeSdk
 
         public static void Inject(XDocument document, string slug)
         {
-            if (!System.Text.RegularExpressions.Regex.IsMatch(slug ?? "", @"^[a-z0-9]+(?:-[a-z0-9]+)*$"))
+            if (!System.Text.RegularExpressions.Regex.IsMatch(slug ?? "", @"^[a-z0-9]+(?:-[a-z0-9]+)*\z"))
                 throw new BuildFailedException("Invalid AZCADE game slug.");
             RejectBroadVisibility(document);
             var application = document.Root?.Element("application");

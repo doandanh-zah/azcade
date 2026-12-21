@@ -46,6 +46,7 @@ namespace AzcadeSdk
 
         [TestCase("")]
         [TestCase("BAD")]
+        [TestCase("game\n")]
         [TestCase("../game")]
         public void RejectsInvalidSlug(string slug) =>
             Assert.Throws<BuildFailedException>(() => AndroidManifestProcessor.Inject(Manifest(), slug));
