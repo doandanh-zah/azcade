@@ -578,3 +578,27 @@ test('replacement PUT blocks submit across Review navigation until confirm and r
  await model.action('review');assert.match(model.render(),/data-workspace-action="submit" disabled/);await model.action('submit');assert.equal(submissions,0);
  release();await upload;assert.equal(model.snapshot().revision.r2Artifact.id,artifactId);await model.action('preflight');assert.match(model.render(),/data-workspace-action="submit">/);
 });
+
+function jsonbKeyOrder(value) {
+ if(Array.isArray(value))return value.map(jsonbKeyOrder);
+ if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort((a,b)=>a.length-b.length||a.localeCompare(b)).map(k=>[k,jsonbKeyOrder(value[k])]));
+ return value;
+}
+test('JSONB object key ordering does not make unchanged listing capture dirty',async()=>{
+ const f=r2Fixture();const read=f.api.revision;
+ f.api.metadataOptions=async()=>({data:{...readyOptions,assets:readyOptions.assets.map(a=>a.kind==='icon'?{...a,id:'icon'}:a)}});
+ f.api.revision=async(...args)=>{const result=await read(...args);return {...result,data:{...result.data,metadata:jsonbKeyOrder(result.data.metadata)}};};
+ await f.model.open('game');assert.notEqual(JSON.stringify(f.model.snapshot().revision.metadata),JSON.stringify(readyMetadata));
+ f.model.capture(readyMetadata);f.model.action('artwork');f.model.action('asset:icon');await f.model.action('review');await f.model.action('preflight');
+ assert.match(f.model.render(),/data-workspace-action="submit">/);await f.model.action('submit');assert.equal(f.calls.length,1);assert.equal(f.calls[0][0],'submit');assert.deepEqual(f.calls[0][1].body,{revisionId:'revision'});
+});
+test('real listing changes and screenshot order remain dirty after JSONB capture',async()=>{
+ const f=r2Fixture();const read=f.api.revision;
+ f.api.revision=async(...args)=>{const result=await read(...args);return {...result,data:{...result.data,metadata:jsonbKeyOrder(result.data.metadata)}};};
+ await f.model.open('game');f.model.capture({...readyMetadata,description:'Changed description'});await f.model.action('preflight');assert.match(f.model.render(),/data-workspace-action="submit" disabled/);await f.model.action('submit');assert.equal(f.calls.length,0);
+ const g=r2Fixture();const shot={kind:'url',url:'https://example.com/shot2'};
+ g.api.revision=async()=>({data:{...revision,metadata:{...readyMetadata,screenshots:[readyMetadata.screenshots[0],shot]},r2Artifact:r2},etag:'"revision:1"'});
+ g.api.metadataOptions=async()=>({data:{...readyOptions,assets:[...readyOptions.assets.map(a=>a.kind==='screenshot'?{...a,id:'first'}:a),{id:'second',kind:'screenshot',url:shot.url}]}});
+ await g.model.open('game');g.model.action('artwork');g.model.action('asset:first');g.model.action('asset:first');
+ await g.model.action('preflight');assert.match(g.model.render(),/data-workspace-action="submit" disabled/);await g.model.action('submit');assert.equal(g.calls.length,0);
+});
