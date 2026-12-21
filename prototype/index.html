@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<script>/* #mobile (or #mobile/game/x) opens the mobile Lobby prototype */(function(){function f(){var m=location.hash.match(/^#\/?mobile(\/.*)?$/i);if(m)location.replace("mobile.html"+(m[1]?"#"+m[1]:""));}f();addEventListener("hashchange",f);})();</script>
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <link rel="icon" type="image/png" href="assets/favicon.png" />
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png" />
@@ -724,12 +725,7 @@ a.stepc:hover{text-decoration:none;border-color:var(--text)}
 .dots button.done i{background:color-mix(in srgb,var(--text) 70%,transparent)}
 .dots button.on i:after{background:var(--text);box-shadow:0 0 8px color-mix(in srgb,var(--text) 50%,transparent)}
 @keyframes dotfill{from{transform:scaleX(0)}to{transform:scaleX(1)}}
-/* softer slanted seam between the copy and the carousel */
-@media (min-width: 901px){
-  .lhero .shot{clip-path:none;-webkit-mask-image:linear-gradient(103deg,transparent 6%,#000 15%);mask-image:linear-gradient(103deg,transparent 6%,#000 15%)}
-}
 @media (prefers-reduced-motion: reduce){ .dots button.on i:after{animation:none;transform:none} }
-@media (max-width: 900px){ .lhero .shot{-webkit-mask-image:none;mask-image:none} }
 /* scrollytelling: one scene per step, crossfaded, with a rail that fills as you scroll */
 .story .sticky{position:sticky;top:calc(50vh - 260px)}
 .story .sv{position:relative;aspect-ratio:4/3;border:0;border-radius:var(--radius-card-large);overflow:hidden;background:radial-gradient(70% 60% at 50% 55%,var(--indie-surface),var(--bg));-webkit-mask-image:radial-gradient(120% 100% at 50% 50%,#000 70%,transparent);mask-image:radial-gradient(120% 100% at 50% 50%,#000 70%,transparent)}
@@ -745,12 +741,12 @@ a.stepc:hover{text-decoration:none;border-color:var(--text)}
 .story[data-step="0"] .sstep[data-step="0"],.story[data-step="1"] .sstep[data-step="1"],.story[data-step="2"] .sstep[data-step="2"]{opacity:1}
 @media (prefers-reduced-motion: reduce){ .story .sv .scene{transition:none;scale:1} .story .rail i{transform:scaleY(1)} }
 @media (max-width: 900px){ .story .sticky{position:sticky;top:64px;z-index:2} .story .ssteps{padding-left:44px} .story .rail{top:0;bottom:0;left:11px} .sstep .node{left:-44px;width:24px;height:24px;margin-top:-12px;font-size:11px} .sstep{min-height:60vh;opacity:.3} }
-/* glass nav on the public site; the landing hero runs under it, and the copy glow stays inside its column */
+/* feathered diagonal seam: the gradient lives in the box's own coordinates, so the soft edge
+   runs from 20% at the top to the left edge at the bottom at every width */
+@media (min-width: 901px){ .lhero .shot{clip-path:none;-webkit-mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1' preserveAspectRatio='none'><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0.2000' y1='0.0000' x2='0.2962' y2='0.0192'><stop offset='0' stop-color='%23fff' stop-opacity='0'/><stop offset='1' stop-color='%23fff'/></linearGradient><rect width='1' height='1' fill='url(%23g)'/></svg>") 0 0/100% 100% no-repeat;mask:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 1 1' preserveAspectRatio='none'><linearGradient id='g' gradientUnits='userSpaceOnUse' x1='0.2000' y1='0.0000' x2='0.2962' y2='0.0192'><stop offset='0' stop-color='%23fff' stop-opacity='0'/><stop offset='1' stop-color='%23fff'/></linearGradient><rect width='1' height='1' fill='url(%23g)'/></svg>") 0 0/100% 100% no-repeat} }
+/* glass nav on the public site; at the top it sits above the hero, on scroll content passes under it */
 .t-indie.t-store header.top{background:color-mix(in srgb,var(--bg) 62%,transparent);-webkit-backdrop-filter:blur(16px) saturate(1.3);backdrop-filter:blur(16px) saturate(1.3);border-color:color-mix(in srgb,var(--text) 8%,transparent)}
-.lhero{margin-top:-65px}
-.lhero .copy{padding-top:calc(var(--spacing-8) + 65px)}
 .lhero .copy:before{inset:-10% 0 -10% -10%;-webkit-mask-image:linear-gradient(90deg,#000 55%,transparent);mask-image:linear-gradient(90deg,#000 55%,transparent)}
-@media (max-width: 900px){ .lhero .copy{padding-top:calc(var(--spacing-7) + 65px)} }
 /* developers block inside the landing */
 .devsec{scroll-margin-top:64px;margin-top:var(--spacing-8);padding-top:var(--spacing-8);border-top:1px solid var(--indie-surface)}
 .devsec .dhero h2.slant{font-size:clamp(34px,4vw,56px)}

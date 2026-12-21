@@ -1,0 +1,1165 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<link rel="icon" type="image/png" href="assets/favicon.png" />
+<title>Azcade Lobby mobile UX prototype (MOCK)</title>
+<link rel="stylesheet" href="tokens.css" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+<style>
+/* Mobile Lobby prototype. Colors come from the mobileLean group plus game and category sets in tokens.css
+   (generated from docs/design/tokens.json). Structure, type scale and navigation follow App Store patterns
+   (large titles, collapsing nav bar, lockups, product page, ratings and reviews) with AZCADE colors.
+   Type: Bricolage Grotesque for everything; its optical size axis keeps small text readable. Sizes follow the iOS text-style scale. The Lobby is portrait only; games declare their own orientation. */
+:root{
+  --bg:var(--color-mobile-lean-background); --s1:var(--color-mobile-lean-panel); --s2:var(--color-mobile-lean-raised);
+  --text:var(--color-mobile-lean-text);
+  --label2:color-mix(in srgb,var(--text) 60%,transparent);
+  --label3:color-mix(in srgb,var(--text) 32%,transparent);
+  --sep:color-mix(in srgb,var(--text) 15%,transparent);
+  --fill:color-mix(in srgb,var(--text) 12%,transparent);
+  --fill2:color-mix(in srgb,var(--text) 7%,transparent);
+  --red:var(--color-mobile-lean-accent); --red-t:var(--color-mobile-lean-selection);
+  --tint:var(--color-mobile-lean-primary); --on-tint:var(--color-mobile-lean-on-primary);
+  --sec:var(--color-mobile-lean-secondary); --sec-line:var(--color-mobile-lean-secondary-border); --on-sec:var(--color-mobile-lean-on-secondary);
+  --ok:var(--color-status-success); --ok-t:var(--color-tint-success);
+  --err:var(--color-status-error); --err-t:var(--color-tint-error);
+  --gold:var(--color-status-warning);
+  --ease:cubic-bezier(.16,1,.3,1);
+  --pad:20px;
+  --f:"Bricolage Grotesque",system-ui,sans-serif;
+  --fd:var(--f);
+  /* iOS text styles */
+  --t-large:800 36px/41px var(--fd); --t-title1:800 28px/32px var(--fd); --t-title2:700 22px/28px var(--fd); --t-title3:700 20px/25px var(--fd);
+  --t-head:600 17px/22px var(--f); --t-body:400 17px/22px var(--f); --t-callout:400 16px/21px var(--f); --t-sub:400 15px/20px var(--f);
+  --t-foot:400 13px/18px var(--f); --t-cap:400 12px/16px var(--f); --t-cap2:400 11px/13px var(--f);
+  --glass-fill:color-mix(in srgb,var(--text) 10%,transparent);
+  --glass-edge:color-mix(in srgb,var(--text) 16%,transparent);
+  --glass-hi:inset 0 1px 0 color-mix(in srgb,var(--text) 22%,transparent),inset 0 -1px 0 color-mix(in srgb,var(--color-base-bg) 35%,transparent);
+  --glass-blur:blur(24px) saturate(1.8);
+  --r-icon:22.5%;
+  font-family:var(--f);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--color-base-bg);color:var(--text);font:var(--t-body);letter-spacing:-.011em;display:flex;align-items:center;justify-content:center;gap:var(--spacing-8);padding:var(--spacing-7);-webkit-font-smoothing:antialiased}
+button,input,textarea{font:inherit;color:inherit;letter-spacing:inherit;background:none;border:0;padding:0}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+img{display:block}
+:focus-visible{outline:2px solid var(--tint);outline-offset:2px}
+.mock{font:var(--type-mono-label);font-size:10px;color:var(--label2);letter-spacing:.04em}
+.glass{background:var(--glass-fill);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);box-shadow:var(--glass-hi),0 8px 24px color-mix(in srgb,var(--color-base-bg) 45%,transparent)}
+
+/* ---------- phone frame ---------- */
+:root{--dw:412px;--dh:916px;--sbh:24px;--nbh:24px;--fit:1}
+/* Seeker panel 1200 x 2670 px (Solana Mobile spec): dp height = dp width x 2670 / 1200. Density and system insets are not measured yet. */
+.phone{position:relative;width:var(--dw);height:var(--dh);zoom:var(--fit);flex:none;background:var(--bg);border-radius:40px;overflow:hidden;box-shadow:0 0 0 10px var(--color-surface-default),0 0 0 11px var(--color-border-strong),var(--effect-v3-elevation-card);display:flex;flex-direction:column;isolation:isolate}
+.sb{position:absolute;inset:0 0 auto;height:var(--sbh);display:flex;align-items:center;justify-content:space-between;padding:0 22px;font:600 13px/1 var(--f);color:var(--text);z-index:80;pointer-events:none}
+.sb .r{display:flex;gap:6px;align-items:center}
+.vp{position:relative;flex:1;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+.nb{position:absolute;inset:auto 0 0;height:var(--nbh);display:grid;place-items:center;z-index:80;pointer-events:none}
+.nb i{width:108px;height:4px;border-radius:2px;background:var(--text);opacity:.8}
+.scr{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;padding:calc(var(--sbh) + 10px) 0 calc(var(--nbh) + 100px)}
+.scr::-webkit-scrollbar{display:none}
+.scr.pushed{padding-top:calc(var(--sbh) + 52px)}
+.scr.notabs{padding-bottom:calc(var(--nbh) + 40px)}
+@media (max-width:520px){
+  body{padding:0;display:block}
+  .phone{width:100%;height:100dvh;border-radius:0;box-shadow:none;zoom:1}
+  .sb,.nb{display:none}
+  :root{--sbh:0px;--nbh:0px}
+}
+
+/* ---------- nav bar: hidden on root pages until the large title scrolls away ---------- */
+.bar{position:absolute;inset:0 0 auto;z-index:30;height:calc(var(--sbh) + 52px);padding:var(--sbh) 12px 0;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:8px;border-bottom:.5px solid transparent;transition:background .2s,border-color .2s;pointer-events:none}
+.bar>*{pointer-events:auto}
+.bar.on{background:color-mix(in srgb,var(--bg) 70%,transparent);backdrop-filter:blur(30px) saturate(1.8);-webkit-backdrop-filter:blur(30px) saturate(1.8);border-bottom-color:var(--sep)}
+.bar .l{justify-self:start;display:flex;gap:8px}
+.bar .r{justify-self:end;display:flex;gap:8px;align-items:center}
+.bar .c{font:var(--t-head);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:220px}
+.bar .fade{opacity:0;transition:opacity .2s;pointer-events:none}
+.bar.on .fade{opacity:1;pointer-events:auto}
+.bar .c .gi{width:30px;height:30px;margin:auto}
+.cb{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;color:var(--text)}
+.txtb{font:var(--t-head);color:var(--tint);padding:8px 6px}
+.txtb.n{font-weight:400}
+
+/* large title header */
+.lt{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:0 var(--pad) 12px}
+.lt .date{font:600 13px/18px var(--f);color:var(--label2);text-transform:uppercase;letter-spacing:0}
+.lt h1{font:var(--t-large);font-variation-settings:'opsz' 96;letter-spacing:-.03em;margin:0}
+.av{width:36px;height:36px;border-radius:50%;background:linear-gradient(140deg,var(--red),color-mix(in srgb,var(--red) 40%,var(--tint)));color:var(--text);display:grid;place-items:center;font:700 15px/1 var(--f);flex:none;margin-bottom:4px}
+
+/* ---------- tab bar: floating glass capsule + separate search ---------- */
+.tabbar{position:absolute;left:14px;right:14px;bottom:calc(var(--nbh) + 8px);display:flex;gap:10px;z-index:20}
+.tabs{flex:1;height:62px;border-radius:999px;display:grid;grid-template-columns:repeat(3,1fr);padding:4px}
+.tabs a{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;border-radius:999px;font:600 10px/12px var(--f);letter-spacing:0;color:var(--text)}
+.tabs a[aria-current]{background:var(--fill);color:var(--tint)}
+.tabs .badge{position:absolute;top:5px;left:calc(50% + 7px);min-width:17px;height:17px;border-radius:9px;background:var(--red);color:var(--text);font:700 11px/17px var(--f);text-align:center;padding:0 4px}
+.fab{width:62px;height:62px;flex:none;border-radius:50%;display:grid;place-items:center;color:var(--text)}
+.fab[aria-current]{color:var(--tint)}
+
+/* ---------- buttons ---------- */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:44px;padding:0 20px;border-radius:999px;font:var(--t-head);white-space:nowrap;transition:transform .15s var(--ease)}
+.btn:active{transform:scale(.96)}
+.btn.p{background:var(--tint);color:var(--on-tint)}
+.btn.g{background:var(--fill);color:var(--text)}
+.btn.w{width:100%;height:50px}
+.get{display:inline-flex;align-items:center;justify-content:center;height:28px;min-width:72px;padding:0 14px;border-radius:999px;background:var(--fill);color:var(--tint);font:700 15px/1 var(--f);letter-spacing:-.01em;white-space:nowrap}
+.get.p{background:var(--tint);color:var(--on-tint)}
+.get[disabled]{opacity:.4;pointer-events:none}
+.slotc{display:inline-flex;flex-direction:column;align-items:center;gap:2px;min-width:72px;flex:none}
+.ring{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(var(--tint) calc(var(--p) * 1%),var(--fill) 0);position:relative}
+.ring:before{content:"";position:absolute;inset:2.5px;border-radius:50%;background:var(--bg)}
+.ring i{position:relative;width:8px;height:8px;border-radius:2px;background:var(--tint)}
+.spin{display:inline-block;width:26px;height:26px;border-radius:50%;border:2.5px solid var(--fill);border-top-color:var(--tint);animation:sp .8s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+.pill{display:inline-flex;flex:none;align-items:center;gap:3px;height:20px;padding:0 7px;border-radius:999px;font:600 11px/1 var(--f)}
+.pill.up{background:var(--red-t);color:var(--red)}
+.pill.mute{background:var(--fill);color:var(--label2)}
+.pill.ok{background:var(--ok-t);color:var(--ok)}
+.pill svg{width:11px;height:11px}
+
+/* ---------- sections ---------- */
+.sec{margin-top:24px;padding-top:20px;border-top:.5px solid var(--sep);margin-left:var(--pad);margin-right:var(--pad)}
+.sec>.in{margin:0 calc(-1 * var(--pad))}
+.sec.first{border-top:0;padding-top:0;margin-top:8px}
+.sh{display:flex;align-items:baseline;justify-content:space-between;gap:12px;margin-bottom:12px}
+.sh h2{font:var(--t-title2);letter-spacing:-.02em;margin:0}
+.sh h2 small{display:block;font:var(--t-sub);color:var(--label2);letter-spacing:-.01em;margin-top:2px}
+.sh a,.sh button{font:var(--t-body);color:var(--tint);white-space:nowrap}
+.rail{display:flex;gap:12px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 var(--pad);scroll-padding:0 var(--pad);scrollbar-width:none}
+.rail::-webkit-scrollbar{display:none}
+
+/* ---------- icon and lockup ---------- */
+.gi{display:block;width:64px;height:64px;border-radius:var(--r-icon);overflow:hidden;flex:none;background:var(--g-mid);box-shadow:inset 0 0 0 .5px var(--sep)}
+.gi img{width:100%;height:100%;object-fit:cover;object-position:var(--fx,50%) 50%}
+.lk{position:relative;display:flex;align-items:center;gap:12px;min-height:82px}
+.lk .t{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.lk .nm{font:500 16px/21px var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lk .ct{display:flex;align-items:center;gap:4px;font:var(--t-foot);color:var(--label2);white-space:nowrap;overflow:hidden}
+.lk .ct.err{color:var(--err)}
+.lk .rank{font:800 18px/22px var(--fd);width:20px;text-align:center;flex:none}
+.lk + .lk:before{content:"";position:absolute;top:0;left:76px;right:0;border-top:.5px solid var(--sep)}
+.col{flex:0 0 calc(100% - 24px);scroll-snap-align:start}
+
+/* ---------- Today stories ---------- */
+.stories{display:flex;flex-direction:column;gap:28px;padding:0 var(--pad)}
+.story{position:relative;display:block;width:100%;text-align:left;border-radius:22px;overflow:hidden;background:var(--g-deep);box-shadow:0 12px 32px color-mix(in srgb,var(--color-base-bg) 55%,transparent);transition:transform .25s var(--ease)}
+.story:active{transform:scale(.98)}
+.story.big{height:460px}
+.story.big>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.story .hd{position:absolute;left:20px;right:20px;top:18px;z-index:2}
+.story .ey{font:700 13px/18px var(--f);text-transform:uppercase;color:color-mix(in srgb,var(--text) 75%,transparent);letter-spacing:0}
+.story h3{font:var(--t-title1);letter-spacing:-.022em;margin:4px 0 0}
+.story.big:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--g-deep) 75%,transparent),transparent 30%,transparent 60%,color-mix(in srgb,var(--g-deep) 92%,transparent));pointer-events:none}
+.story .foot{position:absolute;left:10px;right:10px;bottom:10px;z-index:2;display:flex;align-items:center;gap:12px;border-radius:16px;padding:10px 12px}
+.story .foot .gi{width:48px;height:48px}
+.story .foot .t{flex:1;min-width:0}
+.story .foot .nm{font:600 15px/20px var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story .foot .ct{font:var(--t-foot);color:color-mix(in srgb,var(--text) 72%,transparent);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.story.text .foot{display:block;left:0;right:0;bottom:0;padding:0 20px 20px}
+.story.text .foot p{margin:0;font:var(--t-sub);color:color-mix(in srgb,var(--text) 82%,transparent)}
+.story.list{background:var(--s1);padding:18px 16px 6px}
+.story.list .hd{position:static;padding:0 4px 8px}
+.story.list .ey{color:var(--label2)}
+.story.soon{background:linear-gradient(160deg,color-mix(in srgb,var(--red) 30%,var(--s1)),var(--s1) 70%);padding:22px 20px;min-height:220px;display:flex;flex-direction:column;gap:8px}
+.story.soon .hd{position:static}
+.story.soon p{margin:0;font:var(--t-sub);color:var(--label2)}
+.story.soon .pill{align-self:flex-start;margin-top:auto}
+
+/* ---------- Games: feature carousel ---------- */
+.feat{flex:0 0 calc(100% - 24px);scroll-snap-align:start;display:block}
+.feat .ey{font:600 12px/16px var(--f);text-transform:uppercase;color:var(--tint);letter-spacing:0}
+.feat .ti{font:700 22px/28px var(--fd);letter-spacing:-.02em;margin-top:2px}
+.feat .st{font:400 22px/28px var(--f);letter-spacing:-.02em;color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.feat .art{position:relative;margin-top:10px;aspect-ratio:16/10;border-radius:14px;overflow:hidden;background:var(--g-mid)}
+.feat .art>a{position:absolute;inset:0}
+.feat .art img{width:100%;height:100%;object-fit:cover}
+.feat .art:after{content:"";position:absolute;inset:50% 0 0;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--g-deep) 92%,transparent))}
+.feat .foot{position:absolute;left:12px;right:12px;bottom:10px;z-index:2;display:flex;align-items:center;gap:10px}
+.feat .foot .gi{width:40px;height:40px}
+.feat .foot .t{flex:1;min-width:0;font:600 14px/18px var(--f)}
+.feat .foot .t small{display:block;font:var(--t-cap);color:color-mix(in srgb,var(--text) 72%,transparent);font-weight:400}
+
+/* award badge with laurels */
+.award{display:inline-flex;align-items:center;gap:1px;color:var(--gold)}
+.award>span{display:flex;flex-direction:column;align-items:center;text-align:center;line-height:1}
+.award small{font:600 8px/10px var(--f);letter-spacing:.04em;text-transform:uppercase}
+.award b{font:800 13px/14px var(--fd);color:var(--gold)}
+.acard{flex:0 0 196px;scroll-snap-align:start;border-radius:20px;background:var(--s1);padding:16px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.acard .gi{width:72px;height:72px}
+.acard .nm{font:600 15px/20px var(--f);max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.acard p{margin:-8px 0 0;font:var(--t-foot);color:var(--label2)}
+
+/* categories */
+.crow{display:flex;align-items:center;gap:12px;min-height:52px;position:relative}
+.crow + .crow:before{content:"";position:absolute;top:0;left:44px;right:0;border-top:.5px solid var(--sep)}
+.crow .ci{width:32px;height:32px;border-radius:9px;display:grid;place-items:center;background:var(--c-card);color:var(--text);flex:none}
+.crow span{flex:1;font:var(--t-body)}
+.crow>svg{color:var(--label3)}
+.cgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ctile{position:relative;height:92px;border-radius:14px;overflow:hidden;background:var(--c-card);padding:12px;display:flex;align-items:flex-end;font:700 18px/22px var(--fd)}
+.ctile .ci{position:absolute;right:-6px;top:-6px;opacity:.5;color:var(--text);transform:rotate(-12deg)}
+
+/* coming soon rail */
+.soonc{flex:0 0 230px;scroll-snap-align:start;border-radius:20px;background:var(--s1);padding:16px;display:flex;flex-direction:column;gap:6px;text-align:left;min-height:150px}
+.soonc .ic{width:36px;height:36px;border-radius:10px;background:var(--red-t);color:var(--red);display:grid;place-items:center;margin-bottom:4px}
+.soonc b{font:var(--t-head)}
+.soonc p{margin:0;font:var(--t-foot);color:var(--label2)}
+.soonc .pill{margin-top:auto;align-self:flex-start}
+
+/* ---------- product page ---------- */
+.pp-head{display:flex;gap:16px;padding:0 var(--pad)}
+.pp-head .gi{width:118px;height:118px}
+.pp-head .t{flex:1;min-width:0;display:flex;flex-direction:column}
+.pp-head h1{font:var(--t-title2);letter-spacing:-.02em;margin:4px 0 2px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.pp-head .st{font:var(--t-sub);color:var(--label2)}
+.pp-head .act{margin-top:auto;padding-top:10px;display:flex}
+.status{padding:0 var(--pad);margin-top:14px}
+.note{display:flex;align-items:center;gap:6px;font:var(--t-foot);color:var(--label2);margin:0}
+.note svg{flex:none}
+.lbar{height:4px;border-radius:2px;background:var(--fill);overflow:hidden;margin-bottom:6px}
+.lbar i{display:block;height:100%;background:var(--tint);transition:width .15s linear}
+.lbar.ind i{width:35%;animation:ind 1.1s var(--ease) infinite}
+@keyframes ind{from{transform:translateX(-100%)}to{transform:translateX(300%)}}
+.alert{display:flex;gap:10px;padding:12px 14px;border-radius:14px;background:var(--err-t);font:var(--t-foot);text-align:left}
+.alert svg{color:var(--err);flex:none}
+.alert b{display:block;font:600 15px/20px var(--f);margin-bottom:2px}
+.alert.info{background:var(--fill2)}
+.alert.info svg{color:var(--label2)}
+.offline{margin:0 var(--pad) 12px;display:flex;gap:8px;align-items:center;padding:8px 14px;border-radius:999px;background:var(--err-t);font:var(--t-foot)}
+.offline svg{color:var(--err)}
+.strip{display:flex;overflow-x:auto;scrollbar-width:none;margin-top:18px;padding:10px 0;border-top:.5px solid var(--sep);border-bottom:.5px solid var(--sep)}
+.strip::-webkit-scrollbar{display:none}
+.strip>div{flex:0 0 auto;min-width:104px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px;padding:4px 14px;text-align:center;position:relative}
+.strip>div + div:before{content:"";position:absolute;left:0;top:12%;bottom:12%;border-left:.5px solid var(--sep)}
+.strip>div:first-child{margin-left:6px}
+.strip small{font:600 11px/13px var(--f);text-transform:uppercase;color:var(--label3);letter-spacing:0;white-space:nowrap}
+.strip b{height:28px;display:grid;place-items:center;font:800 21px/1 var(--fd);color:var(--label2)}
+.strip span{font:var(--t-foot);color:var(--label2);white-space:nowrap}
+.wn .meta{display:flex;justify-content:space-between;font:var(--t-sub);color:var(--label2);margin-bottom:8px}
+.prose{margin:0;font:var(--t-sub);color:color-mix(in srgb,var(--text) 88%,transparent)}
+.clamp{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.desc{position:relative}
+.morebtn{position:absolute;right:0;bottom:0;font:var(--t-sub);color:var(--tint);padding-left:28px;background:linear-gradient(90deg,transparent,var(--bg) 24px)}
+.devrow{display:flex;align-items:center;justify-content:space-between;margin-top:16px}
+.devrow b{display:block;font:var(--t-sub);color:var(--tint)}
+.devrow small{font:var(--t-foot);color:var(--label2)}
+.devrow svg{color:var(--label3)}
+.shots{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 var(--pad);scroll-padding:0 var(--pad);scrollbar-width:none}
+.shots::-webkit-scrollbar{display:none}
+.shot{position:relative;flex:none;scroll-snap-align:start;border-radius:18px;overflow:hidden;background:var(--g-mid);box-shadow:inset 0 0 0 .5px var(--sep)}
+.shot img{width:100%;height:100%;object-fit:cover}
+.shot.land{width:calc(var(--dw) - 2*var(--pad) - 28px);aspect-ratio:16/9}
+.shot.port{width:168px;aspect-ratio:9/16}
+.shot .mk{position:absolute;left:8px;top:8px;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--color-base-bg) 60%,transparent)}
+.shot .play{position:absolute;inset:0;margin:auto;width:52px;height:52px;border-radius:50%;display:grid;place-items:center}
+.shot .dur{position:absolute;right:8px;bottom:8px;font:600 11px/1 var(--f);padding:4px 7px;border-radius:6px;background:color-mix(in srgb,var(--color-base-bg) 60%,transparent)}
+.devc{display:flex;align-items:center;gap:6px;font:var(--t-foot);color:var(--label2);margin:10px var(--pad) 0}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.chip{display:inline-flex;align-items:center;height:30px;padding:0 12px;border-radius:999px;background:var(--fill2);border:.5px solid var(--sep);font:var(--t-foot)}
+
+/* ratings and reviews */
+.rr{display:flex;align-items:flex-end;justify-content:space-between;gap:16px}
+.rr .big{text-align:center}
+.rr .big b{display:block;font:800 60px/1 var(--fd);letter-spacing:-.03em;color:color-mix(in srgb,var(--text) 82%,transparent)}
+.rr .big span{font:600 15px/20px var(--f);color:var(--label2)}
+.hist{flex:1;display:flex;flex-direction:column;gap:3px;max-width:230px}
+.hist div{display:flex;align-items:center;gap:6px}
+.hist .k{width:48px;display:flex;justify-content:flex-end;gap:1px;color:var(--label2)}
+.hist .k svg{width:7px;height:7px;fill:currentColor}
+.hist .b{flex:1;height:3px;border-radius:2px;background:var(--fill)}
+.hist .b i{display:block;height:100%;border-radius:2px;background:var(--label2)}
+.hist .n{justify-content:flex-end;font:var(--t-foot);color:var(--label2);margin-top:4px}
+.stars{position:relative;display:inline-flex;gap:1px;color:var(--label3);vertical-align:middle}
+.stars svg{width:var(--s);height:var(--s);fill:currentColor;flex:none}
+.stars .fill{position:absolute;inset:0;display:inline-flex;gap:1px;color:var(--label2);width:var(--v);overflow:hidden}
+.stars.gold .fill{color:var(--gold)}
+.rv{flex:0 0 calc(100% - 24px);scroll-snap-align:start;border-radius:14px;background:var(--fill2);padding:14px 16px;min-height:186px;display:flex;flex-direction:column;gap:6px;text-align:left}
+.rv .top{display:flex;justify-content:space-between;gap:8px}
+.rv b{font:600 15px/20px var(--f);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.rv .when{font:var(--t-foot);color:var(--label2);white-space:nowrap}
+.rv .who{display:flex;justify-content:space-between;align-items:center;font:var(--t-foot);color:var(--label2)}
+.rv p{margin:0;font:var(--t-sub);display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden}
+.rv .dev{margin-top:6px;padding-top:8px;border-top:.5px solid var(--sep)}
+.rv .dev b{font:600 13px/18px var(--f)}
+.rv .dev p{font:var(--t-foot);color:var(--label2);-webkit-line-clamp:3}
+.rv.full{flex:none;min-height:0}
+.rv.full p{-webkit-line-clamp:unset}
+.rv.mine{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--tint) 55%,transparent)}
+.rate{display:flex;align-items:center;justify-content:space-between;margin-top:18px}
+.rate span{font:var(--t-sub);color:var(--label2)}
+.rate .tap{display:flex;gap:4px}
+.rate .tap button{width:32px;height:32px;display:grid;place-items:center;color:var(--tint)}
+.rate .tap button[disabled]{color:var(--label3);pointer-events:none}
+.rate .tap svg{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.5}
+.rate .tap button.on svg{fill:currentColor}
+.racts{display:flex;justify-content:space-between;margin-top:14px}
+.racts button{display:flex;align-items:center;gap:6px;font:var(--t-sub);color:var(--tint)}
+.racts button[disabled]{color:var(--label3);pointer-events:none}
+.rhint{font:var(--t-foot);color:var(--label2);margin:10px 0 0}
+.sortbar{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:0 var(--pad);margin:8px 0 14px}
+.sortbar::-webkit-scrollbar{display:none}
+.sortbar button{flex:none;height:32px;padding:0 14px;border-radius:999px;background:var(--fill2);font:500 13px/1 var(--f);color:var(--label2)}
+.sortbar button[aria-pressed=true]{background:var(--text);color:var(--bg)}
+.rvlist{display:flex;flex-direction:column;gap:12px;padding:0 var(--pad)}
+.badge-row{position:relative;display:flex;align-items:center;gap:14px;min-height:72px}
+.badge-row + .badge-row:before{content:"";position:absolute;top:0;left:84px;right:0;border-top:.5px solid var(--sep)}
+.badge-row .award{width:70px;justify-content:center;flex:none}
+.badge-row b{display:block;font:600 15px/20px var(--f)}
+.badge-row span{font:var(--t-foot);color:var(--label2)}
+.facts{margin:0;padding:0}
+.facts div{position:relative;display:flex;justify-content:space-between;gap:12px;padding:12px 0;font:var(--t-sub)}
+.facts div + div:before{content:"";position:absolute;top:0;left:0;right:0;border-top:.5px solid var(--sep)}
+.facts dt{color:var(--label2)}
+.facts dd{margin:0;text-align:right;display:flex;gap:6px;align-items:center}
+.copy{font:var(--t-foot);color:var(--label3);padding:24px var(--pad) 0;text-align:center;margin:0}
+
+/* ---------- grouped lists (account) ---------- */
+.grp{margin:0 var(--pad);border-radius:14px;background:var(--s1);padding:0 16px}
+.grp .row{position:relative;display:flex;align-items:center;gap:12px;min-height:50px;padding:8px 0;width:100%;text-align:left}
+.grp .row + .row:before{content:"";position:absolute;top:0;left:42px;right:0;border-top:.5px solid var(--sep)}
+.grp .row .t{flex:1;min-width:0}
+.grp .row .nm{font:var(--t-body)}
+.grp .row .ct{font:var(--t-foot);color:var(--label2)}
+.grp .row>svg{color:var(--label3);flex:none}
+.grp .row.center{justify-content:center;color:var(--err);font:var(--t-body)}
+.ricon{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;flex:none;color:var(--text)}
+.ricon svg{width:17px;height:17px}
+.grp-h{font:var(--t-foot);text-transform:uppercase;color:var(--label2);padding:0 calc(var(--pad) + 16px) 6px;margin-top:24px}
+.me{min-height:76px}
+.me .av{width:56px;height:56px;font:700 22px/1 var(--f);margin:0}
+.me b{display:block;font:700 20px/25px var(--fd)}
+.tg{width:51px;height:31px;border-radius:16px;background:var(--fill);position:relative;flex:none;transition:background .2s}
+.tg:after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:var(--text);transition:transform .25s var(--ease);box-shadow:0 2px 6px color-mix(in srgb,var(--color-base-bg) 40%,transparent)}
+.tg[aria-checked=true]{background:var(--ok)}
+.tg[aria-checked=true]:after{transform:translateX(20px)}
+
+/* segmented control */
+.seg{display:grid;grid-template-columns:1fr 1fr;margin:0 var(--pad) 16px;padding:2px;border-radius:9px;background:var(--fill2)}
+.seg a{height:30px;display:grid;place-items:center;border-radius:7px;font:500 13px/1 var(--f);color:var(--text)}
+.seg a[aria-current]{background:var(--s2);font-weight:600;box-shadow:0 2px 6px color-mix(in srgb,var(--color-base-bg) 35%,transparent)}
+.list{padding:0 var(--pad)}
+.wnote{font:var(--t-foot);color:var(--label2);margin:-8px 0 12px 76px}
+
+/* ---------- search ---------- */
+.sfield{display:flex;align-items:center;gap:6px;margin:0 var(--pad) 8px;height:38px;padding:0 10px;border-radius:12px;background:var(--fill2);color:var(--label2)}
+.sfield input{flex:1;background:none;border:0;color:var(--text);font:var(--t-body);outline:none;min-width:0}
+.sfield input::placeholder{color:var(--label2)}
+.sfield .chip{height:26px;gap:4px;background:var(--fill)}
+.disc a{position:relative;display:flex;align-items:center;gap:10px;min-height:46px;font:var(--t-body);color:var(--tint)}
+.disc a + a:before{content:"";position:absolute;top:0;left:0;right:0;border-top:.5px solid var(--sep)}
+.disc a svg{color:var(--label3)}
+.res{padding:0 var(--pad)}
+.res .r{padding:4px 0 18px}
+.res .r + .r{border-top:.5px solid var(--sep)}
+.res .sh3{display:flex;gap:8px;margin-top:2px}
+.res .sh3 div{flex:1;border-radius:12px;overflow:hidden;background:var(--g-mid)}
+.res .sh3 img{width:100%;height:100%;object-fit:cover}
+.res .sh3.port div{aspect-ratio:9/16}
+.res .sh3.land div{aspect-ratio:16/9}
+.empty{text-align:center;padding:40px var(--pad);color:var(--label2);font:var(--t-sub)}
+.empty img{width:170px;margin:0 auto 18px;border-radius:20px}
+.empty b{display:block;color:var(--text);font:var(--t-title3);margin-bottom:6px}
+
+/* ---------- overlays ---------- */
+.scrim{position:absolute;inset:0;background:color-mix(in srgb,var(--color-base-bg) 55%,transparent);z-index:40;display:flex;align-items:flex-end;animation:fade .2s}
+@keyframes fade{from{opacity:0}}
+@keyframes up{from{transform:translateY(110%)}}
+.sheet{margin:0 8px calc(var(--nbh) + 8px);width:100%;border-radius:34px;padding:10px 22px 22px;background:color-mix(in srgb,var(--s1) 86%,transparent);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);animation:up .35s var(--ease)}
+.sheet .grab{width:36px;height:5px;border-radius:3px;background:var(--fill);margin:0 auto 18px}
+.sheet h2{font:var(--t-title3);margin:0 0 8px}
+.sheet p{color:var(--label2);margin:0 0 18px;font:var(--t-sub)}
+.sheet .stack{display:grid;gap:8px}
+/* write a review: page sheet */
+.page{position:absolute;inset:calc(var(--sbh) + 10px) 0 0;z-index:45;background:var(--s1);border-radius:14px 14px 0 0;display:flex;flex-direction:column;animation:up .35s var(--ease)}
+.page .ph{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:8px 10px;border-bottom:.5px solid var(--sep)}
+.page .ph b{font:var(--t-head)}
+.page .ph .txtb:first-child{justify-self:start}
+.page .ph .txtb:last-child{justify-self:end}
+.page .ph .txtb[disabled]{color:var(--label3);pointer-events:none}
+.page .pb{flex:1;overflow:auto;padding:20px}
+.wstars{display:flex;flex-direction:column;align-items:center;gap:8px;padding-bottom:18px;border-bottom:.5px solid var(--sep)}
+.wstars .tap{display:flex;gap:10px}
+.wstars .tap button{color:var(--tint)}
+.wstars svg{width:34px;height:34px;fill:none;stroke:currentColor;stroke-width:1.4}
+.wstars button.on svg{fill:currentColor}
+.wstars span{font:var(--t-foot);color:var(--label2)}
+.wf input,.wf textarea{display:block;width:100%;outline:none;padding:14px 0;border-bottom:.5px solid var(--sep);font:var(--t-body)}
+.wf textarea{min-height:180px;resize:none;border:0}
+.wf ::placeholder{color:var(--label3)}
+.page .fine{font:var(--t-foot);color:var(--label2);margin:12px 0 0}
+/* preview viewer */
+.viewer{position:absolute;inset:0;z-index:65;background:var(--color-base-bg);display:flex;flex-direction:column;animation:fade .2s}
+.viewer .vh{display:flex;justify-content:space-between;align-items:center;padding:calc(var(--sbh) + 6px) 14px 6px}
+.viewer .vh span{font:var(--t-foot);color:var(--label2)}
+.viewer .vt{flex:1;display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.viewer .vt::-webkit-scrollbar{display:none}
+.viewer .vs{flex:0 0 100%;min-height:0;scroll-snap-align:center;display:grid;place-items:center;padding:12px 20px calc(var(--nbh) + 24px)}
+.viewer .vs .fr{position:relative;border-radius:22px;overflow:hidden;background:var(--g-mid)}
+.viewer .vs.port .fr{height:100%;max-width:100%;aspect-ratio:9/16}
+.viewer .vs.land .fr{width:100%;aspect-ratio:16/9}
+.viewer .vs .fr img{width:100%;height:100%;object-fit:cover}
+.viewer .vs .tagm{position:absolute;left:10px;top:10px;padding:2px 6px;border-radius:6px;background:color-mix(in srgb,var(--color-base-bg) 60%,transparent)}
+.viewer .ctl{position:absolute;left:12px;right:12px;bottom:12px;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;border-radius:999px}
+.viewer .ctl button{width:28px;height:28px;display:grid;place-items:center}
+.viewer .ctl .lbar{flex:1;margin:0}
+.viewer .vid.playing .lbar i{animation:play 15s linear forwards}
+@keyframes play{from{width:0}to{width:100%}}
+.sys{margin:auto var(--pad) calc(var(--nbh) + 32px);width:100%;background:var(--color-surface-elevated);border-radius:28px;padding:24px;animation:up .3s var(--ease)}
+.sys .hd{display:flex;gap:12px;align-items:center;margin-bottom:16px}
+.sys .hd .gi{width:44px;height:44px}
+.sys p{margin:0 0 22px;color:var(--label2);font:var(--t-sub)}
+.sys .bt{display:flex;justify-content:flex-end;gap:16px}
+.sys .bt button{font:600 15px/1 var(--f);color:var(--tint);padding:10px 8px}
+.sys .tag{margin-bottom:14px}
+.toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--nbh) + 86px);z-index:70;width:max-content;max-width:calc(100% - 32px);border-radius:999px;padding:10px 16px 10px 12px;display:flex;gap:8px;align-items:center;font:500 14px/18px var(--f);background:color-mix(in srgb,var(--s2) 85%,transparent);backdrop-filter:var(--glass-blur);-webkit-backdrop-filter:var(--glass-blur);border:1px solid var(--glass-edge);animation:tin .35s var(--ease)}
+@keyframes tin{from{opacity:0;transform:translate(-50%,16px)}}
+.toast svg{color:var(--ok);flex:none}
+.toast.notabs{bottom:calc(var(--nbh) + 20px)}
+
+/* launch interstitial and mock game */
+.launch{position:absolute;inset:0;z-index:60;background:var(--g-deep);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;text-align:center;padding:32px;animation:fade .2s}
+.launch .bgimg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(30px) saturate(1.2);opacity:.35}
+.launch>*:not(.bgimg){position:relative}
+.launch h2{font:var(--t-title2);margin:0}
+.launch p{margin:0;color:var(--label2)}
+.rot{width:84px;height:84px;display:grid;place-items:center}
+.rot svg{animation:rot 1.4s var(--ease) infinite}
+@keyframes rot{0%,20%{transform:rotate(0)}60%,100%{transform:rotate(-90deg)}}
+.game{position:absolute;inset:0;z-index:60;background:var(--color-base-bg);display:grid;place-items:center;overflow:hidden}
+.game .fr{position:relative;overflow:hidden;background:var(--g-mid)}
+.game .fr img{width:100%;height:100%;object-fit:cover}
+.game .fr .lbl{position:absolute;left:12px;top:calc(var(--sbh) + 12px);font:var(--type-mono-label);padding:4px 8px;border-radius:6px;background:color-mix(in srgb,var(--color-base-bg) 60%,transparent)}
+.game.land .fr{position:absolute;left:50%;top:calc(50% - 30px);width:min(calc(var(--dh) - var(--sbh) - var(--nbh) - 140px),calc(var(--dw) * 16 / 9));aspect-ratio:16/9;transform:translate(-50%,-50%) rotate(90deg)}
+.game.port .fr{width:100%;height:100%}
+.game .back{position:absolute;bottom:calc(var(--nbh) + 24px);left:50%;transform:translateX(-50%);z-index:2}
+
+/* ---------- sign in ---------- */
+.signin{position:relative;min-height:100%;display:flex;flex-direction:column;padding:0 var(--pad) 12px}
+.signin .bg{position:absolute;inset:calc(-1 * var(--sbh) - 10px) 0 38%;overflow:hidden}
+.signin .bg img{width:100%;height:100%;object-fit:cover;opacity:.85}
+.signin .bg:after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 35%,var(--bg) 96%)}
+.signin .body{position:relative;margin-top:auto;display:flex;flex-direction:column;gap:16px;z-index:2}
+.signin .wm{height:24px;width:auto;align-self:flex-start}
+.signin h1{font:var(--t-large);letter-spacing:-.022em;margin:0}
+.signin .lead{color:var(--label2);margin:0;font:var(--t-callout)}
+.state{display:flex;align-items:center;gap:12px;padding:14px;border-radius:16px;background:var(--fill2)}
+.state b{display:block;font:600 15px/20px var(--f)}
+.state span{font:var(--t-foot);color:var(--label2)}
+.state>svg{color:var(--ok);flex:none}
+.steps{display:flex;gap:6px}
+.steps i{flex:1;height:4px;border-radius:2px;background:var(--fill)}
+.steps i.on{background:var(--tint)}
+
+/* ---------- browser (QR landing) ---------- */
+.br{display:flex;align-items:center;gap:8px;margin:0 12px 16px;height:40px;padding:0 14px;border-radius:999px;background:var(--s2);font:var(--type-mono-label);color:var(--label2)}
+.qr{padding:0 var(--pad);display:flex;flex-direction:column;gap:16px}
+.qr .art{aspect-ratio:16/9;border-radius:18px;overflow:hidden;background:var(--g-mid)}
+.qr .art img{width:100%;height:100%;object-fit:cover}
+.qr h1{font:var(--t-title1);margin:0}
+
+/* ---------- prototype panel ---------- */
+#proto{width:280px;max-height:calc(100vh - 48px);overflow:auto;background:var(--s1);border:1px solid var(--color-border-default);border-radius:16px;padding:16px;font:var(--t-foot);scrollbar-width:thin}
+#proto h2{font:700 11px/14px var(--f);letter-spacing:.08em;text-transform:uppercase;color:var(--red);margin:16px 0 8px}
+#proto .opts{display:flex;flex-wrap:wrap;gap:6px}
+#proto button{padding:6px 10px;border-radius:999px;background:var(--s2);border:1px solid var(--color-border-default);color:var(--label2);font:var(--t-foot)}
+#proto button[aria-pressed=true]{background:var(--sec);border-color:var(--sec-line);color:var(--on-sec)}
+#proto .note{color:var(--label2);margin:6px 0 0;display:block}
+#proto-toggle{display:none}
+@media (max-width:1000px){ #proto{display:none;position:fixed;inset:auto 12px 12px;z-index:100;max-height:60vh;width:auto} #proto.open{display:block} #proto-toggle{display:block;position:fixed;left:50%;transform:translateX(-50%);top:10px;opacity:.85;z-index:101;padding:8px 12px;border-radius:999px;background:var(--sec);color:var(--on-sec);border:1px solid var(--sec-line);font:var(--t-foot)} }
+@media (prefers-reduced-motion:reduce){ *{animation-duration:.01ms!important;transition:none!important} }
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){ .glass{background:var(--s2)} }
+</style>
+</head>
+<body>
+<div class="phone" id="phone">
+  <div class="sb" aria-hidden="true"><span>9:41</span><span class="r">
+    <svg width="16" height="12" viewBox="0 0 16 12"><path d="M1 11h2V8H1zm4 0h2V6H5zm4 0h2V3H9zm4 0h2V0h-2z" fill="currentColor"/></svg>
+    <svg width="22" height="12" viewBox="0 0 22 12"><rect x=".5" y=".5" width="19" height="11" rx="3" fill="none" stroke="currentColor"/><rect x="2" y="2" width="13" height="8" rx="1.5" fill="currentColor"/><rect x="20" y="4" width="1.5" height="4" rx=".75" fill="currentColor"/></svg>
+  </span></div>
+  <div class="vp">
+    <header class="bar" id="bar"></header>
+    <main class="scr" id="scr" tabindex="-1"></main>
+    <nav class="tabbar" id="tabs" aria-label="Main"></nav>
+    <div id="ov"></div>
+  </div>
+  <div class="nb" aria-hidden="true"><i></i></div>
+</div>
+<button id="proto-toggle" type="button">States</button>
+<aside id="proto" aria-label="Prototype controls"></aside>
+
+<script>
+"use strict";
+// ---------- helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;" }[c]));
+const go = (h) => { location.hash = h; };
+const THEMES = { ember:"ember-run", tide:"tide-tiles", moss:"rune-runner", lime:"orbit-hop", cobalt:"comet-courier", jade:"block-bloom" };
+const GAME_KEYS = ["base","mid","highlight","ambient","ambient-soft","deep","card","card-top"];
+const gv = (t) => GAME_KEYS.map(k => `--g-${k}:var(--color-game-${THEMES[t] || "comet-courier"}-${k})`).join(";");
+const CATEGORIES = ["GameFi","Action","Puzzle","Adventure","Casual","Strategy","Racing","Sports","Card","Board","Multiplayer","Retro"];
+const CAT_SLUG = (c) => ({ GameFi:"game-fi" }[c] || c.toLowerCase());
+const cv = (c) => `--c-card:var(--color-category-${CAT_SLUG(c)}-card);--c-top:var(--color-category-${CAT_SLUG(c)}-card-top)`;
+const img = (g) => `assets/${g.img}.webp`;
+
+// ---------- icons ----------
+const sv = (b, s = 24) => `<svg width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true">${b}</svg>`;
+const ln = (d, w = 1.8) => `<g fill="none" stroke="currentColor" stroke-width="${w}" stroke-linecap="round" stroke-linejoin="round">${d}</g>`;
+const CUT = 'style="stroke:var(--bg)" fill="none" stroke-width="1.8" stroke-linecap="round"';
+const PAD = 'M7 7h10a5 5 0 0 1 4.8 6.4l-1 3.4a2.6 2.6 0 0 1-4.4 1.1L14 15.5h-4l-2.4 2.4a2.6 2.6 0 0 1-4.4-1.1l-1-3.4A5 5 0 0 1 7 7z';
+const STAR = 'M12 2.6l2.85 5.95 6.55.8-4.8 4.5 1.25 6.5L12 17.15 6.15 20.35l1.25-6.5-4.8-4.5 6.55-.8z';
+const I = {
+  today: sv(ln('<rect x="4" y="3" width="16" height="18" rx="3.5"/><path d="M8 8.5h8M8 12.5h8M8 16.5h4.5"/>')),
+  todayF: sv(`<rect x="4" y="3" width="16" height="18" rx="3.5" fill="currentColor"/><path d="M8 8.5h8M8 12.5h8M8 16.5h4.5" ${CUT}/>`),
+  games: sv(ln(`<path d="${PAD}"/><path d="M8 10v3M6.5 11.5h3M15.5 11h.01M17.5 12.5h.01"/>`)),
+  gamesF: sv(`<path d="${PAD}" fill="currentColor"/><path d="M8 10v3M6.5 11.5h3M15.5 11h.01M17.5 12.5h.01" ${CUT}/>`),
+  lib: sv(ln('<rect x="4" y="8.5" width="16" height="12.5" rx="2.8"/><path d="M6.5 5.5h11M9 2.8h6"/>')),
+  libF: sv(`<rect x="4" y="8.5" width="16" height="12.5" rx="2.8" fill="currentColor"/>${ln('<path d="M6.5 5.5h11M9 2.8h6"/>')}`),
+  search: sv(ln('<circle cx="11" cy="11" r="6.6"/><path d="m20.3 20.3-4.6-4.6"/>', 2.2)),
+  searchS: sv(ln('<circle cx="11" cy="11" r="6.6"/><path d="m20.3 20.3-4.6-4.6"/>', 2.2), 16),
+  back: sv(ln('<path d="M15 4.5 7.5 12l7.5 7.5"/>', 2.4), 22),
+  share: sv(ln('<path d="M12 3.5v11M7.5 8 12 3.5 16.5 8"/><path d="M8 11H6.5A1.5 1.5 0 0 0 5 12.5v7A1.5 1.5 0 0 0 6.5 21h11a1.5 1.5 0 0 0 1.5-1.5v-7a1.5 1.5 0 0 0-1.5-1.5H16"/>'), 20),
+  close: sv(ln('<path d="M6 6l12 12M18 6 6 18"/>', 2.2), 14),
+  chev: sv(ln('<path d="m9 5 7 7-7 7"/>', 2.2), 16),
+  check: sv(ln('<path d="m5 12 5 5 9-10"/>', 2.4), 18),
+  info: sv(ln('<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.01"/>'), 18),
+  infoS: sv(ln('<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.01"/>'), 13),
+  alert: sv(ln('<path d="M12 3 2 20h20z"/><path d="M12 10v4m0 3v.01"/>'), 18),
+  shield: sv(ln('<path d="M12 3 4.5 6v5.6c0 4.4 3.2 7.9 7.5 9.4 4.3-1.5 7.5-5 7.5-9.4V6z"/><path d="m8.8 12 2.2 2.2 4.2-4.4"/>'), 15),
+  lock: sv(ln('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>'), 13),
+  wifi: sv(ln('<path d="M2 8.5a15 15 0 0 1 20 0M5 12a10 10 0 0 1 14 0M8.5 15.5a5 5 0 0 1 7 0M12 19v.01M3 3l18 18"/>'), 16),
+  coin: sv(ln('<circle cx="12" cy="12" r="8"/><path d="M12 8v8M9.5 10.5h5"/>'), 18),
+  cal: sv(ln('<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4m6-4v4"/>'), 18),
+  gift: sv(ln('<rect x="4" y="10" width="16" height="10" rx="1.5"/><path d="M3 7h18v3H3zM12 7v13M12 7c-1-3-5-3-5-1s5 1 5 1zm0 0c1-3 5-3 5-1s-5 1-5 1z"/>'), 18),
+  phone: sv(ln('<rect x="6.5" y="2.5" width="11" height="19" rx="2.8"/><path d="M10.5 18.5h3"/>'), 15),
+  doc: sv(ln('<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/>'), 17),
+  person: sv(ln('<circle cx="12" cy="8" r="4"/><path d="M4.5 20.5c1.3-3.8 4.2-5.6 7.5-5.6s6.2 1.8 7.5 5.6"/>'), 24),
+  pencil: sv(ln('<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'), 17),
+  support: sv(ln('<circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .8-1 1.5v.4M12 17v.01"/>'), 17),
+  play: sv('<path d="M8 5.5v13l11-6.5z" fill="currentColor"/>', 22),
+  pause: sv('<path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/>', 18),
+  port: (s = 16) => sv(ln('<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>'), s),
+  land: (s = 16) => sv(ln('<rect x="3" y="7" width="18" height="10" rx="2.5"/><path d="M18 11v2"/>'), s),
+};
+const CI = {
+  GameFi: ln('<ellipse cx="12" cy="6.5" rx="7" ry="3"/><path d="M5 6.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5M5 11.5v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/>'),
+  Action: ln('<path d="M13 2.5 4.5 13.5H12l-1 8 8.5-11H12z"/>'),
+  Puzzle: ln('<path d="M9.5 4.5a2.5 2.5 0 0 1 5 0V6H19v4.5h-1.5a2.5 2.5 0 0 0 0 5H19V20H5v-4.5h1.5a2.5 2.5 0 0 0 0-5H5V6h4.5z"/>'),
+  Adventure: ln('<circle cx="12" cy="12" r="9"/><path d="m15.5 8.5-2 5-5 2 2-5z"/>'),
+  Casual: ln('<circle cx="12" cy="12" r="9"/><path d="M8.5 14.5a4.5 4.5 0 0 0 7 0M9 9.5v.5m6-.5v.5"/>'),
+  Strategy: ln('<path d="M5 21V4m0 0h11l-2 3.5 2 3.5H5"/>'),
+  Racing: ln('<path d="M4 17a8 8 0 1 1 16 0"/><path d="m12 17 4-5"/><circle cx="12" cy="17" r="1.2"/>'),
+  Sports: ln('<circle cx="12" cy="12" r="9"/><path d="M3.5 9.5c5 1 12 1 17 0M3.5 14.5c5-1 12-1 17 0M12 3c-2.5 5.5-2.5 12.5 0 18"/>'),
+  Card: ln('<rect x="3.5" y="6" width="10" height="14" rx="2" transform="rotate(-10 8.5 13)"/><rect x="10.5" y="4" width="10" height="14" rx="2" transform="rotate(10 15.5 11)"/>'),
+  Board: ln('<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01" stroke-width="2.6"/>'),
+  Multiplayer: ln('<circle cx="9" cy="8" r="3.2"/><path d="M3 20c.8-3.6 3.1-5.5 6-5.5s5.2 1.9 6 5.5"/><path d="M15.5 4.9a3.2 3.2 0 0 1 0 6.2M18 14.8c1.6.8 2.6 2.5 3 5.2"/>'),
+  Retro: ln(`<path d="${PAD}"/><path d="M8 10v3M6.5 11.5h3M15.5 11h.01M17.5 12.5h.01"/>`),
+};
+const catIcon = (c, s = 20) => sv(CI[c] || CI.Casual, s);
+const oriIcon = (g, s) => g.orientation === "landscape" ? I.land(s) : I.port(s);
+const oriWord = (g) => g.orientation === "landscape" ? "Landscape" : "Portrait";
+// stars: v out of 5, partial fill by width
+const starSvg = `<svg viewBox="0 0 24 24"><path d="${STAR}"/></svg>`;
+const stars = (v, s = 12, cls = "") => `<span class="stars ${cls}" style="--v:${(v / 5) * 100}%;--s:${s}px" role="img" aria-label="${v} out of 5 stars">${starSvg.repeat(5)}<span class="fill">${starSvg.repeat(5)}</span></span>`;
+// laurel branch drawn along a curve, mirrored for the right side
+function laurel(h = 34) {
+  const P = [[14, 38], [0, 21], [11, 2]];
+  const B = (t) => [0, 1].map(k => (1 - t) ** 2 * P[0][k] + 2 * (1 - t) * t * P[1][k] + t * t * P[2][k]);
+  const D = (t) => [0, 1].map(k => 2 * (1 - t) * (P[1][k] - P[0][k]) + 2 * t * (P[2][k] - P[1][k]));
+  let leaves = "";
+  for (let i = 0; i < 7; i++) {
+    const t = .08 + i * .135, [x, y] = B(t), [dx, dy] = D(t), n = Math.hypot(dx, dy), side = i % 2 ? 1 : -1;
+    const ox = x + (-dy / n) * 2.4 * side, oy = y + (dx / n) * 2.4 * side, ang = Math.atan2(dy, dx) * 180 / Math.PI + 90 + side * 28;
+    leaves += `<ellipse cx="${ox.toFixed(1)}" cy="${oy.toFixed(1)}" rx="1.6" ry="3.6" transform="rotate(${ang.toFixed(0)} ${ox.toFixed(1)} ${oy.toFixed(1)})"/>`;
+  }
+  const br = `<path d="M14 38Q0 21 11 2" fill="none" stroke="currentColor" stroke-width="1.1"/><g fill="currentColor">${leaves}</g>`;
+  const s = (flip) => `<svg width="${h / 2}" height="${h}" viewBox="0 0 20 40" aria-hidden="true"${flip ? ' style="transform:scaleX(-1)"' : ""}>${br}</svg>`;
+  return [s(false), s(true)];
+}
+const award = (a, h = 34) => { const [l, r] = laurel(h); return `<span class="award" title="${esc(a.title)}">${l}<span><small>${esc(a.top)}</small><b>${esc(a.word)}</b></span>${r}</span>`; };
+
+// ---------- data (all MOCK) ----------
+// Same fictional games as the web prototype. orientation comes from the APK manifest in the real flow ([TBD] API field).
+// Ratings, reviews and awards are MOCK placeholders to show the layout; no real numbers exist yet.
+const AWARDS = {
+  pick: { top:"AZCADE", word:"Pick", title:"AZCADE Pick", sub:"Chosen by the AZCADE review team." },
+  seeker: { top:"Built for", word:"Seeker", title:"Built for Seeker", sub:"Plays well one-handed and offline on Seeker." },
+  debut: { top:"Best", word:"Debut", title:"Best Debut", sub:"A first game from a new studio, picked by the AZCADE team." },
+};
+const GAMES = [
+  { slug:"cinderstep-courier", name:"Cinderstep Courier", subtitle:"Run letters across a moonlit city", maker:"Lantern Studio", category:"Action", theme:"ember", img:"cinderstep-courier", fx:"34%", orientation:"portrait", featured:true, isNew:false, awards:["pick","seeker"], dist:[2,1,4,18,61],
+    description:"Deliver letters across a moonlit cliff city by lantern light. Short, fast runs built for one-hand play on Seeker. Chain jumps to keep your streak alive and unlock new routes every few runs. Every route is hand made, and the city changes with the moon phase.", tags:["One-handed","Short runs","Offline play"] },
+  { slug:"kelpward-tactics", name:"Kelpward Tactics", subtitle:"Reef battles that shift with the tide", maker:"Harbor Games", category:"Strategy", theme:"tide", img:"kelpward-tactics", fx:"52%", orientation:"portrait", featured:true, isNew:true, awards:["debut"], dist:[3,2,6,14,22],
+    description:"Turn-based reef battles where the tide changes the board every three turns. Plan ahead, ride the current and outsmart crabs with a grudge.", tags:["Turn-based","Coffee break"] },
+  { slug:"risobloom-express", name:"Risobloom Express", subtitle:"Arcade rally on printed roads", maker:"Two Lanes", category:"Racing", theme:"cobalt", img:"risobloom-express", fx:"38%", orientation:"landscape", featured:true, isNew:false, awards:["pick"], dist:[4,3,9,21,40],
+    description:"Arcade rally races on printed mountain roads. Drift to charge your boost, then spend it on the straights. Tilt or touch controls.", tags:["Tilt controls","Short runs"] },
+  { slug:"glasshouse-signal", name:"Glasshouse Signal", subtitle:"Bend light, wake a garden", maker:"Prism Yard", category:"Puzzle", theme:"lime", img:"glasshouse-signal", fx:"70%", orientation:"landscape", featured:false, isNew:true, awards:["seeker"], dist:[1,1,3,9,30],
+    description:"Bend light through glass to wake a sleeping garden. No timers, no ads. Each greenhouse adds a new kind of glass.", tags:["Relaxing","Offline play"] },
+  { slug:"vellum-beat-radio", name:"Vellum Beat Radio", subtitle:"Tap along to paper pirate radio", maker:"Loud Paper", category:"Casual", theme:"jade", img:"vellum-beat-radio", fx:"30%", orientation:"portrait", featured:false, isNew:true, awards:[], dist:[5,4,7,8,12],
+    description:"Tap to the beat of a paper-cut pirate radio station. Headphones recommended.", tags:["Rhythm","Headphones"] },
+  { slug:"mossmail-sundays", name:"Mossmail Sundays", subtitle:"A snail, a satchel, a slow forest", maker:"Small Fern", category:"Adventure", theme:"moss", img:"mossmail-sundays", fx:"45%", orientation:"landscape", featured:false, isNew:false, awards:[], dist:[1,2,5,16,33],
+    description:"A slow-paced adventure about a snail who delivers the forest's Sunday mail. Meet neighbours, learn their routines and never rush.", tags:["Relaxing","Story"] },
+];
+const DEVICE_GAMES = [ // installed outside AZCADE, read only after opt in, never uploaded
+  { name:"Pocket Chess (MOCK)", orientation:"portrait" }, { name:"Tile Drop (MOCK)", orientation:"portrait" }, { name:"Rally Night (MOCK)", orientation:"landscape" },
+];
+const REVIEW_POOL = [
+  { stars:5, title:"Perfect for the bus ride", body:"Runs are short enough to finish between stops and the controls feel tight with one thumb. Exactly what I want on my phone.", author:"tide_walker", date:"Dec 18" },
+  { stars:4, title:"Lovely art, wants more", body:"Finished most of it over a weekend. The art is gorgeous. Hoping the next update adds more to do.", author:"paperkite", date:"Dec 15",
+    dev:"Thank you! More is on the way in the next update. (MOCK)" },
+  { stars:5, title:"No ads, no popups", body:"Got it from the Lobby and started playing right away. No ads, no popups, just the game. More like this please.", author:"seeker_042", date:"Dec 11" },
+  { stars:3, title:"Gets warm in long sessions", body:"Fun, but my phone gets warm after a long session. Fine for short play, which is how I use it anyway.", author:"moonmoth", date:"Dec 09",
+    dev:"Thanks for the report. We lowered the frame rate in menus for the next build. (MOCK)" },
+];
+const byslug = (s) => GAMES.find(g => g.slug === s);
+const TODAY = new Date().toLocaleDateString("en-US", { weekday:"long", month:"long", day:"numeric" });
+
+let S;
+function seed(kind) {
+  const returning = kind === "returning" || kind === "nosgt";
+  S = {
+    seed: kind, signedIn: true, sgt: kind !== "nosgt", net: "online", outcome: "success", signin: "idle",
+    deviceGames: returning, lobbyInstalled: true, lastTab: "today", sort: "helpful",
+    // stage: none | downloading | verifying | confirm | installing | installed | update | error ; removed = unpublished after install
+    inst: Object.fromEntries(GAMES.map(g => [g.slug, { stage:"none", pct:0, err:null }])),
+    order: [], // most recent first, for "Continue Playing" (by last opened on this device)
+    reviews: Object.fromEntries(GAMES.map((g, i) => [g.slug, REVIEW_POOL.map((r, k) => ({ ...REVIEW_POOL[(k + i) % REVIEW_POOL.length], id:`${g.slug}-${k}` }))])),
+    dist: Object.fromEntries(GAMES.map(g => [g.slug, [...g.dist]])),
+    mine: {},
+  };
+  if (returning) {
+    S.inst["cinderstep-courier"].stage = "installed";
+    S.inst["mossmail-sundays"].stage = "installed";
+    S.inst["kelpward-tactics"].stage = "update";
+    S.inst["vellum-beat-radio"] = { stage:"installed", pct:0, err:null, removed:true };
+    S.order = ["mossmail-sundays","cinderstep-courier","kelpward-tactics","vellum-beat-radio"];
+  }
+}
+seed("returning");
+const isIn = (slug) => ["installed","update"].includes(S.inst[slug].stage);
+const installedGames = () => S.order.map(byslug).filter(g => g && isIn(g.slug));
+const rating = (slug) => { const d = S.dist[slug], n = d.reduce((a, b) => a + b, 0); return { n, avg: n ? Math.round(d.reduce((a, c, i) => a + c * (i + 1), 0) / n * 10) / 10 : 0, d }; };
+// Proposal ([TBD] decision): only a verified Seeker that installed the game can rate it, one review per Seeker.
+const canReview = (g) => S.sgt && isIn(g.slug);
+
+// ---------- install simulation ----------
+const timers = {};
+function setStage(slug, stage, extra = {}) { Object.assign(S.inst[slug], { stage, ...extra }); refreshSlots(slug); }
+function startInstall(slug) {
+  if (S.net === "offline") return toast("You are offline. Connect to download games.", "wifi");
+  const upd = S.inst[slug].stage === "update";
+  setStage(slug, "downloading", { pct: 0, err: null, wasUpdate: upd });
+  clearInterval(timers[slug]);
+  timers[slug] = setInterval(() => {
+    const st = S.inst[slug];
+    if (st.stage !== "downloading") return clearInterval(timers[slug]);
+    st.pct = Math.min(100, st.pct + 5);
+    if (S.outcome === "download" && st.pct >= 45) { clearInterval(timers[slug]); return setStage(slug, "error", { err: "download" }); }
+    if (st.pct >= 100) {
+      clearInterval(timers[slug]);
+      setStage(slug, "verifying");
+      setTimeout(() => {
+        if (S.outcome === "hash") return setStage(slug, "error", { err: "hash" });
+        setStage(slug, "confirm"); systemPrompt(slug);
+      }, 1100);
+      return;
+    }
+    refreshSlots(slug);
+  }, 150);
+}
+function cancelDownload(slug) { clearInterval(timers[slug]); setStage(slug, S.inst[slug].wasUpdate ? "update" : "none", { pct: 0 }); toast("Download stopped."); }
+function confirmInstall(slug, ok) {
+  closeOv();
+  if (!ok) { setStage(slug, S.inst[slug].wasUpdate ? "update" : "none", { pct: 0 }); return toast("Install cancelled in Android. Tap Get to try again.", "info"); }
+  setStage(slug, "installing");
+  setTimeout(() => {
+    if (S.outcome === "storage") return setStage(slug, "error", { err: "storage" });
+    S.order = [slug, ...S.order.filter(s => s !== slug)];
+    setStage(slug, "installed", { removed: false });
+    toast(`${byslug(slug).name} is ready to play.`);
+  }, 1000);
+}
+
+// ---------- action button and status line (one source for every place a game appears) ----------
+const ERR = {
+  download: ["Download stopped", "The connection dropped. Check your network and try again."],
+  hash: ["File check failed", "This file did not match the build AZCADE reviewed, so we deleted it. Nothing was installed."],
+  storage: ["Not enough space", "Free up space on this Seeker, then try again."],
+};
+function actionHTML(g) {
+  const st = S.inst[g.slug], off = S.net === "offline" ? "disabled" : "";
+  if (st.removed && isIn(g.slug)) return `<button class="get" data-open="${g.slug}">Open</button>`;
+  if (st.stage === "installed") return `<button class="get p" data-open="${g.slug}">Open</button>`;
+  if (st.stage === "update") return `<button class="get" data-get="${g.slug}" ${off}>Update</button>`;
+  if (st.stage === "downloading") return `<button class="ring" style="--p:${st.pct}" data-cancel="${g.slug}" aria-label="Downloading ${st.pct}%. Tap to stop."><i></i></button>`;
+  if (["verifying","confirm","installing"].includes(st.stage)) return `<span class="spin" role="img" aria-label="Installing"></span>`;
+  if (st.stage === "error") return `<button class="get" data-get="${g.slug}" ${off}>Retry</button>`;
+  return `<button class="get" data-get="${g.slug}" ${off}>Get</button>`;
+}
+function statusHTML(g) {
+  const st = S.inst[g.slug], land = g.orientation === "landscape";
+  switch (st.stage) {
+    case "downloading": return `<div class="lbar"><i style="width:${st.pct}%"></i></div><p class="note">Downloading from AZCADE · ${st.pct}%</p>`;
+    case "verifying": return `<div class="lbar ind"><i></i></div><p class="note">${I.shield} Checking the file against the reviewed build (SHA-256)</p>`;
+    case "confirm": return `<p class="note">${I.shield} File checked. Confirm the install in Android.</p>`;
+    case "installing": return `<div class="lbar ind"><i></i></div><p class="note">Installing</p>`;
+    case "update": return `<p class="note">${I.infoS} A new version passed AZCADE review.</p>`;
+    case "error": { const [t, d] = ERR[st.err]; return `<div class="alert" role="alert">${I.alert}<div><b>${t}</b>${d}</div></div>`; }
+    case "installed": return `<p class="note">${oriIcon(g,14)} ${land ? "Plays in landscape. Turn your phone sideways when it opens." : "Plays in portrait. One hand is fine."}</p>`;
+    default: return `<p class="note">${I.shield} Free. Checked by AZCADE before it installs. ${land ? "Plays in landscape." : "Plays in portrait."}</p>`;
+  }
+}
+function refreshSlots(slug) {
+  const g = byslug(slug);
+  $$(`[data-slot="${slug}"]`).forEach(el => { el.innerHTML = el.dataset.mode === "status" ? statusHTML(g) : actionHTML(g); });
+  const tb = $("#tabs .badge"), n = GAMES.filter(x => S.inst[x.slug].stage === "update").length;
+  if (tb) n ? (tb.textContent = n) : tb.remove();
+}
+
+// ---------- routes ----------
+function route() {
+  const h = location.hash.replace(/^#\/?/, "");
+  const [path, qs] = h.split("?");
+  const parts = path.split("/").filter(Boolean);
+  return { name: parts[0] || (S.signedIn ? "today" : "signin"), arg: parts[1], q: new URLSearchParams(qs || "") };
+}
+const TABS = [["today","Today","today"],["games","Games","games"],["library","Library","lib"]];
+const TAB_ROUTES = { today:"today", home:"today", games:"games", library:"library", search:"search" };
+let BAR = {};
+
+function render() {
+  const r = route();
+  if (!S.signedIn && r.name !== "signin" && r.name !== "qr") return go("#/signin");
+  const scr = $("#scr");
+  BAR = {};
+  const view = VIEWS[r.name] || VIEWS.today;
+  scr.innerHTML = view(r);
+  const cur = TAB_ROUTES[r.name];
+  const tab = cur && !(r.name === "search" && r.q.get("cat"));
+  if (tab) S.lastTab = cur;
+  $("#tabs").style.display = tab ? "" : "none";
+  scr.classList.toggle("notabs", !tab);
+  scr.classList.toggle("pushed", !!BAR.pushed);
+  const upd = GAMES.filter(g => S.inst[g.slug].stage === "update").length;
+  $("#tabs").innerHTML = `<div class="tabs glass">${TABS.map(([k, l, ic]) =>
+      `<a href="#/${k}" ${cur === k ? 'aria-current="page"' : ""}>${cur === k ? I[ic + "F"] : I[ic]}${k === "library" && upd ? `<span class="badge">${upd}</span>` : ""}<span>${l}</span></a>`).join("")}</div>
+    <a class="fab glass" href="#/search" aria-label="Search" ${cur === "search" ? 'aria-current="page"' : ""}>${I.search}</a>`;
+  mountBar();
+  if (r.name === "games") mountCarousel();
+  scr.scrollTop = 0;
+  scr.onscroll = scrollFx; scrollFx();
+  const pending = Object.keys(S.inst).find(s => S.inst[s].stage === "confirm");
+  if (pending) systemPrompt(pending);
+  renderProto();
+}
+// nav bar: root pages show a large title, the small bar fades in once it scrolls away
+function mountBar() {
+  const b = $("#bar");
+  b.innerHTML = `<div class="l">${BAR.back ? `<button class="cb glass" data-back aria-label="Back">${I.back}</button>` : ""}</div><div class="c ${BAR.solidTitle ? "" : "fade"}">${BAR.center || (BAR.title ? esc(BAR.title) : "")}</div><div class="r">${BAR.right || ""}</div>`;
+  b.style.display = BAR.none ? "none" : "";
+}
+function scrollFx() {
+  const y = $("#scr").scrollTop;
+  $("#bar").classList.toggle("on", !!BAR.always || y > (BAR.at ?? 44));
+}
+
+// ---------- shared pieces ----------
+const offlineBar = () => S.net === "offline" ? `<div class="offline" role="status">${I.wifi}<span>You are offline. Installed games still open.</span></div>` : "";
+const icon = (g, style = "") => `<span class="gi" style="--fx:${g.fx};${style}"><img src="${img(g)}" alt=""></span>`;
+const slot = (g) => `<span class="slotc" data-slot="${g.slug}">${actionHTML(g)}</span>`;
+const largeTitle = (t, date) => `<header class="lt"><div>${date ? `<div class="date">${esc(date)}</div>` : ""}<h1>${t}</h1></div><a class="av" href="#/account" aria-label="Account">S</a></header>`;
+const sub = (g) => { const st = S.inst[g.slug];
+  if (st.removed) return `<span class="ct err">${I.infoS} No longer on AZCADE</span>`;
+  if (st.stage === "error") return `<span class="ct err">${ERR[st.err][0]}</span>`;
+  if (st.stage === "update") return `<span class="ct"><span class="pill up">Update ready</span></span>`;
+  return `<span class="ct">${esc(g.subtitle)}</span>`; };
+const lockup = (g, rank) => `<div class="lk" style="${gv(g.theme)}"><a href="#/game/${g.slug}" tabindex="-1" aria-hidden="true">${icon(g)}</a>${rank ? `<span class="rank">${rank}</span>` : ""}<a class="t" href="#/game/${g.slug}"><span class="nm">${esc(g.name)}</span>${sub(g)}</a>${slot(g)}</div>`;
+const columns = (list, ranked) => { const cols = []; for (let i = 0; i < list.length; i += 3) cols.push(list.slice(i, i + 3)); return cols.map((c, k) => `<div class="col">${c.map((g, j) => lockup(g, ranked ? k * 3 + j + 1 : 0)).join("")}</div>`).join(""); };
+const section = (title, body, link = "", cls = "", id = "") => `<section class="sec ${cls}" ${id ? `id="${id}"` : ""}><div class="sh"><h2>${title}</h2>${link}</div>${body}</section>`;
+const inner = (html) => `<div class="in">${html}</div>`;
+
+// ---------- views ----------
+const VIEWS = {
+  today() {
+    BAR = { title: "Today" };
+    const mine = installedGames();
+    const g = (s) => byslug(s);
+    const big = (x, ey) => `<div class="story big" style="${gv(x.theme)}"><img src="${img(x)}" alt=""><a class="hd" href="#/game/${x.slug}"><div class="ey">${ey} <span class="mock">MOCK</span></div><h3>${esc(x.name)}</h3></a><div class="foot glass">${icon(x)}<a class="t" href="#/game/${x.slug}"><div class="nm">${esc(x.name)}</div><div class="ct">${esc(x.subtitle)}</div></a>${slot(x)}</div></div>`;
+    return `${largeTitle("Today", TODAY)}${offlineBar()}
+      ${mine.length ? section("Continue Playing", inner(`<div class="rail"><div class="col">${mine.slice(0, 3).map(x => lockup(x)).join("")}</div></div>`), `<a href="#/library">See All</a>`, "first") : ""}
+      <div class="stories" style="margin-top:${mine.length ? 24 : 8}px">
+        ${big(g("cinderstep-courier"), "Game of the day")}
+        <div class="story list"><div class="hd"><div class="ey">One hand, five minutes <span class="mock">MOCK</span></div><h3>Games for the bus ride</h3></div>${GAMES.filter(x => x.orientation === "portrait").map(x => lockup(x)).join("")}</div>
+        <a class="story big text" href="#/game/risobloom-express" style="${gv("cobalt")}"><img src="${img(g("risobloom-express"))}" alt=""><div class="hd"><div class="ey">Meet the maker <span class="mock">MOCK</span></div><h3>A racetrack made of prints</h3></div><div class="foot"><p>Two Lanes built Risobloom Express around one idea: every road should look like it came off a printing press.</p></div></a>
+        <button class="story soon" type="button" data-soon="$AZC rewards"><div class="hd"><div class="ey">Coming soon</div><h3>$AZC rewards</h3></div><p>Earn $AZC by playing AZCADE games. It cannot be sold or sent. Nothing to do yet.</p><span class="pill mute">${I.lock} Not live yet</span></button>
+        ${big(g("glasshouse-signal"), "New on Seeker")}
+      </div>`;
+  },
+
+  games() {
+    BAR = { title: "Games" };
+    const feat = GAMES.filter(g => g.featured);
+    const eyes = ["AZCADE Pick", "New game", "Great on Seeker"];
+    const awarded = GAMES.filter(g => g.awards.length);
+    const top = [...GAMES].sort((a, b) => rating(b.slug).avg - rating(a.slug).avg);
+    return `${largeTitle("Games")}${offlineBar()}
+      <section class="sec first">${inner(`<div class="rail" id="crsl">${feat.map((g, i) => `
+        <div class="feat" style="${gv(g.theme)}"><a href="#/game/${g.slug}"><div class="ey">${eyes[i % eyes.length]}</div><div class="ti">${esc(g.name)}</div><div class="st">${esc(g.subtitle)}</div></a>
+          <div class="art"><a href="#/game/${g.slug}" aria-label="${esc(g.name)}"><img src="${img(g)}" alt=""></a><div class="foot">${icon(g)}<div class="t">${esc(g.name)}<small>${esc(g.maker)} · ${oriWord(g)}</small></div>${slot(g)}</div></div></div>`).join("")}</div>`)}</section>
+      ${section("New on Seeker", inner(`<div class="rail">${columns(GAMES.filter(g => g.isNew))}</div>`), `<a href="#/search?q=">See All</a>`)}
+      ${section(`Top Rated <span class="mock">MOCK</span>`, inner(`<div class="rail">${columns(top, true)}</div>`), `<a href="#/search?q=">See All</a>`)}
+      ${section("Award Winners<small>Badges from the AZCADE team</small>", inner(`<div class="rail">${awarded.map(g => { const a = AWARDS[g.awards[0]]; return `<div class="acard" style="${gv(g.theme)}">${award(a)}<a href="#/game/${g.slug}" aria-label="${esc(g.name)}">${icon(g)}</a><div class="nm">${esc(g.name)}</div><p>${esc(a.title)} · ${esc(g.category)}</p>${slot(g)}</div>`; }).join("")}</div>`), "", "", "awards")}
+      ${section("Top Categories", `<div>${CATEGORIES.slice(0, 6).map(c => `<a class="crow" href="#/search?cat=${encodeURIComponent(c)}" style="${cv(c)}"><span class="ci">${catIcon(c, 18)}</span><span>${c}</span>${I.chev}</a>`).join("")}</div>`, `<a href="#/search">See All</a>`)}
+      ${section("Coming Soon<small>Not live yet</small>", inner(`<div class="rail">${[[I.cal,"Events","Limited-time challenges across games."],[I.gift,"Game Drops","Cosmetic drops from the games you play."]].map(([ic,t,d]) => `<button class="soonc" type="button" data-soon="${t}"><span class="ic">${ic}</span><b>${t}</b><p>${d}</p><span class="pill mute">${I.lock} Coming soon</span></button>`).join("")}</div>`))}`;
+  },
+
+  game(r) {
+    const g = byslug(r.arg);
+    if (!g) { BAR = { back: true, pushed: true, always: true }; return `<div class="empty"><b>Game not found</b>It may have been removed from AZCADE.<p><a class="btn g" href="#/games">Back to Games</a></p></div>`; }
+    const land = g.orientation === "landscape";
+    const rt = rating(g.slug);
+    BAR = { back: true, pushed: true, at: 110, center: icon(g), right: `<span class="fade">${slot(g)}</span><button class="cb glass" data-toast="Share sheet (MOCK)" aria-label="Share">${I.share}</button>` };
+    const pos = (i) => `object-position:${[g.fx,"10%","90%","60%","30%"][i]} ${[50,30,70,40,60][i]}%;transform:scale(${1 + i * .15})`;
+    const shots = [`<button class="shot ${land ? "land" : "port"}" data-shot="0" aria-label="Play preview video"><img src="${img(g)}" alt=""><span class="play glass">${I.play}</span><span class="dur">0:15</span><span class="mk mock">MOCK</span></button>`]
+      .concat([1, 2, 3, 4].map(i => `<button class="shot ${land ? "land" : "port"}" data-shot="${i}" aria-label="Screenshot ${i}"><img src="${img(g)}" alt="" loading="lazy" style="${pos(i)}"><span class="mk mock">MOCK</span></button>`)).join("");
+    const removed = S.inst[g.slug].removed;
+    const mine = S.mine[g.slug];
+    const revs = S.reviews[g.slug];
+    const aw = g.awards.map(k => AWARDS[k]);
+    return `<div style="${gv(g.theme)}">
+      <div class="pp-head">${icon(g)}<div class="t"><h1>${esc(g.name)}</h1><div class="st">${esc(g.subtitle)}</div><div class="act">${slot(g)}</div></div></div>
+      <div class="status" data-slot="${g.slug}" data-mode="status">${statusHTML(g)}</div>
+      ${removed ? `<div class="status"><div class="alert info">${I.info}<div><b>No longer on AZCADE</b>This game was removed from the catalog. Your installed copy still opens, but it will not get updates.</div></div></div>` : ""}
+      ${S.net === "offline" ? `<div class="status">${offlineBar().replace('class="offline"', 'class="offline" style="margin:0"')}</div>` : ""}
+      <div class="strip">
+        <div><small>${rt.n} Ratings</small><b>${rt.avg.toFixed(1)}</b>${stars(rt.avg, 11)}</div>
+        ${aw.length ? `<div><small>Award</small>${award(aw[0], 30)}<span>${esc(aw[0].title)}</span></div>` : ""}
+        <div><small>Plays in</small><b>${oriIcon(g, 24)}</b><span>${oriWord(g)}</span></div>
+        <div><small>Category</small><b>${catIcon(g.category, 24)}</b><span>${esc(g.category)}</span></div>
+        <div><small>Developer</small><b>${I.person}</b><span>${esc(g.maker)}</span></div>
+        <div><small>Age</small><b style="font-size:16px">[TBD]</b><span>Rating</span></div>
+        <div><small>Size</small><b style="font-size:16px">[TBD]</b><span>MB</span></div>
+      </div>
+      ${section("What's New", `<div class="wn"><div class="meta"><span>Version [TBD]</span><span>[TBD]</span></div><p class="prose">${S.inst[g.slug].stage === "update" ? "A new version passed AZCADE review. Update to get it." : "Smoother first launch and small fixes. (MOCK)"}</p></div>`, `<button data-toast="Version history (MOCK)">Version History</button>`, "first")}
+      ${section("Preview", inner(`<div class="shots">${shots}</div><div class="devc">${I.phone} Seeker · ${oriWord(g)}</div>`))}
+      <section class="sec"><div class="desc"><p class="prose clamp" id="desc">${esc(g.description)}</p><button class="morebtn" data-more>more</button></div>
+        <div class="chips">${g.tags.map(t => `<span class="chip">${esc(t)}</span>`).join("")}</div>
+        <a class="devrow" href="#/search?q=${encodeURIComponent(g.maker)}"><div><b>${esc(g.maker)}</b><small>Developer</small></div>${I.chev}</a></section>
+      <section class="sec" id="rr"><div class="sh"><h2>Ratings &amp; Reviews</h2><a href="#/reviews/${g.slug}">See All</a></div>
+        <div class="rr"><div class="big"><b>${rt.avg.toFixed(1)}</b><span>out of 5</span></div>
+          <div class="hist">${[5,4,3,2,1].map(k => `<div><span class="k">${starSvg.repeat(k)}</span><span class="b"><i style="width:${rt.n ? rt.d[k - 1] / rt.n * 100 : 0}%"></i></span></div>`).join("")}<div class="n">${rt.n} Ratings&nbsp;<span class="mock">MOCK</span></div></div></div>
+        ${inner(`<div class="rail" style="margin-top:16px">${(mine ? [mine, ...revs] : revs).map(rv => reviewCard(rv)).join("")}</div>`)}
+        <div class="rate"><span>Tap to Rate:</span><div class="tap">${[1,2,3,4,5].map(k => `<button data-rate="${k}" class="${mine && k <= mine.stars ? "on" : ""}" aria-label="Rate ${k} stars" ${canReview(g) ? "" : "disabled"}>${starSvg}</button>`).join("")}</div></div>
+        <div class="racts"><button data-write ${canReview(g) ? "" : "disabled"}>${I.pencil} ${mine ? "Edit Your Review" : "Write a Review"}</button><button data-toast="Opens ${esc(g.maker)} support (MOCK)">${I.support} Game Support</button></div>
+        ${canReview(g) ? "" : `<p class="rhint">${!S.sgt ? "Reviews need a Seeker Genesis Token. One Seeker, one review." : "Install the game to rate it."}</p>`}
+      </section>
+      ${aw.length ? section("Awards &amp; Badges", `<div>${aw.map(a => `<div class="badge-row">${award(a, 40)}<div><b>${esc(a.title)}</b><span>${esc(a.sub)} <span class="mock">MOCK</span></span></div></div>`).join("")}</div>`) : ""}
+      ${section("Information", `<dl class="facts">
+        <div><dt>Developer</dt><dd>${esc(g.maker)}</dd></div>
+        <div><dt>Size</dt><dd>[TBD]</dd></div>
+        <div><dt>Category</dt><dd>${esc(g.category)}</dd></div>
+        <div><dt>Compatibility</dt><dd>Seeker</dd></div>
+        <div><dt>Plays in</dt><dd>${oriIcon(g,14)} ${oriWord(g)}</dd></div>
+        <div><dt>Install source</dt><dd>${I.shield} AZCADE, file checked</dd></div>
+        <div><dt>Age rating</dt><dd>[TBD]</dd></div>
+        <div><dt>Price</dt><dd>Free</dd></div>
+      </dl>`)}
+      ${section("You Might Also Like", inner(`<div class="rail">${columns(GAMES.filter(x => x.slug !== g.slug && x.category !== g.category).slice(0, 6))}</div>`), `<a href="#/games">See All</a>`)}
+      <p class="copy">© ${esc(g.maker)} · MOCK</p></div>`;
+  },
+
+  reviews(r) {
+    const g = byslug(r.arg); if (!g) return VIEWS.game(r);
+    BAR = { back: true, pushed: true, always: true, solidTitle: true, title: "Ratings & Reviews" };
+    const rt = rating(g.slug);
+    let list = [...(S.mine[g.slug] ? [S.mine[g.slug]] : []), ...S.reviews[g.slug]];
+    if (S.sort === "recent") list.sort((a, b) => (b.mine ? 1 : 0) - (a.mine ? 1 : 0) || b.date.localeCompare(a.date));
+    if (S.sort === "critical") list.sort((a, b) => a.stars - b.stars);
+    if (S.sort === "favorable") list.sort((a, b) => b.stars - a.stars);
+    return `<div style="${gv(g.theme)}">
+      <div class="lk" style="padding:0 var(--pad);min-height:64px">${icon(g, "width:48px;height:48px")}<div class="t"><span class="nm">${esc(g.name)}</span><span class="ct">${stars(rt.avg, 11)} ${rt.avg.toFixed(1)} · ${rt.n} Ratings <span class="mock">MOCK</span></span></div>${canReview(g) ? `<button class="get" data-write>${S.mine[g.slug] ? "Edit" : "Write"}</button>` : ""}</div>
+      <div class="sortbar" role="group" aria-label="Sort reviews">${[["helpful","Most Helpful"],["recent","Most Recent"],["favorable","Most Favorable"],["critical","Most Critical"]].map(([k, l]) => `<button data-sort="${k}" aria-pressed="${S.sort === k}">${l}</button>`).join("")}</div>
+      <div class="rvlist">${list.map(rv => reviewCard(rv, true)).join("")}</div></div>`;
+  },
+
+  library(r) {
+    BAR = { title: "Library" };
+    const dev = r.arg === "device";
+    const tabs = `<div class="seg" role="tablist"><a href="#/library" role="tab" ${!dev ? 'aria-current="page"' : ""}>From AZCADE</a><a href="#/library/device" role="tab" ${dev ? 'aria-current="page"' : ""}>On This Device</a></div>`;
+    let body;
+    if (dev) {
+      body = !S.deviceGames
+        ? `<div class="empty" style="padding-top:20px"><b>Show games on this device</b>See every game on this Seeker in one place. The list stays on this phone and is never uploaded.<p style="margin-top:18px"><button class="btn p" data-device="on">Turn On</button></p></div>`
+        : `<div class="list">${DEVICE_GAMES.map(d => `<div class="lk"><span class="gi" style="display:grid;place-items:center;background:var(--s2)">${oriIcon(d,24)}</span><div class="t"><span class="nm">${esc(d.name)}</span><span class="ct">${oriIcon(d,12)} ${oriWord(d)} · Not from AZCADE</span></div><span class="slotc"><button class="get" data-toast="Opened outside AZCADE (MOCK)">Open</button></span></div>`).join("")}</div><p class="mock" style="padding:16px var(--pad)">MOCK list. Read from the phone after opt in.</p>`;
+    } else {
+      const mine = GAMES.filter(g => S.inst[g.slug].stage !== "none" || S.inst[g.slug].removed);
+      const ups = mine.filter(g => S.inst[g.slug].stage === "update");
+      body = !mine.length
+        ? `<div class="empty"><img src="assets/empty-catalog-no-results.webp" alt=""><b>No games yet</b>Games you get from AZCADE show up here.<p style="margin-top:18px"><a class="btn p" href="#/games">Find a Game</a></p></div>`
+        : `${ups.length ? `<section class="sec first"><div class="sh"><h2>Updates</h2><button data-updall>Update All</button></div>${ups.map(g => lockup(g) + `<p class="wnote">A new version passed AZCADE review. Version [TBD].</p>`).join("")}</section>` : ""}
+           <section class="sec ${ups.length ? "" : "first"}"><div class="sh"><h2>All Games</h2></div>${mine.filter(g => !ups.includes(g)).map(g => lockup(g)).join("")}</section>`;
+    }
+    return `${largeTitle("Library")}${offlineBar()}${tabs}${body}`;
+  },
+
+  search(r) {
+    const q = (r.q.get("q") ?? "").trim(), cat = r.q.get("cat") || "", searched = r.q.has("q");
+    const res = GAMES.filter(g => (!cat || g.category === cat) && (!q || (g.name + " " + g.maker + " " + g.category + " " + g.subtitle + " " + g.tags.join(" ")).toLowerCase().includes(q.toLowerCase())));
+    const result = (g) => { const land = g.orientation === "landscape";
+      return `<div class="r" style="${gv(g.theme)}">${lockup(g)}<a class="sh3 ${land ? "land" : "port"}" href="#/game/${g.slug}" aria-label="${esc(g.name)} screenshots">${(land ? [0] : [0, 1, 2]).map(i => `<div><img src="${img(g)}" alt="" loading="lazy" style="object-position:${[g.fx,"15%","85%"][i]} 50%"></div>`).join("")}</a></div>`; };
+    const field = `<form class="sfield" id="sform" role="search">${I.searchS}<input id="sq" type="search" placeholder="Games, Makers, and More" value="${esc(q)}" aria-label="Search games" autocomplete="off">${cat ? `<a class="chip" href="#/search">${esc(cat)} ${I.close}</a>` : ""}</form>`;
+    if (cat || searched) {
+      BAR = cat ? { back: true, pushed: true, always: true, solidTitle: true, title: cat } : { title: "Search" };
+      const body = res.length ? `<div class="res">${res.map(result).join("")}</div>` : `<div class="empty"><img src="assets/empty-catalog-no-results.webp" alt=""><b>No Results</b>Try another word or browse a category.</div>`;
+      return `${cat ? "" : largeTitle("Search")}${field}${body}`;
+    }
+    BAR = { title: "Search" };
+    return `${largeTitle("Search")}${field}
+      ${section("Discover", `<div class="disc">${[["one hand games","one-handed"],["cozy puzzle","puzzle"],["landscape racing","racing"],["offline play","offline"]].map(([t, k]) => `<a href="#/search?q=${encodeURIComponent(k)}">${I.searchS}${t}</a>`).join("")}</div>`, "", "first")}
+      ${section("Suggested", GAMES.slice(0, 4).map(g => lockup(g)).join(""))}
+      ${section("Browse Categories", `<div class="cgrid">${CATEGORIES.map(c => `<a class="ctile" style="${cv(c)}" href="#/search?cat=${encodeURIComponent(c)}"><span class="ci">${catIcon(c, 56)}</span>${c}</a>`).join("")}</div>`)}`;
+  },
+
+  account() {
+    BAR = { pushed: true, always: true, solidTitle: true, title: "Account", right: `<button class="txtb" data-done>Done</button>` };
+    return `<div class="grp" style="margin-top:8px"><div class="row me"><span class="av">S</span><div class="t"><b>Seeker player</b><span class="mock">7xKX…9fQa · MOCK</span></div></div></div>
+      <div class="grp-h">Seeker</div><div class="grp">
+        <div class="row"><span class="ricon" style="background:var(--ok-t);color:var(--ok)">${I.shield}</span><div class="t"><div class="nm">Seeker Genesis Token</div><div class="ct">${S.sgt ? "Verified on this wallet" : "Not found. You can still browse and install free games."}</div></div>${S.sgt ? `<span class="pill ok">${I.check} Verified</span>` : `<span class="pill mute">Not found</span>`}</div>
+        <div class="row"><span class="ricon" style="background:var(--red-t);color:var(--red)">${I.coin}</span><div class="t"><div class="nm">$AZC balance</div><div class="ct">Earn by playing AZCADE games, starting in Season 0.</div></div><span class="pill mute">${I.lock} Soon</span></div>
+      </div>
+      <div class="grp-h">Settings</div><div class="grp">
+        <div class="row"><span class="ricon" style="background:color-mix(in srgb,var(--tint) 24%,transparent);color:var(--tint)">${I.phone}</span><div class="t"><div class="nm">Show games on this device</div><div class="ct">The list stays on this phone.</div></div><button class="tg" role="switch" aria-checked="${S.deviceGames}" data-device="${S.deviceGames ? "off" : "on"}" aria-label="Show games on this device"></button></div>
+        <a class="row" href="#/library"><span class="ricon" style="background:var(--fill)">${I.lib}</span><div class="t"><div class="nm">Library</div></div>${I.chev}</a>
+        <a class="row" href="#/account" data-toast="Licenses (MOCK)"><span class="ricon" style="background:var(--fill)">${I.doc}</span><div class="t"><div class="nm">Open Source Licenses</div></div>${I.chev}</a>
+      </div>
+      <div class="grp" style="margin-top:24px"><button class="row center" data-disconnect>Disconnect Wallet</button></div>`;
+  },
+
+  signin() {
+    BAR = { none: true };
+    const st = S.signin;
+    const steps = (n) => `<div class="steps" aria-hidden="true">${[1,2,3].map(i => `<i class="${i <= n ? "on" : ""}"></i>`).join("")}</div>`;
+    const box = {
+      idle: `<button class="btn p w" data-signin="go">Connect Seeker Wallet</button><p class="mock" style="text-align:center;margin:0">Free games. No purchase needed.</p>`,
+      connecting: `${steps(1)}<div class="state"><span class="spin"></span><div><b>Approve in your wallet</b><span>Your wallet app asks to connect to Azcade Lobby.</span></div></div>`,
+      signing: `${steps(2)}<div class="state"><span class="spin"></span><div><b>Sign to prove it is you</b><span>Signing is free and sends nothing.</span></div></div>`,
+      checking: `${steps(3)}<div class="state"><span class="spin"></span><div><b>Checking your Seeker</b><span>Looking for the Seeker Genesis Token on this wallet.</span></div></div>`,
+      create: `${steps(3)}<div class="state">${I.check}<div><b>Seeker verified</b><span>One Seeker, one player account.</span></div></div><button class="btn p w" data-signin="create">Create My Player</button>`,
+      nosgt: `<div class="alert info">${I.info}<div><b>No Seeker Genesis Token found</b>You can still browse and install free games. Rewards later in Season 0 will need one.</div></div><button class="btn p w" data-signin="continue">Continue</button><button class="btn g w" data-signin="go">Try Another Wallet</button>`,
+      cancelled: `<div class="alert">${I.alert}<div><b>Wallet request cancelled</b>Nothing was shared. Try again when you are ready.</div></div><button class="btn p w" data-signin="go">Try Again</button>`,
+      nowallet: `<div class="alert">${I.alert}<div><b>No compatible wallet</b>Azcade Lobby needs the Seeker wallet. Open it once, then come back.</div></div><button class="btn p w" data-signin="go">Try Again</button>`,
+      error: `<div class="alert">${I.alert}<div><b>Could not sign in</b>Something went wrong on our side. Try again in a moment.</div></div><button class="btn p w" data-signin="go">Try Again</button>`,
+    }[st];
+    return `<div class="signin"><div class="bg"><img src="assets/hero-pocket-worlds.webp" alt=""></div>
+      <div class="body"><img class="wm" src="assets/azcade-wordmark-white.webp" alt="AZCADE"><h1>Indie games for your Seeker.</h1><p class="lead">Get a game, it installs on this phone, you play. Your Seeker is your account.</p>${box}</div></div>`;
+  },
+
+  qr(r) {
+    BAR = { none: true };
+    const g = byslug(r.arg) || GAMES[0];
+    const url = `<div class="br">${I.lock}<span>[TBD domain]/g/${g.slug}</span></div>`;
+    if (S.lobbyInstalled) return `${url}<div class="qr" style="${gv(g.theme)};align-items:center;text-align:center;padding-top:48px"><span class="spin"></span><h1>Opening in Azcade Lobby</h1><p style="color:var(--label2);margin:0">Android opens ${esc(g.name)} in the Lobby because the Lobby is installed.</p><a class="btn p" href="#/game/${g.slug}">Continue in Lobby</a><p class="mock">MOCK: Android App Link hands the link to com.azcade.lobby</p></div>`;
+    return `${url}<div class="qr" style="${gv(g.theme)}"><div class="art"><img src="${img(g)}" alt=""></div><div><div class="mock">ON AZCADE</div><h1>${esc(g.name)}</h1><p style="color:var(--label2);margin:4px 0 0">${esc(g.maker)} · ${oriWord(g)}</p></div>
+      <div class="alert info">${I.info}<div><b>Get Azcade Lobby first</b>AZCADE games install through the Lobby app. Get it from the Solana dApp Store, then scan the code again.</div></div>
+      <button class="btn p w" data-toast="Opens the Lobby listing on the Solana dApp Store ([TBD] link format)">Get Azcade Lobby on the dApp Store</button>
+      <p class="mock">Redirect to the dApp Store happens on this page. Link format [TBD: Solana Mobile docs].</p></div>`;
+  },
+};
+VIEWS.home = VIEWS.today; VIEWS.profile = VIEWS.account;
+
+function reviewCard(rv, full) {
+  return `<article class="rv ${full ? "full" : ""} ${rv.mine ? "mine" : ""}"><div class="top"><b>${esc(rv.title || "Rating")}</b><span class="when">${esc(rv.date)}</span></div>
+    <div class="who">${stars(rv.stars, 12, "gold")}<span>${esc(rv.author)}</span></div>
+    ${rv.body ? `<p>${esc(rv.body)}</p>` : ""}
+    ${rv.dev ? `<div class="dev"><b>Developer Response</b><p>${esc(rv.dev)}</p></div>` : ""}</article>`;
+}
+
+// ---------- feature carousel autoplay on Games ----------
+let crslTimer;
+function mountCarousel() {
+  const tr = $("#crsl"); if (!tr || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const n = tr.children.length, step = () => tr.children[0].offsetWidth + 12;
+  const arm = () => { clearTimeout(crslTimer); crslTimer = setTimeout(() => { const i = (Math.round(tr.scrollLeft / step()) + 1) % n; tr.scrollTo({ left: i * step(), behavior: "smooth" }); arm(); }, 6000); };
+  tr.addEventListener("pointerdown", () => clearTimeout(crslTimer), { passive: true });
+  arm();
+}
+
+// ---------- overlays ----------
+function closeOv() { $("#ov").innerHTML = ""; }
+function sheet(html) { $("#ov").innerHTML = `<div class="scrim" data-scrim><div class="sheet" role="dialog" aria-modal="true"><div class="grab"></div>${html}</div></div>`; }
+function systemPrompt(slug) {
+  const g = byslug(slug);
+  $("#ov").innerHTML = `<div class="scrim" style="align-items:flex-end"><div class="sys" role="alertdialog" aria-modal="true" style="${gv(g.theme)}"><div class="tag mock">ANDROID SYSTEM DIALOG · MOCK</div><div class="hd"><span class="gi" style="--fx:${g.fx}"><img src="${img(g)}" alt=""></span><b>${esc(g.name)}</b></div><p>Do you want to ${S.inst[slug].wasUpdate ? "update" : "install"} this app?</p><div class="bt"><button data-sys="no">Cancel</button><button data-sys="yes">${S.inst[slug].wasUpdate ? "Update" : "Install"}</button></div></div></div>`;
+}
+// preview viewer: video first, then screenshots, swipe between them
+function openViewer(g, start) {
+  const land = g.orientation === "landscape", n = 5;
+  const pos = (i) => `object-position:${[g.fx,"10%","90%","60%","30%"][i]} ${[50,30,70,40,60][i]}%;transform:scale(${1 + i * .15})`;
+  $("#ov").innerHTML = `<div class="viewer" style="${gv(g.theme)}" role="dialog" aria-modal="true" aria-label="Preview"><div class="vh"><span id="vcount">${start + 1} of ${n}</span><button class="txtb" data-closeov>Done</button></div>
+    <div class="vt" id="vt">${Array.from({ length: n }, (_, i) => `<div class="vs ${land ? "land" : "port"} ${i === 0 ? "vid" : ""}"><div class="fr"><img src="${img(g)}" alt="" style="${pos(i)}"><span class="tagm mock">${i === 0 ? "VIDEO PREVIEW · MOCK" : "SCREENSHOT · MOCK"}</span>${i === 0 ? `<div class="ctl glass"><button data-vplay aria-label="Play">${I.play}</button><div class="lbar"><i style="width:0"></i></div><span class="mock">0:15</span></div>` : ""}</div></div>`).join("")}</div></div>`;
+  const vt = $("#vt");
+  vt.scrollLeft = start * vt.clientWidth;
+  vt.addEventListener("scroll", () => { $("#vcount").textContent = `${Math.round(vt.scrollLeft / vt.clientWidth) + 1} of ${n}`; }, { passive: true });
+}
+// write a review: page sheet with stars, title and body
+function openWrite(g, preset) {
+  const mine = S.mine[g.slug];
+  let pick = preset || (mine && mine.stars) || 0;
+  $("#ov").innerHTML = `<div class="scrim"></div><div class="page" role="dialog" aria-modal="true" aria-label="Write a Review" style="${gv(g.theme)}">
+    <div class="ph"><button class="txtb n" data-closeov>Cancel</button><b>${mine ? "Edit Review" : "Write a Review"}</b><button class="txtb" id="wsend">Send</button></div>
+    <div class="pb"><div class="wstars"><div class="tap" id="wtap">${[1,2,3,4,5].map(k => `<button type="button" data-wstar="${k}" aria-label="${k} stars">${starSvg}</button>`).join("")}</div><span id="whint">Tap a Star to Rate</span></div>
+      <div class="wf"><input id="wtitle" maxlength="60" placeholder="Title" value="${esc(mine?.title || "")}"><textarea id="wbody" maxlength="1000" placeholder="Review (Optional)">${esc(mine?.body || "")}</textarea></div>
+      <p class="fine">Posted as Seeker player. One review per Seeker, and you can edit it any time. <span class="mock">MOCK</span></p></div></div>`;
+  const paint = () => { $$("#wtap button").forEach((b, i) => b.classList.toggle("on", i < pick)); $("#whint").textContent = pick ? ["", "Hated it", "Not great", "It was okay", "Liked it", "Loved it"][pick] : "Tap a Star to Rate"; $("#wsend").disabled = !pick; };
+  $("#wtap").onclick = (e) => { const b = e.target.closest("[data-wstar]"); if (b) { pick = +b.dataset.wstar; paint(); } };
+  $("#wsend").onclick = () => {
+    if (!pick) return;
+    if (mine) S.dist[g.slug][mine.stars - 1]--;
+    S.dist[g.slug][pick - 1]++;
+    S.mine[g.slug] = { id: "mine", mine: true, stars: pick, title: $("#wtitle").value.trim(), body: $("#wbody").value.trim(), author: "You · Seeker player", date: "Just now" };
+    closeOv(); render(); toast(mine ? "Review updated. (MOCK)" : "Thanks! Your review is posted. (MOCK)");
+    const rr = $("#rr"); if (rr) $("#scr").scrollTop = rr.offsetTop - 80;
+  };
+  paint();
+}
+let toastT;
+function toast(msg, icon = "check") {
+  clearTimeout(toastT);
+  const el = document.createElement("div");
+  el.className = "toast" + ($("#tabs").style.display === "none" ? " notabs" : "");
+  el.setAttribute("role", "status");
+  el.innerHTML = `${I[icon] || I.check}<span>${esc(msg)}</span>`;
+  $$(".toast").forEach(t => t.remove());
+  $(".vp").appendChild(el);
+  toastT = setTimeout(() => el.remove(), 3200);
+}
+function openGame(slug) {
+  const g = byslug(slug);
+  S.order = [slug, ...S.order.filter(s => s !== slug)];
+  const land = g.orientation === "landscape";
+  const ov = $("#ov");
+  const run = () => {
+    ov.innerHTML = `<div class="game ${land ? "land" : "port"}" style="${gv(g.theme)}"><div class="fr"><img src="${img(g)}" alt=""><span class="lbl">MOCK: ${esc(g.name)} runs here</span></div><button class="btn g back" data-close-game>Back to Lobby</button></div>`;
+  };
+  if (!land) return run();
+  ov.innerHTML = `<div class="launch" style="${gv(g.theme)}"><img class="bgimg" src="${img(g)}" alt=""><div class="rot">${I.port(64)}</div><h2>${esc(g.name)}</h2><p>Plays in landscape. Turn your phone sideways.</p><button class="btn g" data-skip>Skip</button></div>`;
+  const t = setTimeout(run, 1600);
+  $("[data-skip]", ov).onclick = () => { clearTimeout(t); run(); };
+}
+
+// ---------- events ----------
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button,a,[data-scrim]"); if (!t || t.closest("#proto")) return;
+  const d = t.dataset;
+  const cur = byslug(route().arg);
+  if (d.get) { e.preventDefault(); startInstall(d.get); }
+  else if (d.open) { e.preventDefault(); openGame(d.open); }
+  else if (d.cancel) { e.preventDefault(); cancelDownload(d.cancel); }
+  else if (d.sys) confirmInstall(Object.keys(S.inst).find(s => S.inst[s].stage === "confirm"), d.sys === "yes");
+  else if ("closeGame" in d) { closeOv(); toast("Back in the Lobby."); render(); }
+  else if ("back" in d) { history.length > 1 ? history.back() : go(`#/${S.lastTab}`); }
+  else if ("done" in d) go(`#/${S.lastTab}`);
+  else if (d.shot && cur) openViewer(cur, +d.shot);
+  else if ("vplay" in d) { const v = t.closest(".vid"); v.classList.toggle("playing"); t.innerHTML = v.classList.contains("playing") ? I.pause : I.play; }
+  else if ("more" in d) { $("#desc").classList.remove("clamp"); t.remove(); }
+  else if (d.rate && cur) openWrite(cur, +d.rate);
+  else if ("write" in d && cur) openWrite(cur);
+  else if (d.sort) { S.sort = d.sort; render(); }
+  else if ("updall" in d) GAMES.filter(g => S.inst[g.slug].stage === "update").forEach(g => startInstall(g.slug));
+  else if (d.soon) toast(`${d.soon} is coming soon. Nothing to do yet.`, "info");
+  else if (d.toast) { e.preventDefault(); toast(d.toast, "info"); }
+  else if (d.device) { S.deviceGames = d.device === "on"; closeOv(); render(); toast(S.deviceGames ? "Games on this device are now shown." : "Games on this device are hidden.", "check"); }
+  else if ("disconnect" in d) sheet(`<h2>Disconnect wallet?</h2><p>Your games stay installed. Sign in again with your Seeker wallet to get new ones.</p><div class="stack"><button class="btn p w" data-signout>Disconnect</button><button class="btn g w" data-closeov>Cancel</button></div>`);
+  else if ("signout" in d) { closeOv(); S.signedIn = false; S.signin = "idle"; go("#/signin"); }
+  else if ("closeov" in d || (d.scrim !== undefined && e.target === t)) closeOv();
+  else if (d.signin) signinStep(d.signin);
+});
+document.addEventListener("submit", (e) => { if (e.target.id === "sform") { e.preventDefault(); const q = $("#sq").value.trim(); const cat = route().q.get("cat"); go(`#/search?${cat ? "cat=" + encodeURIComponent(cat) + "&" : ""}q=${encodeURIComponent(q)}`); } });
+
+function signinStep(step) {
+  if (step === "continue" || step === "create") { S.signedIn = true; return afterSignin(); }
+  const seq = ["connecting", "signing", "checking"];
+  let k = 0;
+  const next = () => {
+    if (k < seq.length) { S.signin = seq[k++]; $("#scr").innerHTML = VIEWS.signin(); return setTimeout(next, 900); }
+    S.signin = S.seed === "nosgt" ? "nosgt" : S.seed === "new" ? "create" : "done";
+    if (S.signin === "done") { S.signedIn = true; return afterSignin(); }
+    $("#scr").innerHTML = VIEWS.signin();
+  };
+  next();
+}
+function afterSignin() {
+  go("#/today");
+  if (!S.deviceGames && S.seed !== "returning") setTimeout(() => sheet(`<h2>Show games on this device?</h2><p>Azcade Lobby can list the other games on this Seeker next to your AZCADE games. The list stays on this phone and is never uploaded. You can change this in Account.</p><div class="stack"><button class="btn p w" data-device="on">Show Them</button><button class="btn g w" data-closeov>Not Now</button></div>`), 400);
+}
+
+// ---------- device frame ----------
+// Seeker display: 6.36 in AMOLED, 1200 x 2670 px, 460 PPI (solanamobile.com/seeker).
+// Android density on a real Seeker is not measured: each preset is a candidate density, not a fact.
+const SEEKER_PX = { w:1200, h:2670 };
+const DEVICES = [
+  { id:"design", label:"412 dp", note:"DESIGN.md frame width", w:412 },
+  { id:"d300", label:"400 dp", note:"if density is 3.0 (480 dpi)", w:SEEKER_PX.w / 3 },
+  { id:"d275", label:"436 dp", note:"if density is 2.75 (440 dpi)", w:SEEKER_PX.w / 2.75 },
+  { id:"d2625", label:"457 dp", note:"if density is 2.625 (420 dpi)", w:SEEKER_PX.w / 2.625 },
+];
+let device = "design";
+function applyDevice() {
+  const d = DEVICES.find(x => x.id === device);
+  const w = Math.round(d.w), h = Math.round(d.w * SEEKER_PX.h / SEEKER_PX.w);
+  const fit = Math.min(1, (innerHeight - 48) / (h + 22));
+  const root = document.documentElement.style;
+  root.setProperty("--dw", w + "px"); root.setProperty("--dh", h + "px"); root.setProperty("--fit", fit.toFixed(3));
+  return { w, h, d, fit };
+}
+addEventListener("resize", () => renderProto());
+
+// ---------- prototype panel ----------
+function renderProto() {
+  const dv = applyDevice();
+  const b = (label, on, attr) => `<button type="button" aria-pressed="${!!on}" ${attr}>${label}</button>`;
+  const r = route();
+  $("#proto").innerHTML = `
+    <div class="mock">AZCADE LOBBY · MOBILE PROTOTYPE · ALL DATA MOCK</div>
+    <h2>Device · Seeker</h2><div class="opts">${DEVICES.map(x => b(x.label, device === x.id, `data-p="dev:${x.id}"`)).join("")}</div>
+    <span class="note">${dv.w} x ${dv.h} dp, ${dv.d.note}. Panel 1200 x 2670 px, 6.36 in, 460 PPI. Real density and system bar heights: [TBD: measure on a Seeker]. Shown at ${Math.round(dv.fit * 100)}% to fit this window.</span>
+    <h2>Player</h2><div class="opts">${b("Returning", S.seed === "returning", 'data-p="seed:returning"')}${b("New player", S.seed === "new", 'data-p="seed:new"')}${b("No SGT", S.seed === "nosgt", 'data-p="seed:nosgt"')}</div>
+    <h2>Network</h2><div class="opts">${b("Online", S.net === "online", 'data-p="net:online"')}${b("Offline", S.net === "offline", 'data-p="net:offline"')}</div>
+    <h2>Next install ends with</h2><div class="opts">${b("Success", S.outcome === "success", 'data-p="out:success"')}${b("Download stops", S.outcome === "download", 'data-p="out:download"')}${b("File check fails", S.outcome === "hash", 'data-p="out:hash"')}${b("No space", S.outcome === "storage", 'data-p="out:storage"')}</div>
+    <span class="note">Cancel in the Android dialog to see the cancelled state.</span>
+    <h2>Sign in</h2><div class="opts">${["idle","connecting","signing","checking","create","nosgt","cancelled","nowallet","error"].map(s => b(s, r.name === "signin" && S.signin === s, `data-p="signin:${s}"`)).join("")}</div>
+    <h2>Screens</h2><div class="opts">${[["Today","#/today"],["Games","#/games"],["Landscape game","#/game/risobloom-express"],["Portrait game","#/game/cinderstep-courier"],["Update ready","#/game/kelpward-tactics"],["Removed game","#/game/vellum-beat-radio"],["All reviews","#/reviews/cinderstep-courier"],["Library","#/library"],["Device games","#/library/device"],["Search","#/search"],["Category","#/search?cat=Racing"],["No results","#/search?q=zzz"],["Account","#/account"]].map(([l,h]) => b(l, location.hash === h, `data-h="${h}"`)).join("")}</div>
+    <h2>Reviews, preview, awards</h2><div class="opts">${b("Write a review", false, 'data-p="write:cinderstep-courier"')}${b("Preview video", false, 'data-p="view:cinderstep-courier"')}${b("Award winners", false, 'data-p="awards:"')}</div>
+    <span class="note">Reviews: only a Seeker with the SGT that installed the game can rate it, one review per Seeker. Proposal, needs a decision [TBD].</span>
+    <h2>Open a game</h2><div class="opts">${b("Landscape launch", false, 'data-p="open:risobloom-express"')}${b("Portrait launch", false, 'data-p="open:cinderstep-courier"')}</div>
+    <h2>Web QR on the phone</h2><div class="opts">${b("Lobby installed", false, 'data-p="qr:yes"')}${b("Lobby not installed", false, 'data-p="qr:no"')}</div>`;
+}
+$("#proto").addEventListener("click", (e) => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.h) return go(t.dataset.h);
+  const [k, v] = (t.dataset.p || "").split(":");
+  Object.values(timers).forEach(clearInterval); closeOv();
+  if (k === "dev") { device = v; renderProto(); return; }
+  if (k === "seed") { seed(v); render(); }
+  else if (k === "net") { S.net = v; render(); }
+  else if (k === "out") { S.outcome = v; renderProto(); }
+  else if (k === "signin") { S.signedIn = false; S.signin = v; location.hash === "#/signin" ? render() : go("#/signin"); }
+  else if (k === "open") openGame(v);
+  else if (k === "qr") { S.lobbyInstalled = v === "yes"; location.hash === "#/qr/cinderstep-courier" ? render() : go("#/qr/cinderstep-courier"); }
+  else if (k === "write" || k === "view") { const h = `#/game/${v}`; const run = () => k === "write" ? openWrite(byslug(v)) : openViewer(byslug(v), 0); if (location.hash === h) run(); else { go(h); setTimeout(run, 60); } }
+  else if (k === "awards") { const run = () => { const s = $("#awards"); if (s) $("#scr").scrollTop = s.offsetTop - 70; }; if (location.hash === "#/games") run(); else { go("#/games"); setTimeout(run, 80); } }
+});
+$("#proto-toggle").onclick = () => $("#proto").classList.toggle("open");
+
+window.addEventListener("hashchange", () => { closeOv(); clearTimeout(crslTimer); $("#scr").onscroll = null; render(); });
+render();
+</script>
+</body>
+</html>
