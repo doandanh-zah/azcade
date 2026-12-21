@@ -404,3 +404,121 @@ Deno.test('SDK bootstrap activates routes only with complete configuration', asy
     }
   }
 })
+
+Deno.test('dev-only admin demo access code authenticates matching token and rejects wrong token', async () => {
+  const syntheticDemoCode = 'synthetic-demo-code-001'
+  const env: Record<string, string> = {
+    SOLANA_CLUSTER: 'devnet',
+    AZCADE_ENV: 'dev',
+    SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:1/azcade',
+    ADMIN_REVIEW_ENABLED: 'true',
+    ADMIN_CONSOLE_ORIGIN: 'https://admin.example.invalid',
+    ADMIN_SESSION_SECRET: 'a'.repeat(48),
+    ADMIN_DEMO_ACCESS_CODE: syntheticDemoCode,
+    ADMIN_DEMO_IDENTITY_ID: '22222222-2222-4222-8222-222222222222',
+  }
+
+  const runtime = await createBuilderRuntime((key) => env[key], {
+    localTest: true,
+  })
+  try {
+    // Matching demo code passes authenticateAdmin and reaches route handler / repository.
+    const reachedRoute = await runtime.fetch(
+      new Request(
+        'http://localhost/api/v1/admin/games/not-a-uuid/revisions/not-a-uuid/approve',
+        {
+          method: 'POST',
+          headers: {
+            Origin: env.ADMIN_CONSOLE_ORIGIN,
+            Authorization: `Bearer ${syntheticDemoCode}`,
+          },
+        },
+      ),
+    )
+    assert(
+      reachedRoute.status === 400,
+      `Expected 400 after auth, got ${reachedRoute.status}`,
+    )
+    assert((await reachedRoute.json()).error.code === 'BAD_REQUEST')
+
+    const reachedRepo = await runtime.fetch(
+      new Request('http://localhost/api/v1/admin/reviews', {
+        headers: {
+          Origin: env.ADMIN_CONSOLE_ORIGIN,
+          Authorization: `Bearer ${syntheticDemoCode}`,
+        },
+      }),
+    )
+    assert(
+      reachedRepo.status === 500,
+      `Expected 500 from unreachable test DB after auth, got ${reachedRepo.status}`,
+    )
+    assert((await reachedRepo.json()).error.code === 'INTERNAL')
+
+    // Wrong token falls through to JWT verification and returns 401 UNAUTHORIZED.
+    const wrongToken = await runtime.fetch(
+      new Request('http://localhost/api/v1/admin/reviews', {
+        headers: {
+          Origin: env.ADMIN_CONSOLE_ORIGIN,
+          Authorization: 'Bearer synthetic-demo-code-wrong',
+        },
+      }),
+    )
+    assert(
+      wrongToken.status === 401,
+      `Expected 401 for wrong demo token, got ${wrongToken.status}`,
+    )
+    assert((await wrongToken.json()).error.code === 'UNAUTHORIZED')
+  } finally {
+    await runtime.close()
+  }
+})
+
+Deno.test('admin demo access code is never read or honored outside AZCADE_ENV=dev', async () => {
+  const syntheticDemoCode = 'synthetic-demo-code-001'
+  for (const mode of ['prod', undefined] as const) {
+    const readKeys: string[] = []
+    const env: Record<string, string | undefined> = {
+      SOLANA_CLUSTER: 'devnet',
+      AZCADE_ENV: mode,
+      SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:1/azcade',
+      ADMIN_REVIEW_ENABLED: 'true',
+      ADMIN_CONSOLE_ORIGIN: 'https://admin.example.invalid',
+      ADMIN_SESSION_SECRET: 'a'.repeat(48),
+      ADMIN_DEMO_ACCESS_CODE: syntheticDemoCode,
+      ADMIN_DEMO_IDENTITY_ID: '22222222-2222-4222-8222-222222222222',
+    }
+
+    const runtime = await createBuilderRuntime(
+      (key) => {
+        readKeys.push(key)
+        return env[key]
+      },
+      { localTest: true },
+    )
+    try {
+      assert(
+        !readKeys.includes('ADMIN_DEMO_ACCESS_CODE'),
+        `ADMIN_DEMO_ACCESS_CODE must not be read when AZCADE_ENV=${
+          String(mode)
+        }`,
+      )
+
+      const res = await runtime.fetch(
+        new Request('http://localhost/api/v1/admin/reviews', {
+          headers: {
+            Origin: env.ADMIN_CONSOLE_ORIGIN!,
+            Authorization: `Bearer ${syntheticDemoCode}`,
+          },
+        }),
+      )
+      assert(
+        res.status === 401,
+        `Expected 401 when AZCADE_ENV=${String(mode)}, got ${res.status}`,
+      )
+      assert((await res.json()).error.code === 'UNAUTHORIZED')
+    } finally {
+      await runtime.close()
+    }
+  }
+})
