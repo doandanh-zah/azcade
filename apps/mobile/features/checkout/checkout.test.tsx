@@ -47,15 +47,16 @@ const SAMPLE_QUOTE = {
 }
 const BUILD = { quoteId: 'quote_123', transaction: 'AQIDBA==' }
 
-function renderCheckout() {
+function renderCheckout(client = new QueryClient()) {
   return render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <Checkout />
     </QueryClientProvider>,
   )
 }
 
 beforeEach(() => {
+  params.gameSlug = 'comet-courier'
   params.quoteId = 'quote_123'
   params.returnUrl = 'cometgame://checkout-result'
   walletMock.account = { address: 'SeekerWa11et11111111111111111111111111111111', label: 'Seeker' }
@@ -235,5 +236,77 @@ describe('uncertain checkout confirmation', () => {
     await waitFor(() => expect(Linking.openURL).toHaveBeenCalledTimes(1))
     expect(walletMock.signAndSendSerializedTransaction).toHaveBeenCalledTimes(1)
     expect(String(fetchMock.mock.calls[3]?.[0])).toContain('/v1/checkout/confirm')
+  })
+})
+
+describe('checkout attempt lifecycle', () => {
+  it('creates a fresh quote on cancel and reopen after expiry even with the same query cache', async () => {
+    const cache = new QueryClient()
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T00:00:00Z'))
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, expiresAt: '2028-01-01T00:00:00Z' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, quoteId: 'fresh_quote' })))
+    setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    const first = await renderCheckout(cache)
+    await first.findByText('Game purchase')
+    await fireEvent.press(first.getByRole('button', { name: 'Cancel' }))
+    await first.unmount()
+    now.mockReturnValue(Date.parse('2029-01-01T00:00:00Z'))
+    const reopened = await renderCheckout(cache)
+    await reopened.findByText('Game purchase')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('refreshes an expired unsubmitted quote and requires a second explicit approval', async () => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.parse('2027-01-01T00:00:00Z'))
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, expiresAt: '2028-01-01T00:00:00Z' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, quoteId: 'fresh_quote' })))
+    setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    const screen = await renderCheckout()
+    await screen.findByText('Game purchase')
+    now.mockReturnValue(Date.parse('2029-01-01T00:00:00Z'))
+    await fireEvent.press(screen.getByRole('button', { name: 'Approve with Seed Vault' }))
+    await screen.findByText('Quote expired. Review the refreshed quote before approving.')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(walletMock.signAndSendSerializedTransaction).not.toHaveBeenCalled()
+  })
+
+  it('keeps uncertain submission bound to its original quote across route changes and remounts', async () => {
+    params.gameSlug = 'route-game-a'
+    const cache = new QueryClient()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, quoteId: 'quote_a' })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...BUILD, quoteId: 'quote_a' })))
+      .mockRejectedValueOnce(new Error('connection lost'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ ...SAMPLE_QUOTE, quoteId: 'quote_b' })))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ status: 'confirmed', quoteId: 'quote_a', txSignature: 'sig-a' })),
+      )
+    walletMock.signAndSendSerializedTransaction.mockResolvedValue('sig-a')
+    setCheckoutApiClient(createCheckoutApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    const screen = await renderCheckout(cache)
+    await screen.findByText('Game purchase')
+    await fireEvent.press(screen.getByRole('button', { name: 'Approve with Seed Vault' }))
+    await screen.findByText('Network error during checkout. Status may be pending.')
+    params.gameSlug = 'route-game-b'
+    await screen.rerender(
+      <QueryClientProvider client={cache}>
+        <Checkout />
+      </QueryClientProvider>,
+    )
+    await screen.findByRole('button', { name: 'Approve with Seed Vault' })
+    expect(screen.queryByRole('button', { name: 'Retry confirmation' })).toBeNull()
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    await screen.unmount()
+    params.gameSlug = 'route-game-a'
+    const restored = await renderCheckout(cache)
+    await fireEvent.press(await restored.findByRole('button', { name: 'Retry confirmation' }))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(5))
+    expect(JSON.parse(String(fetchMock.mock.calls[4]?.[1]?.body))).toEqual({ quoteId: 'quote_a', txSignature: 'sig-a' })
+    expect(walletMock.signAndSendSerializedTransaction).toHaveBeenCalledTimes(1)
   })
 })

@@ -6,10 +6,17 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Icon } from '@/components/ui/icon'
 import { LeanAction, LeanPage, LeanPanel, lean } from '@/components/ui/lean'
 import { Text } from '@/components/ui/text'
+import { getAuthToken } from '@/features/data/auth-token'
 import { isClientError } from '@/features/data/client-error'
 import { displayAmount } from '@/features/profile/purchase'
 import { colors, spacing } from '@/theme'
-import { buildCheckoutTransaction, formatFeeTier, getCheckoutQuote, submitCheckoutSignature } from './checkout-client'
+import {
+  buildCheckoutTransaction,
+  type CheckoutQuote,
+  formatFeeTier,
+  getCheckoutQuote,
+  submitCheckoutSignature,
+} from './checkout-client'
 import {
   buildReturnUrl,
   type CheckoutCallbackPayload,
@@ -29,7 +36,26 @@ function errorMessage(error: unknown, fallback: string): string {
   return fallback
 }
 
+// Retain uncertain submissions across sheet remounts in this signed-in app session.
+const pendingAttempts = new Map<string, { quote: CheckoutQuote; signature: string }>()
+let nextAttempt = 0
+let lastSessionToken: string | null = null
+let authSession = 0
+
 export function CheckoutScreen() {
+  const params = useLocalSearchParams<{ gameSlug?: string; quoteId?: string; returnUrl?: string }>()
+  const wallet = useSeekerWallet()
+  const token = getAuthToken()
+  if (token !== lastSessionToken) {
+    lastSessionToken = token
+    authSession += 1
+  }
+  const identity = `${wallet.account?.address ?? ''}:${authSession}`
+  const routeKey = JSON.stringify([params.gameSlug, params.returnUrl, params.quoteId, identity])
+  return <CheckoutAttempt key={routeKey} attemptKey={routeKey} />
+}
+
+function CheckoutAttempt({ attemptKey }: { attemptKey: string }) {
   const params = useLocalSearchParams<{
     gameSlug?: string
     quoteId?: string | string[]
@@ -40,13 +66,17 @@ export function CheckoutScreen() {
   const returnUrl = validateReturnUrl(params.returnUrl)
   const wallet = useSeekerWallet()
   const [approving, setApproving] = useState(false)
-  const [submittedSignature, setSubmittedSignature] = useState<string | null>(null)
+  const [attemptId] = useState(() => ++nextAttempt)
+  const [pending, setPending] = useState(() => pendingAttempts.get(attemptKey))
+  const [confirmed, setConfirmed] = useState(false)
+  const submittedSignature = pending?.signature
   const [submitError, setSubmitError] = useState<string | null>(null)
 
   const quoteQuery = useQuery({
-    queryKey: ['checkout-quote', gameSlug],
+    queryKey: ['checkout-quote', attemptKey, attemptId],
     queryFn: () => getCheckoutQuote(gameSlug!),
-    enabled: Boolean(gameSlug && returnUrl),
+    enabled: Boolean(gameSlug && returnUrl && !pending),
+    initialData: pending?.quote,
     staleTime: Infinity,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
@@ -71,6 +101,10 @@ export function CheckoutScreen() {
       else router.replace('/home')
       return
     }
+    if (pending) {
+      setSubmitError('Payment submitted. Retry confirmation before starting another payment.')
+      return
+    }
     await returnToGame({
       status: 'cancelled',
       quoteId,
@@ -80,23 +114,30 @@ export function CheckoutScreen() {
 
   async function handleApprove() {
     const quote = quoteQuery.data
-    if (!quote || !quoteId || !returnUrl || approving) return
+    if (!quote || !quoteId || !returnUrl || approving || confirmed) return
+    if (!pending && quote.expiresAt && Date.parse(quote.expiresAt) <= Date.now()) {
+      setSubmitError('Quote expired. Review the refreshed quote before approving.')
+      await quoteQuery.refetch()
+      return
+    }
     setSubmitError(null)
     setApproving(true)
     try {
       if (typeof wallet?.signAndSendSerializedTransaction !== 'function') {
         throw new Error('Seed Vault wallet is unavailable on this device.')
       }
-      if (!wallet.account && typeof wallet.connect === 'function') {
-        await wallet.connect()
-      }
+      if (!wallet.account) throw new Error('Connect your wallet before checkout.')
       let txSignature = submittedSignature
       if (!txSignature) {
         const payload = decodeBase64(await buildCheckoutTransaction(quoteId))
         txSignature = await wallet.signAndSendSerializedTransaction(payload)
-        setSubmittedSignature(txSignature)
+        const submitted = { quote, signature: txSignature }
+        pendingAttempts.set(attemptKey, submitted)
+        setPending(submitted)
       }
       const confirmed = await submitCheckoutSignature(quoteId, txSignature)
+      pendingAttempts.delete(attemptKey)
+      setConfirmed(true)
       await returnToGame({
         status: 'confirmed',
         quoteId,
@@ -223,11 +264,13 @@ export function CheckoutScreen() {
 
           <LeanAction
             label={
-              approving
-                ? 'Processing checkout...'
-                : submittedSignature
-                  ? 'Retry confirmation'
-                  : 'Approve with Seed Vault'
+              confirmed
+                ? 'Payment confirmed'
+                : approving
+                  ? 'Processing checkout...'
+                  : submittedSignature
+                    ? 'Retry confirmation'
+                    : 'Approve with Seed Vault'
             }
             onPress={() => void handleApprove()}
             busy={approving}
