@@ -6,7 +6,7 @@
 //    resolves, including the aliases inside typography and effect values.
 // 3. The Figma mirror holds: the number of color and dimension tokens and text styles, and a checksum
 //    over their names and values, match $extensions.azcade.figma (the same checksum the Figma export
-//    snippet in docs/design/README.md prints). A hand edit that is not in Figma fails here.
+//    snippet in docs/design/README.md prints). Separate Lean paths are checked against their source record.
 // 4. Every pair in PAIRS meets its WCAG 2.x contrast minimum. Translucent colors are composited over
 //    the layers under them first.
 // 5. Every palette color without $extensions.azcade.outline is at least 3:1 on the empty canvas and
@@ -16,6 +16,8 @@
 import { readFileSync } from "node:fs";
 
 const TOKENS = new URL("./tokens.json", import.meta.url);
+const LEAN_SOURCE = JSON.parse(readFileSync(new URL("./mobile-lean-source.json", import.meta.url), "utf8"));
+const LEAN_PATHS = new Set([...Object.keys(LEAN_SOURCE.colors), ...Object.keys(LEAN_SOURCE.geometry)]);
 const GROUPS = ["color", "effect", "radius", "spacing", "type", "web"];
 const TYPES = new Set(["color", "dimension", "effect", "fontFamily", "fontWeight", "typography"]);
 const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
@@ -129,7 +131,7 @@ function figmaMirror(tokens) {
   const styles = [];
   for (const [path, node] of leaves(tokens)) {
     const group = path.split(".")[0];
-    if (group === "web") continue;
+    if (group === "web" || LEAN_PATHS.has(path)) continue;
     if (group === "color" || group === "spacing" || group === "radius") {
       const v = isAlias(node.$value) ? `{${node.$value.slice(1, -1).replaceAll(".", "/")}}` : String(node.$value).toUpperCase();
       vars.push(`${path.replaceAll(".", "/")}=${v}`);
@@ -157,6 +159,21 @@ function main() {
   const report = process.argv.includes("--report");
   const tokens = JSON.parse(readFileSync(TOKENS, "utf8"));
   const errors = [];
+  if (tokens.$extensions?.azcade?.mobileLeanSource !== "docs/design/mobile-lean-source.json") {
+    errors.push("Mobile Lean source record is missing");
+  }
+  for (const [path, source] of Object.entries(LEAN_SOURCE.colors)) {
+    try {
+      const token = lookup(tokens, path);
+      if (token.$type !== "color" || token.$value !== source.value) errors.push(`${path}: differs from verified ${source.variable}`);
+    } catch (error) { errors.push(error.message); }
+  }
+  for (const [path, value] of Object.entries(LEAN_SOURCE.geometry)) {
+    try {
+      const token = lookup(tokens, path);
+      if (token.$type !== "dimension" || token.$value !== value) errors.push(`${path}: differs from approved frame geometry`);
+    } catch (error) { errors.push(error.message); }
+  }
 
   const groups = Object.keys(tokens).filter((k) => !k.startsWith("$")).sort();
   if (groups.join() !== GROUPS.join()) errors.push(`top-level groups are ${groups}, expected ${GROUPS}`);
