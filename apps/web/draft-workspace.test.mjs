@@ -564,3 +564,17 @@ test('R2 uncertain submit retry freezes key and ETag and refreshes exact revisio
 test('R2 submit stale tag stays non-success and requires explicit reload',async()=>{
  const f=r2Fixture();f.api.mutate=async()=>{throw {status:409};};await f.model.open('game');await f.model.action('submit');assert.equal(f.model.snapshot().revision.review.state,'draft');assert.equal(f.model.snapshot().conflict,true);assert.doesNotMatch(f.model.render(),/earlier write is unconfirmed/);
 });
+
+test('replacement PUT blocks submit across Review navigation until confirm and reload',async()=>{
+ const game='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000002',artifactId='30000000-0000-4000-8000-000000000003';
+ const origin='https://acct123.r2.cloudflarestorage.com',sha='a'.repeat(64),objectKey=`apks/${game}/${id}/${sha}.apk`;
+ let current={...revision,id,gameId:game,metadata:readyMetadata,r2Artifact:r2};let release,started;
+ const startedPut=new Promise(resolve=>{started=resolve;});const put=new Promise(resolve=>{release=resolve;});let submissions=0;
+ const api={game:async()=>({data:{game:{id:game,draftRevisionId:id,publishedRevisionId:null}}}),metadataOptions:async()=>({data:readyOptions}),revision:async()=>({data:structuredClone(current),etag:'"revision:1"'}),review:async()=>({data:{review:current.review,decisions:[]}}),
+ presignR2ApkUpload:async()=>({status:201,data:{artifactId,objectKey,uploadUrl:`${origin}/bucket/${objectKey}?sig=synthetic`,method:'PUT',byteLength:12,sha256:sha,expiresAt:'2030-01-01T00:00:00Z',headers:{'Content-Type':'application/vnd.android.package-archive','Content-Length':'12','x-amz-checksum-sha256':Buffer.alloc(32,170).toString('base64')}}}),
+ confirmR2ApkUpload:async()=>{current={...current,r2Artifact:{...r2,id:artifactId}};return {status:200,data:{artifactId,objectKey,byteLength:12,sha256:sha,status:'uploaded',confirmedAt:r2.confirmedAt}};},mutate:async()=>{submissions++;throw {status:409};}};
+ const model=createDraftWorkspace({api,changed:()=>{},r2Enabled:true,uploadFetch:async()=>{started();await put;return {ok:true,status:200};},digest:async()=>Buffer.alloc(32,170).buffer});
+ await model.open(game);model.selectApkFile(new File([new Uint8Array(12)], 'replacement.apk', {type:'application/vnd.android.package-archive'}));const upload=model.action('apk-upload');await startedPut;
+ await model.action('review');assert.match(model.render(),/data-workspace-action="submit" disabled/);await model.action('submit');assert.equal(submissions,0);
+ release();await upload;assert.equal(model.snapshot().revision.r2Artifact.id,artifactId);await model.action('preflight');assert.match(model.render(),/data-workspace-action="submit">/);
+});

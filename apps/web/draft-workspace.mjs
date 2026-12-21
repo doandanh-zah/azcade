@@ -787,7 +787,7 @@ export function createDraftWorkspace({
         return;
       }
       if (action === "submit") {
-        if (pending || state.busy || state.refreshRequired ||
+        if (pending || state.busy || isUploadBusy() || state.refreshRequired ||
             !metadataEqual(state.revision?.metadata, state.savedMetadata) ||
             !canSubmitR2(state.revision, state.game, state.options)) return;
         return run(guard => mutate({ type: "submit", game: state.game.id,
@@ -925,7 +925,7 @@ export function createDraftWorkspace({
           options: state.options,
           section: state.section,
           busy: Boolean(state.busy),
-          locked: Boolean(pending || state.refreshRequired),
+          locked: Boolean(pending || state.refreshRequired || isUploadBusy()),
           dirty,
           saveState,
           conflict: Boolean(state.conflict),
