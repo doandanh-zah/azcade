@@ -1,0 +1,21 @@
+/* Figma "09 Web · Indie Publishing" variables (file AZCADE, page 3205:9).
+   Not in docs/design/tokens.json yet: add them there before production code uses them.
+   Colors are the Figma variable values. Only the colors are used: layout and type follow the existing prototype. */
+:root{
+  --indie-background:#190C10;
+  --indie-surface:#28151B;
+  --indie-border:#9F7779;
+  --indie-text:#FFF0DD;
+  --indie-muted:#E3C8BC;
+  --indie-red:#F35B52;
+  --indie-ink:#200B10;
+  --indie-brand-red:#D61522; /* sampled from the AZCADE logo: CTA fill, cream text 4.7:1 */
+
+  /* Studio and Review console workspace (review round 3). Proposed: add to docs/design/tokens.json before production. */
+  --work-background:#0E1014;
+  --work-surface:#15181E;
+  --work-selected:#20242C;
+  --work-divider:#2B3039;
+  --work-text:#F4F5F7;
+  --work-muted:#A6AFBD;
+}

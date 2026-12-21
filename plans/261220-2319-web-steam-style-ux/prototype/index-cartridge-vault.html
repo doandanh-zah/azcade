@@ -1,0 +1,1178 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>AZCADE web UX prototype (MOCK)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=JetBrains+Mono:wght@400;600&family=Unbounded:wght@600;800;900&display=swap" rel="stylesheet" />
+<style>
+/* Prototype-only values. Not design tokens. Direction: "Cartridge Vault" (agy review). */
+:root{
+  --bg:#0E0F13; --s1:#1A1B22; --s2:#24262E; --s3:#2E313B; --line:#2C2F3A;
+  --rim:inset 0 1px 0 rgba(255,255,255,.07);
+  --display:"Unbounded", "Arial Black", system-ui, sans-serif;
+  --ease-spring:cubic-bezier(.2,.8,.2,1.15); --ease-out:cubic-bezier(.16,1,.3,1);
+  --text:#F5F6FA; --muted:#9BA1AE; --faint:#6B7180;
+  --blue:#4590FF; --blue-2:#76AEFF; --blue-t:rgba(69,144,255,.16);
+  --red:#E1262D; --red-t:rgba(225,38,45,.14);
+  --paper:#F2F1EE; --ink:#121212;
+  --ok:#3DD68C; --ok-t:rgba(61,214,140,.14);
+  --warn:#F5B83D; --warn-t:rgba(245,184,61,.14);
+  --err:#FF8A3D; --err-t:rgba(255,138,61,.14);
+  --r:12px; --r-lg:18px;
+  font-family: "Be Vietnam Pro", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-size:15px;line-height:1.5}
+a{color:var(--blue-2);text-decoration:none}
+a:hover{text-decoration:underline}
+button{font:inherit;cursor:pointer}
+button:disabled{cursor:not-allowed;opacity:.45}
+input,textarea,select{font:inherit;color:var(--text);background:var(--s2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;width:100%}
+textarea{min-height:110px;resize:vertical}
+label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
+h1,h2,h3{margin:0;line-height:1.15}
+h1,h2{font-family:var(--display);font-weight:800;letter-spacing:-.02em}
+h1{font-size:34px}
+h2{font-size:21px}
+h3{font-size:17px;font-weight:700}
+.mono{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace}
+.muted{color:var(--muted)} .faint{color:var(--faint)} .small{font-size:13px}
+.wrap{max-width:1240px;margin:0 auto;padding:0 24px}
+.row{display:flex;gap:12px;align-items:center}
+.between{justify-content:space-between}
+.grid{display:grid;gap:16px}
+.card{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-lg);padding:20px}
+.btn{border:0;border-radius:var(--r);padding:11px 18px;font-weight:700;background:var(--blue);color:#fff;display:inline-flex;gap:8px;align-items:center;white-space:nowrap}
+.btn:hover:not(:disabled){filter:brightness(1.1)}
+.btn.ghost{background:transparent;color:var(--text);border:1px solid var(--line)}
+.btn.quiet{background:var(--s2);color:var(--text)}
+.btn.danger{background:var(--err);color:#1a0d05}
+.btn.sm{padding:7px 12px;font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:3px 10px;border-radius:999px;background:var(--s3);color:var(--muted);white-space:nowrap}
+.pill.blue{background:var(--blue-t);color:var(--blue-2)}
+.pill.ok{background:var(--ok-t);color:var(--ok)}
+.pill.warn{background:var(--warn-t);color:var(--warn)}
+.pill.err{background:var(--err-t);color:var(--err)}
+.pill.red{background:var(--red-t);color:#ff6a6f}
+.pill.mock{background:transparent;border:1px dashed var(--faint);color:var(--faint)}
+.eyebrow{font-size:12px;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.banner{border-radius:var(--r);padding:14px 16px;display:flex;gap:14px;align-items:flex-start;justify-content:space-between}
+.banner.warn{background:var(--warn-t);border:1px solid rgba(245,184,61,.35)}
+.banner.err{background:var(--err-t);border:1px solid rgba(255,138,61,.35)}
+.banner.info{background:var(--blue-t);border:1px solid rgba(69,144,255,.35)}
+.banner.ok{background:var(--ok-t);border:1px solid rgba(61,214,140,.35)}
+.quote{border-left:3px solid currentColor;padding-left:10px;margin-top:6px;color:var(--text)}
+hr{border:0;border-top:1px solid var(--line);margin:20px 0}
+
+/* header */
+header.top{position:sticky;top:0;z-index:20;background:rgba(11,12,16,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+header.top .wrap{display:flex;align-items:center;gap:20px;height:64px}
+.logo{display:flex;align-items:center;gap:8px;font-weight:900;letter-spacing:.12em;color:var(--text)}
+.logo .mark{width:26px;height:26px;background:var(--red);clip-path:polygon(50% 0,100% 100%,72% 100%,50% 52%,28% 100%,0 100%)}
+nav.main a{color:var(--muted);font-weight:600;padding:8px 10px;border-radius:8px}
+nav.main a.on{color:var(--text);background:var(--s2)}
+.side-switch{margin-left:auto;display:flex;gap:6px;align-items:center}
+.search-top{width:240px}
+
+/* game art (MOCK placeholder) */
+.art{position:relative;border-radius:var(--r);overflow:hidden;background:var(--s2);aspect-ratio:16/9}
+.art .fill{position:absolute;inset:0}
+.art .lbl{position:absolute;left:12px;bottom:10px;font-weight:900;font-size:22px;letter-spacing:.02em;text-shadow:0 2px 12px rgba(0,0,0,.6)}
+.art .mk{position:absolute;right:8px;top:8px}
+.icon{width:56px;height:56px;border-radius:14px;display:grid;place-items:center;font-weight:900;font-size:22px;flex:none}
+.tile{cursor:pointer;display:block;color:var(--text)}
+.tile:hover{text-decoration:none}
+.tile:hover .art{outline:2px solid var(--accent,var(--blue));outline-offset:2px}
+.tile .meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px}
+.rowx{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(240px,1fr);gap:16px;overflow-x:auto;padding-bottom:6px}
+
+/* hero */
+.hero{display:grid;grid-template-columns:1fr 1.25fr;gap:32px;align-items:center;padding:40px 0}
+.hero h1{font-size:46px}
+.section{padding:28px 0}
+.section-h{display:flex;justify-content:space-between;align-items:end;margin-bottom:14px}
+.cats{display:grid;grid-template-columns:repeat(6,1fr);gap:10px}
+.cat{background:var(--s1);border:1px solid var(--line);border-radius:12px;padding:12px;color:var(--text);display:flex;justify-content:space-between}
+.devband{background:var(--paper);color:var(--ink);border-radius:var(--r-lg);padding:32px;display:grid;grid-template-columns:1.2fr 1fr;gap:24px}
+.devband .muted{color:#55565a}
+.tier{background:#fff;border-radius:14px;padding:16px;border:1px solid #e2e1dd}
+.tier .big{font-size:28px;font-weight:900}
+
+/* catalog */
+.catalog{display:grid;grid-template-columns:220px 1fr;gap:24px;padding:28px 0}
+.catlist a{display:flex;justify-content:space-between;padding:8px 10px;border-radius:8px;color:var(--muted)}
+.catlist a.on{background:var(--s2);color:var(--text)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.skel{background:linear-gradient(90deg,var(--s1),var(--s2),var(--s1));background-size:200% 100%;animation:sk 1.2s infinite;border-radius:var(--r);aspect-ratio:16/9}
+@keyframes sk{to{background-position:-200% 0}}
+
+/* game page */
+.gp-head{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:24px 0 16px}
+.gp{display:grid;grid-template-columns:1fr 320px;gap:24px}
+.thumbs{display:flex;gap:8px;margin-top:8px;overflow-x:auto}
+.thumbs button{border:2px solid transparent;border-radius:8px;padding:0;background:none;width:96px;flex:none}
+.thumbs button.on{border-color:var(--blue)}
+.facts div{display:flex;justify-content:space-between;padding:9px 0;border-bottom:1px solid var(--line);gap:12px}
+.facts div:last-child{border:0}
+.review{padding:12px 0;border-bottom:1px solid var(--line)}
+.stars{color:var(--warn);letter-spacing:2px}
+
+/* modal */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:50;display:grid;place-items:center;padding:20px}
+.modal{background:var(--s1);border:1px solid var(--line);border-radius:var(--r-lg);width:min(560px,100%);max-height:90vh;overflow:auto;padding:24px}
+.modal.wide{width:min(760px,100%)}
+.modal .actions{display:flex;justify-content:flex-end;gap:10px;margin-top:20px}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:var(--s3);border:1px solid var(--line);padding:12px 18px;border-radius:12px;z-index:60;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.qr{background:#fff;padding:12px;border-radius:12px;width:180px;height:180px}
+
+/* studio */
+.studio{display:grid;grid-template-columns:230px 1fr;min-height:calc(100vh - 64px)}
+.sidenav{border-right:1px solid var(--line);padding:20px 12px}
+.sidenav a{display:flex;justify-content:space-between;align-items:center;padding:9px 12px;border-radius:8px;color:var(--muted);font-weight:600}
+.sidenav a.on{background:var(--s2);color:var(--text)}
+.content{padding:24px 32px;min-width:0}
+.ws-head{display:flex;justify-content:space-between;align-items:center;gap:16px;margin-bottom:20px;flex-wrap:wrap}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-size:12px;color:var(--muted);font-weight:600;padding:10px;border-bottom:1px solid var(--line)}
+td{padding:12px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+tr.click{cursor:pointer} tr.click:hover td{background:var(--s1)}
+.timeline{display:flex;gap:0;margin:8px 0 4px}
+.timeline .st{flex:1;position:relative;padding-top:22px;font-size:13px;color:var(--faint)}
+.timeline .st:before{content:"";position:absolute;top:6px;left:0;right:0;height:3px;background:var(--line)}
+.timeline .st:after{content:"";position:absolute;top:0;left:0;width:15px;height:15px;border-radius:50%;background:var(--s3);border:2px solid var(--line)}
+.timeline .st.done{color:var(--muted)} .timeline .st.done:before{background:var(--blue)} .timeline .st.done:after{background:var(--blue);border-color:var(--blue)}
+.timeline .st.cur{color:var(--text);font-weight:700} .timeline .st.cur:after{background:var(--bg);border-color:var(--blue);box-shadow:0 0 0 4px var(--blue-t)}
+.timeline .st.bad{color:var(--err);font-weight:700} .timeline .st.bad:after{background:var(--err);border-color:var(--err)}
+.check{display:flex;gap:12px;align-items:center;padding:12px;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+.check .box{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font-size:12px;flex:none}
+.check.done .box{background:var(--ok);border-color:var(--ok);color:#06140c}
+.editor{display:grid;grid-template-columns:1fr 1fr;gap:24px;align-items:start}
+.preview-pane{position:sticky;top:84px;border:1px dashed var(--line);border-radius:var(--r-lg);padding:12px;max-height:calc(100vh - 110px);overflow:auto}
+.preview-pane .scale{transform:scale(.78);transform-origin:top left;width:128%}
+.slots{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.slot{border:1px dashed var(--line);border-radius:12px;aspect-ratio:16/9;display:grid;place-items:center;color:var(--faint);font-size:13px;position:relative;overflow:hidden}
+.slot.filled{border-style:solid}
+.slot .ops{position:absolute;bottom:6px;right:6px;display:flex;gap:4px}
+.drop{border:2px dashed var(--line);border-radius:var(--r-lg);padding:28px;text-align:center}
+.bar{height:8px;background:var(--s3);border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--blue);transition:width .2s}
+.kv{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+.kv .k{font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.tiers{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.tiercard{border:2px solid var(--line);border-radius:var(--r-lg);padding:20px;cursor:pointer;background:var(--s1)}
+.tiercard.on{border-color:var(--blue);background:var(--blue-t)}
+.chips{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--s2);color:var(--text);border-radius:999px;padding:6px 12px;font-size:13px}
+.chip.on{border-color:var(--blue);background:var(--blue-t)}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
+.tabs a{padding:10px 14px;color:var(--muted);font-weight:600;border-bottom:2px solid transparent}
+.tabs a.on{color:var(--text);border-color:var(--blue)}
+.inspect{display:grid;grid-template-columns:1fr 360px;gap:24px;align-items:start}
+.dock{position:sticky;top:84px}
+.dock .actbar{display:flex;gap:10px;justify-content:flex-end;margin-top:16px;padding-top:16px;border-top:1px solid var(--line)}
+
+/* phone frame */
+.phone{width:360px;margin:30px auto;border:10px solid #000;border-radius:40px;background:var(--bg);min-height:640px;overflow:hidden;box-shadow:0 0 0 2px var(--line)}
+.phone .bar0{height:28px;background:#000}
+
+/* proto panel */
+.proto{position:fixed;left:16px;bottom:16px;z-index:70;font-size:13px}
+.proto .fab{background:var(--s3);color:var(--text);border:1px solid var(--line);border-radius:999px;padding:8px 14px;font-weight:700}
+.proto .panel{background:var(--s1);border:1px solid var(--line);border-radius:14px;padding:14px;width:300px;max-height:70vh;overflow:auto;margin-bottom:8px;box-shadow:0 10px 40px rgba(0,0,0,.5)}
+.proto .panel h4{margin:10px 0 6px;font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
+.proto .panel a{display:block;padding:3px 0}
+.proto select{padding:6px 8px}
+.proto .tg{display:flex;justify-content:space-between;align-items:center;padding:4px 0}
+
+/* ===== Cartridge Vault layer ===== */
+body:before{content:"";position:fixed;inset:0;pointer-events:none;z-index:100;background:url(assets/texture-pixel-grain.webp);opacity:.05;mix-blend-mode:overlay}
+.card,.modal,.cat,.tiercard{box-shadow:var(--rim)}
+.btn{transition:transform .18s var(--ease-spring),filter .15s,background .15s}
+.btn:active:not(:disabled){transform:scale(.97)}
+.eyebrow{font-family:"JetBrains Mono",monospace;letter-spacing:.12em}
+.pill img{width:14px;height:14px;image-rendering:pixelated}
+.logo{font-family:var(--display);font-weight:900;letter-spacing:.06em}
+/* backlight canvas sits behind store and game hero */
+#backlight{position:absolute;left:0;right:0;top:0;height:760px;width:100%;z-index:0;pointer-events:none;
+  -webkit-mask-image:linear-gradient(#000 55%,transparent);mask-image:linear-gradient(#000 55%,transparent);transition:opacity .4s}
+#backlight.off{opacity:0}
+#app{position:relative;z-index:1}
+/* poster tiles */
+.art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:transform .5s var(--ease-out)}
+.art.poster{aspect-ratio:2/3}
+.tile{transition:transform .25s var(--ease-spring)}
+.tile .art{transition:box-shadow .3s}
+.tile:hover{transform:translateY(-4px)}
+.tile:hover .art{outline:0;box-shadow:0 0 0 2px var(--accent),0 22px 44px -14px var(--accent)}
+.tile:hover .art img{transform:scale(1.04)}
+.rowx{scroll-snap-type:x mandatory;grid-auto-columns:minmax(190px,220px)}
+.rowx>*{scroll-snap-align:start}
+.tiles{grid-template-columns:repeat(auto-fill,minmax(180px,1fr))}
+/* hero: copy left, Seeker live-stage right */
+.hero{grid-template-columns:1.05fr 1fr;min-height:560px;position:relative}
+.hero h1{font-size:clamp(36px,5vw,64px);font-weight:900;line-height:1.02}
+.stage{position:relative;z-index:1}
+.slash{position:absolute;left:46%;top:64%;width:58%;height:6px;z-index:0;background:var(--red);transform:skewY(-14deg);opacity:.85;pointer-events:none}
+.slash:after{content:"";position:absolute;left:12%;top:16px;width:40%;height:3px;background:var(--red);opacity:.5}
+.switcher{display:flex;gap:10px;margin-top:26px}
+.switcher button{width:58px;aspect-ratio:2/3;border-radius:10px;overflow:hidden;padding:0;border:2px solid transparent;background:var(--s2);position:relative;transition:transform .2s var(--ease-spring),border-color .2s}
+.switcher button img{width:100%;height:100%;object-fit:cover}
+.switcher button.on{border-color:var(--blue);transform:translateY(-4px)}
+.stage{perspective:1200px;display:grid;place-items:center;height:540px}
+.handset{--rx:0deg;--ry:-14deg;width:270px;height:540px;border-radius:44px;padding:12px;background:linear-gradient(160deg,#2a2c33,#0c0d10 60%);
+  transform:rotateX(var(--rx)) rotateY(var(--ry)) rotateZ(2deg);transition:transform .6s var(--ease-spring);
+  box-shadow:0 0 0 1px #3a3d46, 0 0 42px -6px var(--accent,#4590FF), 0 60px 90px -30px #000}
+.handset .screen{height:100%;border-radius:34px;overflow:hidden;background:var(--bg);position:relative;display:flex;flex-direction:column}
+.handset .screen .cov{position:relative;flex:1.35;overflow:hidden}
+.handset .screen .cov img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.handset .screen .cov:after{content:"";position:absolute;inset:0;background:linear-gradient(transparent 50%,var(--bg))}
+.handset .screen .info{padding:12px 16px 18px}
+.handset .lobby{font-family:"JetBrains Mono",monospace;font-size:10px;letter-spacing:.14em;color:var(--muted)}
+.handset .install{margin-top:10px;width:100%;justify-content:center;border-radius:999px;pointer-events:none}
+.handset .notch{position:absolute;top:10px;left:50%;transform:translateX(-50%);width:10px;height:10px;border-radius:50%;background:#000;z-index:2}
+.screen-swap{animation:swap .45s var(--ease-out)}
+@keyframes swap{from{opacity:0;transform:translateY(10px) scale(.98)}}
+/* paper publisher sheet */
+.devband{position:relative;overflow:hidden;box-shadow:none}
+.devband h2{font-weight:900}
+.devband .devart{border-radius:14px;width:100%;display:block;margin-top:14px;grid-column:1/-1}
+.tier .big{font-family:var(--display)}
+/* waitlist band */
+.waitband{position:relative;overflow:hidden;border-radius:var(--r-lg);border:1px solid var(--line);min-height:300px;display:flex;align-items:center;padding:32px;
+  background:#08090c url(assets/hero-after-hours.webp) right center/cover no-repeat}
+.waitband:before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#08090c 40%,transparent 80%)}
+.waitband>*{position:relative;min-width:0}
+.waitband .row{flex-wrap:wrap}
+.waitband code{word-break:break-all}
+/* empty states */
+.empty-art{width:min(240px,60%);display:block;margin:0 auto 6px}
+/* editor's note & fit tags */
+.picked{border-left:3px solid var(--red);padding:12px 16px;background:var(--s1);border-radius:0 12px 12px 0;margin-top:8px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.tag{font-family:"JetBrains Mono",monospace;font-size:11px;letter-spacing:.06em;text-transform:uppercase;border:1px solid var(--line);border-radius:6px;padding:3px 8px;color:var(--muted)}
+/* studio header circuitry */
+.ws-head{background:linear-gradient(90deg,var(--bg) 30%,transparent),url(assets/texture-cyber-grid.webp);background-size:auto,128px;border:1px solid var(--line);border-radius:var(--r-lg);padding:16px 18px}
+/* login */
+.login-wrap{display:grid;grid-template-columns:1fr 440px;gap:32px;align-items:center;padding-top:50px}
+.login-art{border-radius:var(--r-lg);min-height:420px;background:#050608 url(assets/hero-boot-sequence.webp) 86% center/cover no-repeat;border:1px solid var(--line)}
+/* handoff modal banner */
+.handoff-top{height:120px;margin:-24px -24px 16px;background:#050608 url(assets/hero-pocket-worlds.webp) 80% 40%/cover no-repeat;border-radius:var(--r-lg) var(--r-lg) 0 0;position:relative}
+.handoff-top:after{content:"";position:absolute;inset:0;background:linear-gradient(90deg,var(--s1) 20%,transparent 70%)}
+/* go live */
+.golive{position:relative;border-radius:14px;overflow:hidden;margin:-4px 0 12px}
+.golive img{display:block;width:100%}
+.golive canvas{position:absolute;inset:0;width:100%;height:100%}
+/* mobile preview toggle */
+.preview-pane.mobile .scale{transform:none;width:auto}
+.preview-pane.mobile .frame{width:390px;max-width:100%;margin:0 auto;border:8px solid #000;border-radius:30px;overflow:hidden;padding:10px;background:var(--bg)}
+.preview-pane.mobile .gp,.preview-pane.mobile .gp-head{grid-template-columns:1fr;flex-wrap:wrap}
+/* admin diff */
+.diff{display:grid;grid-template-columns:90px 1fr 1fr;gap:6px 10px;font-size:13px;margin-top:8px}
+.diff .was{color:var(--muted);text-decoration:line-through;text-decoration-color:rgba(255,138,61,.6)}
+.diff .now{color:var(--text)}
+.cont div{display:flex;gap:8px;align-items:center;font-size:13px;padding:3px 0}
+kbd{font-family:"JetBrains Mono",monospace;font-size:11px;border:1px solid var(--line);border-bottom-width:2px;border-radius:5px;padding:1px 5px;color:var(--muted)}
+/* motion: modals, toasts, route transitions */
+.scrim{transition:opacity .2s}
+.modal{transition:transform .35s var(--ease-spring),opacity .2s}
+@starting-style{.scrim{opacity:0}.modal{transform:translateY(14px) scale(.97);opacity:0}}
+.toast{animation:toastin .35s var(--ease-spring)}
+@keyframes toastin{from{transform:translate(-50%,16px);opacity:0}}
+::view-transition-old(root),::view-transition-new(root){animation-duration:.2s}
+@media (prefers-reduced-motion: reduce){
+  *,*:before,*:after{animation:none!important;transition:none!important;scroll-behavior:auto!important}
+  ::view-transition-old(root),::view-transition-new(root){animation:none!important}
+}
+
+@media (max-width: 900px){
+  .hero,.gp,.devband,.editor,.inspect,.catalog,.studio,.login-wrap{grid-template-columns:1fr}
+  .stage{height:420px}.handset{width:210px;height:420px}
+  .login-art{min-height:200px}
+  .slash{display:none}
+  .devband,.waitband{padding:20px}
+  .devband .tier{padding:10px}.devband .tier .big{font-size:22px}
+  .cats{grid-template-columns:repeat(3,1fr)}
+  .hero h1{font-size:32px}
+  .search-top,.sidenav{display:none}
+  .preview-pane{position:static}
+  .slots{grid-template-columns:repeat(2,1fr)}
+  .kv{grid-template-columns:1fr 1fr}
+  nav.main{display:none}
+}
+</style>
+</head>
+<body>
+<canvas id="backlight" class="off" aria-hidden="true"></canvas>
+<div id="app"></div>
+<div id="modal-root"></div>
+<div id="toast-root"></div>
+<div class="proto" id="proto"></div>
+
+<script>
+"use strict";
+// ---------- helpers ----------
+const $ = (s, r = document) => r.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const go = (h) => { location.hash = h; };
+const CATEGORIES = ["GameFi","Action","Puzzle","Adventure","Casual","Strategy","Racing","Sports","Card","Board","Multiplayer","Retro"];
+const THEMES = { ember:"#FF6A3D", tide:"#2FB7FF", moss:"#5BD66B", grape:"#A66BFF", sun:"#FFC23D", rose:"#FF5FA2" };
+const QUICK_REASONS = [
+  ["Screenshots", "Screenshots must show real gameplay. Please replace the marketing images with in-game captures."],
+  ["Description", "The description does not explain what the player does. Please describe the core gameplay in the first two sentences."],
+  ["Build crashes", "The build crashed on launch during review on a Seeker. Please fix the crash and upload a new build."],
+  ["Rights", "We could not confirm you own the rights to this game's assets. Please add proof of ownership in your appeal or remove the assets."],
+  ["Policy", "This build includes paid chance mechanics that AZCADE does not allow. Please remove them and resubmit."],
+];
+
+// ---------- data (all MOCK) ----------
+function seedStore() {
+  return [
+    // Fictional games; art generated for this prototype (assets/*.webp). fx = focal point for 2:3 poster crops.
+    { slug:"cinderstep-courier", name:"Cinderstep Courier", maker:"Lantern Studio", category:"Action", theme:"ember", img:"cinderstep-courier", fx:"34%", shots:5, eligible:true, isNew:false, featured:true,
+      description:"Deliver letters across a moonlit cliff city by lantern light. Short, fast runs built for one-hand play on Seeker. Chain jumps to keep your streak alive and unlock new routes every few runs.",
+      note:"The best one-hand runner we have played on Seeker. Three-minute runs, zero filler.", tags:["One-handed","Short runs","Offline play"], rating:4.6, reviews:[["seeker_9f2","Perfect for the bus. Controls feel great.",5],["pixelmo","Gets hard fast, in a good way.",4]] },
+    { slug:"kelpward-tactics", name:"Kelpward Tactics", maker:"Harbor Games", category:"Strategy", theme:"tide", img:"kelpward-tactics", fx:"52%", shots:4, eligible:true, isNew:true, featured:true,
+      description:"Turn-based reef battles where the tide changes the board every three turns.", note:"A tactics game that respects your time: every match fits a coffee break.", tags:["Turn-based","Portrait"], rating:4.2, reviews:[["kaito","Clever map shifts.",4]] },
+    { slug:"glasshouse-signal", name:"Glasshouse Signal", maker:"Prism Yard", category:"Puzzle", theme:"grape", img:"glasshouse-signal", fx:"70%", shots:3, eligible:false, isNew:true, featured:false,
+      description:"Bend light through glass to wake a sleeping garden. No timers, no ads.", note:"", tags:["Relaxing","Offline play"], rating:0, reviews:[] },
+    { slug:"risobloom-express", name:"Risobloom Express", maker:"Two Lanes", category:"Racing", theme:"sun", img:"risobloom-express", fx:"38%", shots:6, eligible:true, isNew:false, featured:true,
+      description:"Arcade rally races on printed mountain roads. Drift to charge your boost.", note:"", tags:["Tilt controls","Short runs"], rating:4.4, reviews:[["drift_k","Love the drift feel.",5]] },
+    { slug:"vellum-beat-radio", name:"Vellum Beat Radio", maker:"Loud Paper", category:"Casual", theme:"rose", img:"vellum-beat-radio", fx:"30%", shots:4, eligible:false, isNew:true, featured:false,
+      description:"Tap to the beat of a paper-cut pirate radio station. Ten songs, endless remixes.", note:"", tags:["Rhythm","Headphones"], rating:3.9, reviews:[["zed","Great tracks, wants more songs.",4]] },
+    { slug:"mossmail-sundays", name:"Mossmail Sundays", maker:"Small Fern", category:"Adventure", theme:"moss", img:"mossmail-sundays", fx:"45%", shots:5, eligible:true, isNew:false, featured:false,
+      description:"A slow-paced adventure about a snail who delivers the forest's Sunday mail.", note:"", tags:["Relaxing","Story"], rating:4.8, reviews:[["hana","Beautiful and short.",5]] },
+  ];
+}
+function newDevGame(name, category) {
+  return { id:"g_" + Math.random().toString(36).slice(2,8), name,
+    listing:{ name, description:"", maker:"", category: category || "", theme:"" },
+    media:{ icon:false, keyArt:false, shots:[] },
+    build:{ phase:"none", progress:0, file:null, reason:"", info:null },
+    tier:null, revs:[{ v:1, status:"draft", reason:"", appeal:null, history:[] }],
+    liveV:null, liveSnap:null, celebrate:false, save:"saved", slug:null };
+}
+function seedReturningDev() {
+  const a = newDevGame("Chill Night","Casual");
+  Object.assign(a.listing,{ description:"A cozy night-time city builder. Place lights, meet neighbors, and finish each night before sunrise.", maker:"Zah Games", theme:"grape" });
+  a.media = { icon:true, keyArt:true, shots:[1,2,3] };
+  a.build = { phase:"passed", progress:100, file:"chill-night-1.1.0.apk", reason:"", info:{ version:"1.1.0", code:11, pkg:"com.zahgames.chillnight", size:"84.2 MB", digest:"5f:2a:9c:0e:41:7b:d3:88" } };
+  a.tier = "standard";
+  a.revs = [
+    { v:1, status:"previous", reason:"", appeal:null },
+    { v:2, status:"live", reason:"", appeal:null },
+    { v:3, status:"changes_requested", reason:"Screenshots must show real gameplay. Please replace the marketing images with in-game captures.", appeal:null },
+  ];
+  a.liveV = 2; a.liveSnap = JSON.parse(JSON.stringify(a.listing)); a.slug = "chill-night";
+  const b = newDevGame("Pixel Courier","Action");
+  Object.assign(b.listing,{ description:"Deliver pixel parcels through a neon city. Short runs, big combos.", maker:"Zah Games", theme:"tide" });
+  b.media = { icon:true, keyArt:true, shots:[1] };
+  b.build = { phase:"passed", progress:100, file:"pixel-courier-0.9.0.apk", reason:"", info:{ version:"0.9.0", code:9, pkg:"com.zahgames.pixelcourier", size:"61.7 MB", digest:"91:0c:aa:3e:52:6d:f1:07" } };
+  b.tier = "full";
+  return [a, b];
+}
+function seedOthers() {
+  // other devs' submissions visible only in Admin
+  const x = newDevGame("Neon Garden","Puzzle");
+  Object.assign(x.listing,{ description:"Grow glowing plants by solving light puzzles.", maker:"Bloom Lab", theme:"moss" });
+  x.media = { icon:true, keyArt:true, shots:[1,2,3,4] };
+  x.build = { phase:"passed", progress:100, file:"neon-garden-1.0.0.apk", info:{ version:"1.0.0", code:1, pkg:"io.bloomlab.neongarden", size:"120.4 MB", digest:"0a:77:13:c2:9e:4f:b0:66" } };
+  x.tier = "standard"; x.revs[0].status = "in_review"; x.mine = false; x.submittedAt = "2h ago";
+  const y = newDevGame("Rook Rush","Board");
+  Object.assign(y.listing,{ description:"Chess puzzles against the clock.", maker:"Quiet Pawn", theme:"sun" });
+  y.media = { icon:true, keyArt:true, shots:[1,2] };
+  y.build = { phase:"passed", progress:100, file:"rook-rush-2.3.1.apk", info:{ version:"2.3.1", code:23, pkg:"com.quietpawn.rookrush", size:"45.0 MB", digest:"c4:19:2b:7a:e0:55:3d:91" } };
+  y.tier = "full"; y.revs[0].status = "in_review"; y.mine = false; y.submittedAt = "1d ago";
+  return [x, y];
+}
+
+const S = {
+  store: seedStore(),
+  dev: [],            // my games
+  others: seedOthers(),
+  signedIn: false,
+  wishlist: new Set(),
+  proto: { catalog:"ok", trending:false, uploadFails:false, publishFails:false, lobbyInstalled:true, open:false },
+  adminTab: "review",
+  spot: 0,
+  mobilePreview: false,
+};
+const allGames = () => [...S.dev.map(g => (g.mine = true, g)), ...S.others];
+const cur = (g) => g.revs[g.revs.length - 1];
+const findDev = (id) => allGames().find(g => g.id === id);
+const publicGames = () => {
+  const devLive = allGames().filter(g => g.liveV && g.liveSnap).map(g => ({
+    slug: g.slug, name: g.liveSnap.name, maker: g.liveSnap.maker || "Unknown maker", category: g.liveSnap.category, theme: g.liveSnap.theme || "tide",
+    shots: Math.max(1, g.media.shots.length), eligible:false, isNew:true, featured:false, description: g.liveSnap.description, note:"", rating:0, reviews:[], fromDev:true }));
+  return [...devLive, ...S.store];
+};
+
+// ---------- shared renderers ----------
+function art(name, theme, opts = {}) {
+  const c = THEMES[theme] || "#3a3f4d";
+  const n = opts.idx ?? 0;
+  const angle = 120 + n * 37;
+  if (opts.img && n === 0) return `<div class="art${opts.poster ? " poster" : ""}" style="--accent:${c}">
+    <img src="assets/${opts.img}.webp" alt="${esc(name)} key art" loading="lazy" style="object-position:${opts.fx || "50%"} 50%" />
+    ${opts.badges || ""}<span class="mk pill mock">MOCK</span></div>`;
+  return `<div class="art${opts.poster ? " poster" : ""}" style="--accent:${c}${opts.ratio ? `;aspect-ratio:${opts.ratio}` : ""}">
+    ${opts.badges || ""}<div class="fill" style="background:radial-gradient(circle at ${30 + n * 13}% ${40 + (n % 3) * 15}%, ${c}cc, transparent 55%), linear-gradient(${angle}deg, #121318, ${c}55 70%, #0b0c10)"></div>
+    ${opts.noLabel ? "" : `<div class="lbl">${esc(name)}${n ? ` <span class="small faint">#${n}</span>` : ""}</div>`}
+    <span class="mk pill mock">MOCK</span></div>`;
+}
+function iconBox(name, theme, size = 56, img = "", fx = "50%") {
+  const c = THEMES[theme] || "#3a3f4d";
+  if (img) return `<div class="icon" style="width:${size}px;height:${size}px;background:#000 url(assets/${img}.webp) ${fx} 50%/cover"></div>`;
+  return `<div class="icon" style="width:${size}px;height:${size}px;background:linear-gradient(135deg,${c},#1b1c22)">${esc((name || "?").slice(0,1))}</div>`;
+}
+function tile(g) {
+  const c = THEMES[g.theme] || "#4590FF";
+  const badges = `<div class="row" style="position:absolute;left:8px;top:8px;gap:6px;z-index:1">${g.isNew ? '<span class="pill red">NEW</span>' : ""}</div>`;
+  return `<a class="tile" href="#/game/${g.slug}" style="--accent:${c}">${art(g.name, g.theme, { img: g.img, fx: g.fx, poster: true, badges, noLabel: !!g.img })}
+    <div class="meta"><div style="min-width:0"><div style="font-weight:700">${esc(g.name)}</div><div class="small muted">${esc(g.category)} · ${esc(g.maker)}</div></div>
+    ${g.eligible ? `<span class="pill blue" title="Earns $AZC">${ICON.earns}</span>` : ""}</div></a>`;
+}
+const ICON = Object.fromEntries([["review","in-review"],["live","live"],["changes","changes"],["trending","trending"],["wish","wishlist"],["earns","earns-azc"]]
+  .map(([k, f]) => [k, `<img src="assets/icons/${f}.webp" alt="" width="14" height="14" />`]));
+const STATUS_ICON = { in_review:"review", appeal:"review", live:"live", changes_requested:"changes" };
+const STATUS = {
+  draft:["Draft",""], in_review:["In review","warn"], changes_requested:["Changes requested","err"], approved:["Approved","blue"],
+  publishing:["Publishing","blue"], publish_failed:["Publish failed","err"], live:["Live","ok"], previous:["Previous",""],
+  unpublished:["Unpublished","err"], withdrawn:["Withdrawn",""], appeal:["Appeal sent","warn"],
+};
+const pill = (st) => `<span class="pill ${STATUS[st]?.[1] || ""}">${STATUS_ICON[st] ? ICON[STATUS_ICON[st]] : ""}${STATUS[st]?.[0] || st}</span>`;
+
+function stars(r) { const f = Math.round(r); return `<span class="stars">${"★".repeat(f)}${"☆".repeat(5 - f)}</span>`; }
+
+// The single Game page rendering, reused by public page, listing preview and admin inspect.
+function gamePage(g, opts = {}) {
+  const sel = opts.sel || 0;
+  const shotCount = Math.max(1, g.shots || 1);
+  const wish = S.wishlist.has(g.slug);
+  const live = !opts.preview;
+  return `<div class="gp-head">
+      <div class="row" style="gap:14px">${iconBox(g.name, g.theme, 64, g.img, g.fx)}<div><h1 style="font-size:clamp(26px,3.4vw,40px)">${esc(g.name || "Untitled game")}</h1>
+      <div class="muted">${esc(g.maker || "Maker not set")} · ${esc(g.category || "No category")}</div></div></div>
+      <div class="row">
+        ${live ? `<button class="btn ghost" data-act="wish" data-slug="${g.slug}">${ICON.wish} ${wish ? "Wishlisted" : "Wishlist"}</button>
+        <button class="btn ghost" data-act="share" data-slug="${g.slug}">Share</button>` : ""}
+        <button class="btn" ${live ? `data-act="handoff" data-slug="${g.slug}"` : "disabled title='Preview'"}>Get on Seeker</button>
+      </div></div>
+    <div class="gp">
+      <div>
+        <div id="gallery-main">${art(g.name, g.theme, { idx: sel, img: g.img, noLabel: !!g.img && !sel })}</div>
+        <div class="row between small muted" style="margin-top:6px"><span>${sel === 0 ? "Key art" : "Screenshot " + sel} · ${sel + 1} of ${shotCount + 1}</span></div>
+        <div class="thumbs">${Array.from({ length: shotCount + 1 }, (_, i) => `<button class="${i === sel ? "on" : ""}" data-act="gal" data-i="${i}" ${opts.preview ? "disabled" : ""}>${art("", g.theme, { idx: i, noLabel: true, img: g.img })}</button>`).join("")}</div>
+        ${g.note ? `<div class="section" style="padding-bottom:0"><div class="eyebrow">Why AZCADE picked this</div><div class="picked">${esc(g.note)}</div></div>` : ""}
+        <div class="section"><h2>About this game</h2><p class="muted" style="max-width:680px">${esc(g.description || "No description yet.")}</p>
+        ${g.tags?.length ? `<div class="tags">${g.tags.map(t => `<span class="tag">${esc(t)}</span>`).join("")}</div>` : ""}</div>
+        ${live ? reviewsBlock(g) : ""}
+      </div>
+      <aside>
+        <div class="card facts">
+          <div><span class="muted">Maker</span><span>${esc(g.maker || "[not set]")}</span></div>
+          <div><span class="muted">Category</span><span>${esc(g.category || "[not set]")}</span></div>
+          <div><span class="muted">Platform</span><span>Solana Seeker (Android)</span></div>
+          <div><span class="muted">Price</span><span>Free</span></div>
+          <div><span class="muted">Rewards</span><span>${g.eligible ? `<span class="pill blue">${ICON.earns}Earns $AZC from verified play</span>` : '<span class="faint">None</span>'}</span></div>
+          <div><span class="muted">Get it</span><span class="small">Install with Azcade Lobby on Seeker</span></div>
+        </div>
+        ${live ? `<div class="card" style="margin-top:12px"><div class="small muted">Not on a Seeker yet?</div><a href="#/waitlist">Join the waitlist</a></div>` : ""}
+      </aside>
+    </div>`;
+}
+function reviewsBlock(g) {
+  const head = g.reviews.length
+    ? `<div class="row" style="gap:10px"><span style="font-size:28px;font-weight:800">${g.rating.toFixed(1)}</span>${stars(g.rating)}<span class="muted small">${g.reviews.length} MOCK reviews</span></div>`
+    : `<p class="muted">No reviews yet. Reviews come from players who installed this game through Azcade Lobby.</p>`;
+  return `<div class="section"><div class="section-h"><h2>Ratings and reviews</h2><span class="pill mock">Who can review: open question</span></div>${head}
+    ${g.reviews.map(([u, t, r]) => `<div class="review"><div class="row between"><span class="mono small">${esc(u)}</span><span class="pill ok">Installed via Lobby</span></div><div>${stars(r)}</div><div>${esc(t)}</div></div>`).join("")}</div>`;
+}
+
+// ---------- header ----------
+function header(side) {
+  const studioHref = S.signedIn ? "#/studio" : "#/login";
+  return `<header class="top"><div class="wrap">
+    <a class="logo" href="#/"><span class="mark"></span>AZCADE</a>
+    <nav class="main">
+      <a href="#/" class="${side === "store" ? "on" : ""}">Store</a>
+      <a href="#/catalog" class="${side === "catalog" ? "on" : ""}">Catalog</a>
+      <a href="${studioHref}" class="${side === "studio" ? "on" : ""}">Studio</a>
+      <a href="#/admin" class="${side === "admin" ? "on" : ""}" title="Hidden from the public nav in production">Admin ⓘ</a>
+    </nav>
+    <div class="side-switch">
+      ${side === "store" || side === "catalog" ? `<form data-act="search"><input class="search-top" name="q" placeholder="Search games" /></form>` : ""}
+      ${S.signedIn ? `<span class="pill">dev@studio.example</span><button class="btn sm ghost" data-act="signout">Sign out</button>` : `<a class="btn sm ghost" href="#/login">Sign in</a>`}
+    </div></div></header>`;
+}
+
+// ---------- store ----------
+function viewStore() {
+  const games = publicGames();
+  const feats = games.filter(g => g.featured && g.img);
+  const feat = feats[S.spot % feats.length] || games[0];
+  const cs = S.proto.catalog;
+  let rows;
+  if (cs === "loading") rows = `<div class="rowx">${"<div class='skel'></div>".repeat(4)}</div>`;
+  else if (cs === "error") rows = `<div class="banner err"><div><b>Could not load games.</b><div class="small">The rest of the page still works.</div></div><button class="btn sm" data-act="retry-catalog">Retry</button></div>`;
+  else if (cs === "empty") rows = `<div class="card"><h3>First games are landing soon</h3><p class="muted">Join the waitlist to hear when Season 0 opens.</p><a class="btn" href="#/waitlist">Join waitlist</a></div>`;
+  const ok = cs === "ok";
+  return header("store") + `<main class="wrap">
+    <section class="hero" data-spot-color="${THEMES[feat.theme] || "#4590FF"}">
+      <div class="slash" aria-hidden="true"></div>
+      <div>
+        <div class="row" style="gap:8px"><span class="pill red">FEATURED</span><span class="eyebrow">Weekly spotlight on Seeker</span></div>
+        <h1 style="margin:14px 0 10px">${ok ? esc(feat.name) : "Indie games for Solana Seeker"}</h1>
+        <p class="muted" style="font-size:17px;max-width:520px">${ok ? esc(feat.note || feat.description) : "A curated hub of indie games you install with Azcade Lobby."}</p>
+        <div class="row" style="margin-top:20px">${ok ? `<a class="btn" href="#/game/${feat.slug}">View game</a>` : `<a class="btn" href="#/catalog">Explore games</a>`}<a class="btn ghost" href="${S.signedIn ? "#/studio" : "#/login"}">Publish your game</a></div>
+        ${ok ? `<div class="switcher" role="tablist" aria-label="Featured games">${feats.map((f, i) => `<button role="tab" aria-selected="${f === feat}" class="${f === feat ? "on" : ""}" data-act="spot" data-i="${i}" title="${esc(f.name)}"><img src="assets/${f.img}.webp" alt="${esc(f.name)}" style="object-position:${f.fx} 50%" /></button>`).join("")}</div>` : ""}
+        <p class="small faint" style="margin-top:14px">Games install only through the Azcade Lobby app on a Seeker phone.</p>
+      </div>
+      <div class="stage">${ok ? handset(feat) : '<div class="skel" style="width:270px;aspect-ratio:1/2"></div>'}</div>
+    </section>
+    ${ok ? `
+    <section class="section"><div class="section-h"><h2>Featured on Seeker</h2><a href="#/catalog">See all</a></div><div class="rowx">${games.filter(g => g.featured).map(tile).join("")}</div></section>
+    <section class="section"><div class="section-h"><h2>New on AZCADE</h2><a href="#/catalog">See all</a></div><div class="rowx">${games.filter(g => g.isNew).map(tile).join("")}</div></section>
+    ${S.proto.trending ? `<section class="section"><div class="section-h"><h2>Trending</h2><span class="small faint">From real installs (MOCK data)</span></div><div class="rowx">${games.slice().sort((a, b) => b.rating - a.rating).slice(0, 4).map(tile).join("")}</div></section>` : ""}
+    ` : `<section class="section">${rows}</section>`}
+    <section class="section"><div class="section-h"><h2>Browse by category</h2></div>
+      <div class="cats">${CATEGORIES.map(c => `<a class="cat" href="#/catalog?cat=${c}"><span>${c}</span><span class="muted">${ok ? games.filter(g => g.category === c).length : "–"}</span></a>`).join("")}</div></section>
+    <section class="section"><div class="devband">
+      <div><div class="eyebrow" style="color:#7a7a7a">For indie developers</div><h2 style="font-size:30px;margin:8px 0">Ship your Android game to Seeker players.</h2>
+        <p class="muted">Hand us your Unity or Godot APK. We review, publish and distribute it. Zero Web3 code. No Stripe needed.</p>
+        <div class="row" style="margin-top:16px"><a class="btn" href="${S.signedIn ? "#/studio" : "#/login"}">Publish your game</a><a class="btn ghost" style="color:var(--ink);border-color:#cfcdc8" href="#/catalog">See live games</a></div></div>
+      <div class="grid" style="grid-template-columns:1fr 1fr 1fr;align-content:start">
+        <div class="tier"><div class="big">$0</div><div class="small">upfront to deploy</div></div>
+        <div class="tier"><div class="big">15%</div><div class="small"><b>Standard</b>: deploy plus borderless USDC checkout</div></div>
+        <div class="tier"><div class="big" style="color:var(--red)">30%</div><div class="small"><b>Full-Service</b>: marketing, Drops, infra, Hub support</div></div>
+        <img class="devart" src="assets/developers-build-to-pocket.webp" alt="A laptop sends an APK through AZCADE review to a phone" loading="lazy" />
+      </div></div></section>
+    ${waitlistBlock()}
+  </main>`;
+}
+function handset(g) {
+  return `<div class="handset" style="--accent:${THEMES[g.theme] || "#4590FF"}"><div class="screen"><span class="notch"></span>
+    <div class="cov screen-swap" data-key="${g.slug}"><img src="assets/${g.img}.webp" alt="" style="object-position:${g.fx} 50%" /></div>
+    <div class="info screen-swap"><div class="lobby">AZCADE LOBBY</div><div style="font-family:var(--display);font-weight:800;font-size:18px;margin-top:4px">${esc(g.name)}</div>
+      <div class="small muted">${esc(g.maker)}${g.eligible ? ` · <span style="color:var(--blue-2)">Earns $AZC</span>` : ""}</div>
+      <span class="btn install">Install</span></div></div></div>`;
+}
+function waitlistBlock() {
+  return `<section class="section" id="waitlist"><div class="waitband"><div class="row" style="gap:28px;flex-wrap:wrap;align-items:center">
+    ${qrSvg("waitlist")}
+    <div style="max-width:420px"><div class="eyebrow">Seeker waitlist</div><h2 style="margin:6px 0;font-size:28px">Get early access and the Season 0 drop</h2><p class="muted">Scan with your Seeker or copy the link.</p>
+    <div class="row"><code class="mono small">https://azcade.example/#waitlist</code><button class="btn sm ghost" data-act="copy">Copy link</button></div></div></div></div></section>`;
+}
+function viewWaitlist() { return header("store") + `<main class="wrap">${waitlistBlock()}<p><a href="#/">← Back to Store</a></p></main>`; }
+
+function viewCatalog(params) {
+  const games = publicGames();
+  const cat = params.get("cat") || "";
+  const q = (params.get("q") || "").trim().toLowerCase();
+  const list = games.filter(g => (!cat || g.category === cat) && (!q || g.name.toLowerCase().includes(q)));
+  const cs = S.proto.catalog;
+  let body;
+  if (cs === "loading") body = `<div class="tiles">${"<div class='skel'></div>".repeat(6)}</div>`;
+  else if (cs === "error") body = `<div class="banner err"><div><b>Could not load the catalog.</b></div><button class="btn sm" data-act="retry-catalog">Retry</button></div>`;
+  else if (cs === "empty" || !list.length) body = q
+    ? `<div class="card" style="text-align:center"><img class="empty-art" src="assets/empty-catalog-no-results.webp" alt="" /><h3>No games match "${esc(q)}"</h3><p class="muted">Try a category instead.</p><div class="chips" style="justify-content:center">${CATEGORIES.slice(0, 6).map(c => `<a class="chip" href="#/catalog?cat=${c}">${c}</a>`).join("")}</div></div>`
+    : `<div class="card"><h3>No games in ${esc(cat || "the catalog")} yet</h3><a href="#/catalog">Show all games</a></div>`;
+  else body = `<div class="tiles">${list.map(tile).join("")}</div>`;
+  return header("catalog") + `<main class="wrap catalog">
+    <aside class="catlist"><div class="eyebrow" style="margin-bottom:8px">Categories</div>
+      <a href="#/catalog" class="${!cat ? "on" : ""}"><span>All</span><span>${games.length}</span></a>
+      ${CATEGORIES.map(c => `<a href="#/catalog?cat=${c}" class="${cat === c ? "on" : ""}"><span>${c}</span><span>${games.filter(g => g.category === c).length}</span></a>`).join("")}</aside>
+    <section><div class="section-h"><div><h1 style="font-size:28px">${esc(cat || "All games")}</h1><div class="muted small">${cs === "ok" ? list.length : 0} games${q ? ` for "${esc(q)}"` : ""}</div></div>
+      <form data-act="search" class="row" style="width:320px"><input name="q" value="${esc(q)}" placeholder="Search games" /><button class="btn quiet">Search</button></form></div>${body}</section></main>`;
+}
+
+let gallerySel = 0;
+function viewGame(slug) {
+  const g = publicGames().find(x => x.slug === slug);
+  if (!g) return header("store") + `<main class="wrap section"><div class="card"><h2>This game is no longer available</h2><p class="muted">It may have been unpublished.</p><a class="btn" href="#/catalog">Browse games</a></div>
+    <section class="section"><h2>You might like</h2><div class="rowx">${S.store.slice(0, 3).map(tile).join("")}</div></section></main>`;
+  const more = publicGames().filter(x => x.maker === g.maker && x.slug !== g.slug);
+  const similar = publicGames().filter(x => x.category === g.category && x.slug !== g.slug).concat(publicGames().filter(x => x.slug !== g.slug)).slice(0, 4);
+  return header("store") + `<main class="wrap"><div class="small muted" style="padding-top:18px"><a href="#/catalog">Catalog</a> / <a href="#/catalog?cat=${g.category}">${esc(g.category)}</a> / ${esc(g.name)}</div>
+    ${gamePage(g, { sel: gallerySel })}
+    ${more.length ? `<section class="section"><h2 style="margin-bottom:12px">More from ${esc(g.maker)}</h2><div class="rowx">${more.map(tile).join("")}</div></section>` : ""}
+    <section class="section"><h2 style="margin-bottom:12px">Similar games</h2><div class="rowx">${similar.map(tile).join("")}</div></section></main>`;
+}
+
+// QR target (decision 26): the game's public web page, which adapts on the phone.
+function viewPhone(slug) {
+  const g = publicGames().find(x => x.slug === slug) || S.store[0];
+  const inst = S.proto.lobbyInstalled;
+  return header("store") + `<main class="wrap"><p class="muted" style="text-align:center;margin-top:20px">What the QR opens on a Seeker phone. Toggle "Lobby installed" in the prototype panel.</p>
+    <div class="phone"><div class="bar0"></div><div style="padding:16px">
+      ${art(g.name, g.theme, { img: g.img, fx: g.fx, noLabel: !!g.img })}
+      <div class="row" style="margin-top:12px">${iconBox(g.name, g.theme, 44, g.img, g.fx)}<div><b>${esc(g.name)}</b><div class="small muted">${esc(g.maker)} · ${esc(g.category)}</div></div></div>
+      <p class="small muted">${esc(g.description)}</p>
+      ${inst
+        ? `<button class="btn" style="width:100%;justify-content:center" data-act="toast" data-msg="Opens ${esc(g.name)} in Azcade Lobby (deep link, MOCK)">Open in Azcade Lobby</button>`
+        : `<div class="banner info small"><div>Azcade Lobby is not installed on this phone. Install it first, then come back to this page.</div></div>
+           <button class="btn" style="width:100%;justify-content:center;margin-top:10px" data-act="toast" data-msg="Goes to Azcade Lobby install (target TBD, MOCK)">Install Azcade Lobby</button>`}
+      <p class="small faint" style="margin-top:10px">Free · Installs through Azcade Lobby</p>
+    </div></div><p style="text-align:center"><a href="#/game/${g.slug}">← Back to desktop page</a></p></main>`;
+}
+
+// ---------- auth ----------
+function viewLogin(params) {
+  const st = params.get("st") || "idle";
+  return header("studio") + `<main class="wrap login-wrap"><div class="login-art" role="img" aria-label="AZCADE mark on a pixel grid"></div>
+    <div class="card"><div class="eyebrow">AZCADE Studio</div><h1 style="font-size:28px;margin:8px 0">Sign in to publish your game</h1>
+    <p class="muted">Use Google, GitHub, X or email. No wallet needed.</p>
+    ${st === "cancelled" ? `<div class="banner info small" style="margin:10px 0">Sign in was cancelled. You can try again.</div>` : ""}
+    ${st === "error" ? `<div class="banner err small" style="margin:10px 0">Could not sign in. Check your connection and try again.</div>` : ""}
+    <button class="btn" style="width:100%;justify-content:center;margin-top:12px" data-act="privy">Continue</button>
+    <div class="small faint" style="text-align:center;margin:16px 0">or</div>
+    <button class="btn ghost" style="width:100%;justify-content:center" data-act="wallet-login">Use a Solana wallet</button></div></main>`;
+}
+
+// ---------- studio ----------
+function checklist(g) {
+  const l = g.listing;
+  const details = !!(l.name && l.description.length >= 20 && l.category && l.theme);
+  const media = g.media.icon && g.media.keyArt && g.media.shots.length >= 1;
+  const build = g.build.phase === "passed";
+  const tier = !!g.tier;
+  return [
+    { k:"listing", label:"Store listing details", done:details, req:true, hint:"Name, description (20+ characters), category and theme" },
+    { k:"media", label:"Icon, key art and at least 1 screenshot", done:media, req:true, hint:"Required media for the public page" },
+    { k:"build", label:"Build uploaded and check passed", done:build, req:true, hint:".apk, up to 512 MiB" },
+    { k:"pricing", label:"Publishing tier chosen", done:tier, req:true, hint:"Standard 15% or Full-Service 30%" },
+    { k:"media", label:"4 or more screenshots", done:g.media.shots.length >= 4, req:false, hint:"Suggested: helps players decide" },
+    { k:"listing", label:"Maker name", done:!!l.maker, req:false, hint:"Suggested: shown on your game page" },
+  ];
+}
+const ready = (g) => checklist(g).filter(c => c.req).every(c => c.done);
+const editable = (g) => ["draft"].includes(cur(g).status);
+function nextAction(g) {
+  const st = cur(g).status;
+  if (st === "changes_requested") return { label:"Fix and resubmit", act:`data-act="start-fix" data-id="${g.id}"` };
+  if (st === "unpublished") return { label:"Create new revision", act:`data-act="new-rev" data-id="${g.id}"` };
+  if (st === "in_review" || st === "appeal") return { label:"View status", act:`data-href="#/studio/game/${g.id}/overview"` };
+  if (st === "approved" || st === "publishing") return { label:"View status", act:`data-href="#/studio/game/${g.id}/overview"` };
+  if (st === "publish_failed") return { label:"View status", act:`data-href="#/studio/game/${g.id}/overview"` };
+  if (st === "live") return { label:"View public page", act:`data-href="#/game/${g.slug}"` };
+  if (ready(g)) return { label:"Submit for review", act:`data-act="submit" data-id="${g.id}"` };
+  const missing = checklist(g).find(c => c.req && !c.done);
+  return { label:"Continue: " + missing.label.split(" ").slice(0, 3).join(" "), act:`data-href="#/studio/game/${g.id}/${missing.k}"` };
+}
+function needsAction(g) { return ["changes_requested","publish_failed","unpublished"].includes(cur(g).status) || (cur(g).status === "draft" && ready(g)); }
+
+function viewStudio() {
+  if (!S.signedIn) { go("#/login"); return ""; }
+  const games = S.dev;
+  if (!games.length) return header("studio") + `<main class="wrap" style="padding:60px 24px;max-width:860px">
+    <div class="card" style="text-align:center;padding:40px">
+      <img class="empty-art" src="assets/empty-studio-first-game.webp" alt="" /><h1 style="font-size:28px;margin:8px 0">Create your first game</h1>
+      <p class="muted">Add a listing, upload your APK and submit it for review. We handle the rest.</p>
+      <a class="btn" href="#/new" style="margin-top:10px">Create game</a></div>
+    <div class="grid" style="grid-template-columns:repeat(3,1fr);margin-top:16px">
+      <a class="card" href="#/waitlist"><b>Publishing guide</b><div class="small muted">How review and publishing work</div></a>
+      <a class="card" href="#/new"><b>APK requirements</b><div class="small muted">.apk, signed, up to 512 MiB</div></a>
+      <a class="card" href="#/game/cinderstep-courier"><b>See a live game page</b><div class="small muted">What players will see</div></a></div></main>`;
+  const act = games.filter(needsAction);
+  const row = (g) => { const n = nextAction(g); return `<tr class="click" data-href="#/studio/game/${g.id}/overview">
+    <td><div class="row">${iconBox(g.listing.name, g.listing.theme, 36)}<b>${esc(g.listing.name)}</b></div></td>
+    <td>${pill(cur(g).status)} <span class="small faint">v${cur(g).v}</span></td>
+    <td>${g.liveV ? `<span class="pill ok">Live: v${g.liveV}</span>` : '<span class="faint small">Not live</span>'}</td>
+    <td style="text-align:right"><button class="btn sm ${n.label.startsWith("Continue") || n.label.startsWith("View") ? "quiet" : ""}" ${n.act}>${esc(n.label)}</button></td></tr>`; };
+  return header("studio") + `<main class="wrap" style="padding-top:28px">
+    <div class="section-h"><div><h1 style="font-size:30px">My games</h1><div class="muted small">${games.length} games</div></div><a class="btn" href="#/new">Create game</a></div>
+    ${act.length ? `<div class="card" style="border-color:rgba(245,184,61,.4);margin-bottom:20px"><h3 style="margin-bottom:6px">Action needed</h3><table>${act.map(row).join("")}</table></div>` : ""}
+    <div class="card"><table><tr><th>Game</th><th>Current revision</th><th>Live</th><th></th></tr>${games.map(row).join("")}</table></div></main>`;
+}
+function viewNew(params) {
+  if (!S.signedIn) { go("#/login"); return ""; }
+  const err = params.get("err");
+  return header("studio") + `<main class="wrap" style="max-width:520px;padding-top:50px"><a href="#/studio">← My games</a>
+    <div class="card" style="margin-top:12px"><h1 style="font-size:26px">Create game</h1><p class="muted">You can change everything later.</p>
+    <form data-act="create"><label>Game name</label><input name="name" maxlength="60" placeholder="e.g. Chill Night" />
+    ${err ? `<div class="small" style="color:var(--err);margin-top:6px">Enter a game name.</div>` : ""}
+    <label>Category (optional)</label><select name="category"><option value="">Choose later</option>${CATEGORIES.map(c => `<option>${c}</option>`).join("")}</select>
+    <div class="actions" style="display:flex;justify-content:flex-end;gap:10px;margin-top:20px"><a class="btn ghost" href="#/studio">Cancel</a><button class="btn">Create game</button></div></form></div></main>`;
+}
+
+const TABS = [["overview","Overview"],["listing","Store listing"],["media","Media"],["build","Build"],["pricing","Pricing"],["revisions","Revisions & review"],["settings","Settings & IDs"]];
+function viewWorkspace(id, tab) {
+  if (!S.signedIn) { go("#/login"); return ""; }
+  const g = S.dev.find(x => x.id === id);
+  if (!g) return header("studio") + `<main class="wrap section"><div class="card">Game not found. <a href="#/studio">My games</a></div></main>`;
+  const r = cur(g), n = nextAction(g);
+  const lockNote = !editable(g) && ["listing","media","build"].includes(tab)
+    ? `<div class="banner info" style="margin-bottom:16px"><div>${r.status === "in_review" || r.status === "appeal" ? "Editing is paused while AZCADE reviews this revision." : r.status === "live" ? "This revision is live. Create a new revision to make changes." : "This revision cannot be edited right now."}</div>${r.status === "live" ? `<button class="btn sm" data-act="new-rev" data-id="${g.id}">New revision</button>` : r.status === "in_review" ? `<button class="btn sm quiet" data-act="withdraw" data-id="${g.id}">Withdraw submission</button>` : ""}</div>` : "";
+  const body = { overview: wsOverview, listing: wsListing, media: wsMedia, build: wsBuild, pricing: wsPricing, revisions: wsRevisions, settings: wsSettings }[tab](g);
+  return header("studio") + `<div class="studio"><aside class="sidenav"><a href="#/studio" style="margin-bottom:10px">← My games</a>
+    ${TABS.map(([k, l]) => { const c = checklist(g).find(x => x.k === k && x.req); return `<a href="#/studio/game/${g.id}/${k}" class="${tab === k ? "on" : ""}"><span>${l}</span>${c ? (c.done ? '<span style="color:var(--ok)">✓</span>' : '<span class="faint">○</span>') : ""}</a>`; }).join("")}</aside>
+    <main class="content"><div class="ws-head"><div class="row">${iconBox(g.listing.name, g.listing.theme, 48)}<div><h2>${esc(g.listing.name || "Untitled")}</h2>
+      <div class="row small" style="gap:8px;margin-top:4px">${pill(r.status)}<span class="faint">Revision v${r.v}</span>${g.liveV && r.status !== "live" ? `<span class="pill ok">Live: v${g.liveV} (unaffected)</span>` : ""}
+      ${editable(g) ? `<span class="faint" id="savestate">${{ saved:"Saved", saving:"Saving…", unsaved:"Unsaved changes" }[g.save]}</span>` : ""}</div></div></div>
+      <div class="row">${g.liveV && r.status !== "live" ? `<a class="btn ghost sm" href="#/game/${g.slug}">View public page</a>` : ""}${r.status === "live" ? `<button class="btn ghost" data-act="new-rev" data-id="${g.id}">New revision</button>` : ""}<button class="btn" ${n.act}>${esc(n.label)}</button></div></div>
+    ${reasonBanner(g)}${lockNote}${body}</main></div>`;
+}
+function reasonBanner(g) {
+  const r = cur(g);
+  if (r.status === "changes_requested") return `<div class="banner err" style="margin-bottom:16px"><div><b>AZCADE requested changes to v${r.v}</b><div class="quote">${esc(r.reason)}</div>
+    ${r.appeal?.state === "kept" ? `<div class="small" style="margin-top:8px"><b>Appeal answered:</b> ${esc(r.appeal.reply)}</div>` : ""}</div>
+    <div class="row" style="flex-direction:column;align-items:stretch"><button class="btn sm" data-act="start-fix" data-id="${g.id}">Start fixing</button>${r.appeal ? "" : `<button class="btn sm ghost" data-act="appeal" data-id="${g.id}">Appeal</button>`}</div></div>`;
+  if (r.status === "appeal") return `<div class="banner warn" style="margin-bottom:16px"><div><b>Appeal sent for v${r.v}</b><div class="small">Your message: ${esc(r.appeal.msg)}</div><div class="small muted">AZCADE will reopen the review or reply here.</div></div></div>`;
+  const un = g.revs.find(x => x.status === "unpublished");
+  if (un && !g.liveV) return `<div class="banner err" style="margin-bottom:16px"><div><b>v${un.v} was unpublished</b><div class="quote">${esc(un.reason || "No reason given.")}</div><div class="small muted">It is no longer in the Store or Lobby.${r !== un ? ` Your draft v${r.v} can be submitted to go live again.` : ""}</div></div>${r === un ? `<button class="btn sm" data-act="new-rev" data-id="${g.id}">Create new revision</button>` : ""}</div>`;
+  if (r.status === "publish_failed") return `<div class="banner err" style="margin-bottom:16px"><div><b>Publishing failed</b><div class="small">Approval stands. AZCADE will retry publishing. You do not need to do anything.</div></div></div>`;
+  return "";
+}
+function timeline(g) {
+  const st = cur(g).status;
+  const steps = ["draft","in_review","approved","publishing","live"];
+  const idx = { draft:0, in_review:1, appeal:1, changes_requested:1, withdrawn:0, approved:2, publishing:3, publish_failed:3, live:4, unpublished:4 }[st] ?? 0;
+  const bad = ["changes_requested","publish_failed","unpublished"].includes(st);
+  const labels = { draft:"Draft", in_review: st === "changes_requested" ? "Changes requested" : st === "appeal" ? "Appeal sent" : "In review", approved:"Approved", publishing: st === "publish_failed" ? "Publish failed" : "Publishing", live: st === "unpublished" ? "Unpublished" : "Live" };
+  const next = {
+    draft: ready(g) ? "Everything required is ready. Submit for review when you are happy with it." : "Finish the required checklist items, then submit for review.",
+    in_review: "AZCADE is reviewing this revision. Review usually takes [TBD] business days. Editing is paused.",
+    appeal: "AZCADE is looking at your appeal.",
+    changes_requested: "Read the reviewer's note, fix it in a new revision, then resubmit.",
+    approved: "Approved. Publishing to the AZCADE catalog starts now.",
+    publishing: "Publishing to the AZCADE catalog. This is separate from Solana dApp Store approval.",
+    publish_failed: "Publishing failed. AZCADE will retry.",
+    live: "Live on AZCADE. Players can find it in the Store and install it with Azcade Lobby.",
+    unpublished: "Removed from the Store and Lobby. Create a new revision to try again.",
+  }[st] || "";
+  return `<div class="timeline">${steps.map((s, i) => `<div class="st ${i < idx ? "done" : ""} ${i === idx ? (bad ? "bad" : "cur") : ""}">${labels[s]}</div>`).join("")}</div><p class="muted small">${next}</p>`;
+}
+function wsOverview(g) {
+  const cl = checklist(g), req = cl.filter(c => c.req), done = req.filter(c => c.done).length;
+  return `<div class="grid" style="grid-template-columns:1.3fr 1fr;align-items:start">
+    <div class="card"><h3>Status</h3>${timeline(g)}</div>
+    <div class="card"><div class="row between"><h3>Ready to submit</h3><span class="pill ${done === req.length ? "ok" : ""}">${done} of ${req.length} required</span></div>
+      ${cl.map(c => `<a class="check ${c.done ? "done" : ""}" href="#/studio/game/${g.id}/${c.k}" style="color:var(--text)"><span class="box">${c.done ? "✓" : ""}</span><span style="flex:1"><b style="font-weight:600">${c.label}</b><div class="small muted">${c.hint}</div></span><span class="pill ${c.req ? "" : "mock"}">${c.req ? "Required" : "Suggested"}</span></a>`).join("")}
+    </div></div>`;
+}
+function wsListing(g) {
+  const l = g.listing, dis = editable(g) ? "" : "disabled";
+  const preview = { slug:"preview", name:l.name, maker:l.maker, category:l.category, theme:l.theme, description:l.description, shots:g.media.shots.length, eligible:false, reviews:[] };
+  return `<div class="editor"><form data-act="listing" data-id="${g.id}" class="card">
+    <h3>Store listing</h3><p class="small muted">This is what players see on your public game page.</p>
+    <label>Game name</label><input name="name" value="${esc(l.name)}" maxlength="60" ${dis} />
+    <label>Description <span class="faint">(${l.description.length} / 4000, at least 20)</span></label><textarea name="description" maxlength="4000" ${dis}>${esc(l.description)}</textarea>
+    <label>Maker name (suggested)</label><input name="maker" value="${esc(l.maker)}" ${dis} />
+    <label>Category</label><select name="category" ${dis}><option value="">Choose a category</option>${CATEGORIES.map(c => `<option ${l.category === c ? "selected" : ""}>${c}</option>`).join("")}</select>
+    <label>Theme (accent color on your page)</label><div class="chips">${Object.entries(THEMES).map(([k, c]) => `<button type="button" class="chip ${l.theme === k ? "on" : ""}" data-act="theme" data-id="${g.id}" data-theme="${k}" ${dis}><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${c}"></span> ${k}</button>`).join("")}</div>
+  </form>
+  <div class="preview-pane ${S.mobilePreview ? "mobile" : ""}"><div class="row between small"><span class="eyebrow">Live preview</span>
+    <div class="chips"><button class="chip ${S.mobilePreview ? "" : "on"}" data-act="pv" data-m="0">Desktop</button><button class="chip ${S.mobilePreview ? "on" : ""}" data-act="pv" data-m="1">Seeker</button></div></div>
+    <div class="scale"><div class="frame">${gamePage(preview, { preview:true })}</div></div></div></div>`;
+}
+function wsMedia(g) {
+  const dis = editable(g) ? "" : "disabled";
+  const t = g.listing.theme;
+  const slot = (label, filled, act, hint) => `<div><div class="slot ${filled ? "filled" : ""}">${filled ? art("", t, { noLabel:true }) : label}
+      ${editable(g) ? `<div class="ops"><button class="btn sm quiet" data-act="${act}" data-id="${g.id}">${filled ? "Replace" : "Add"}</button></div>` : ""}</div><div class="small faint" style="margin-top:4px">${hint}</div></div>`;
+  return `<div class="card"><h3>Icon and key art</h3><div class="slots" style="grid-template-columns:1fr 2fr;max-width:640px;margin-top:12px">
+      ${slot("Icon", g.media.icon, "m-icon", "Square app icon. Recommended size [TBD]")}
+      ${slot("Key art", g.media.keyArt, "m-key", "Title art only, no extra text. Recommended size [TBD]")}</div></div>
+    <div class="card" style="margin-top:16px"><div class="row between"><h3>Screenshots</h3><span class="pill ${g.media.shots.length ? "ok" : ""}">${g.media.shots.length} of 8</span></div>
+      <p class="small muted">Real gameplay only. At least 1 required, 4 or more suggested. The first screenshot shows first on your page.</p>
+      <div class="slots">${g.media.shots.map((s, i) => `<div class="slot filled">${art("", t, { idx: s, noLabel:true })}${i === 0 ? '<span class="pill blue" style="position:absolute;left:6px;top:6px">First</span>' : ""}
+        ${editable(g) ? `<div class="ops"><button class="btn sm quiet" data-act="m-left" data-id="${g.id}" data-i="${i}" ${i ? "" : "disabled"}>←</button><button class="btn sm quiet" data-act="m-right" data-id="${g.id}" data-i="${i}" ${i < g.media.shots.length - 1 ? "" : "disabled"}>→</button><button class="btn sm quiet" data-act="m-del" data-id="${g.id}" data-i="${i}">✕</button></div>` : ""}</div>`).join("")}
+        ${g.media.shots.length < 8 && editable(g) ? `<button class="slot" data-act="m-add" data-id="${g.id}" ${dis} style="background:none;color:var(--muted)">+ Add screenshot</button>` : ""}</div></div>`;
+}
+const PHASES = [["hashing","Checking file (SHA-256)"],["presign","Requesting upload"],["uploading","Uploading"],["confirming","Confirming upload"]];
+function wsBuild(g) {
+  const b = g.build, dis = editable(g) ? "" : "disabled";
+  let state = "";
+  if (b.phase === "none") state = `<div class="drop"><div style="font-size:28px">⬆</div><b>Choose your signed .apk</b><div class="small muted">One file, .apk only, up to 512 MiB. Sign it locally; never upload your keystore.</div>
+      <div class="chips" style="justify-content:center;margin-top:14px"><span class="small faint">Simulate picking:</span>
+      <button class="chip" data-act="pick" data-id="${g.id}" data-f="game-1.0.0.apk|84" ${dis}>game-1.0.0.apk (84 MB)</button>
+      <button class="chip" data-act="pick" data-id="${g.id}" data-f="huge-build.apk|640" ${dis}>huge-build.apk (640 MB)</button>
+      <button class="chip" data-act="pick" data-id="${g.id}" data-f="game.zip|12" ${dis}>game.zip</button></div></div>`;
+  else if (b.phase === "rejected-file") state = `<div class="banner err"><div><b>${esc(b.file)} can't be uploaded</b><div class="small">${esc(b.reason)}</div></div><button class="btn sm" data-act="clear-build" data-id="${g.id}">Choose another file</button></div>`;
+  else if (["hashing","presign","uploading","confirming"].includes(b.phase)) {
+    const i = PHASES.findIndex(p => p[0] === b.phase);
+    state = `<div class="card" style="background:var(--s2)"><div class="row between"><b class="mono">${esc(b.file)}</b><span class="small muted">${PHASES[i][1]}${b.phase === "uploading" ? ` · ${b.progress}%` : "…"}</span></div>
+      <div class="bar" style="margin-top:10px"><i style="width:${b.phase === "uploading" ? b.progress : (i + 1) * 20}%"></i></div>
+      <div class="small faint" style="margin-top:8px">Step ${i + 1} of 4. Keep this tab open.</div></div>`;
+  } else if (b.phase === "error") state = `<div class="banner err"><div><b>Upload did not finish</b><div class="small">${esc(b.reason)} We did not retry automatically.</div></div><div class="row"><button class="btn sm ghost" data-act="clear-build" data-id="${g.id}">Choose another file</button><button class="btn sm" data-act="retry-upload" data-id="${g.id}">Retry upload</button></div></div>`;
+  else if (b.phase === "checking") state = `<div class="banner info"><div><b>Checking your build…</b><div class="small">We verify the APK, its package and signature without running it.</div></div></div>`;
+  else if (b.phase === "failed") state = `<div class="banner err"><div><b>Build check failed</b><div class="small">${esc(b.reason)}</div><div class="small muted">Your listing is kept.</div></div><button class="btn sm" data-act="clear-build" data-id="${g.id}" ${dis}>Upload a new build</button></div>`;
+  else if (b.phase === "passed") state = `<div class="card" style="background:var(--s2)"><div class="row between"><div class="row"><b class="mono">${esc(b.file)}</b><span class="pill ok">Check passed</span></div>${editable(g) ? `<button class="btn sm quiet" data-act="clear-build" data-id="${g.id}">Replace build</button>` : ""}</div>
+      <div class="kv" style="margin-top:14px"><div><div class="k">Version</div><div class="mono">${esc(b.info.version)} (${b.info.code})</div></div><div><div class="k">Package</div><div class="mono small">${esc(b.info.pkg)}</div></div><div><div class="k">Size</div><div class="mono">${esc(b.info.size)}</div></div>
+      <div style="grid-column:span 3"><div class="k">Signing certificate SHA-256 (MOCK)</div><div class="mono small">${esc(b.info.digest)}…</div></div></div></div>`;
+  return `<div class="card"><div class="row between"><h3>Build</h3><span class="small faint">Updates must keep the same package and signing key, with a higher versionCode.</span></div><div style="margin-top:14px">${state}</div></div>`;
+}
+function wsPricing(g) {
+  const dis = editable(g) ? "" : "disabled";
+  const card = (k, pct, name, inc) => `<button class="tiercard ${g.tier === k ? "on" : ""}" data-act="tier" data-id="${g.id}" data-tier="${k}" ${dis} style="text-align:left;color:var(--text)">
+    <div class="row between"><b>${name}</b>${g.tier === k ? '<span class="pill blue">Selected</span>' : ""}</div><div style="font-size:34px;font-weight:900;margin:8px 0">${pct}</div><div class="small muted">${inc}</div></button>`;
+  return `<div class="card"><h3>Publishing tier</h3><p class="small muted">$0 upfront. AZCADE takes a share only of sales through AZCADE Checkout.</p>
+    <div class="tiers" style="margin-top:12px">${card("standard","15%","Standard","Done-for-you APK deployment and borderless USDC checkout. No Stripe, no US company.")}${card("full","30%","Full-Service","Everything in Standard, plus marketing, Game Drops, infra and Hub support.")}</div>
+    <p class="small faint" style="margin-top:10px">Pending a decision record before launch (fees change docs/PRODUCT.md).</p></div>
+    <div class="card" style="margin-top:16px"><h3>Game price</h3><div class="chips" style="margin-top:10px"><span class="chip on">Free</span><span class="chip" style="opacity:.5">Paid · Coming later</span></div></div>`;
+}
+function wsRevisions(g) {
+  const r = cur(g);
+  return `<div class="card"><div class="row between"><h3>Revisions</h3>
+    <div class="row">${r.status === "in_review" ? `<button class="btn sm quiet" data-act="withdraw" data-id="${g.id}">Withdraw submission</button>` : ""}
+    ${r.status === "changes_requested" && !r.appeal ? `<button class="btn sm ghost" data-act="appeal" data-id="${g.id}">Appeal</button>` : ""}
+    ${r.status === "live" ? `<button class="btn sm" data-act="new-rev" data-id="${g.id}">New revision</button>` : ""}</div></div>
+    <table style="margin-top:10px"><tr><th>Revision</th><th>Status</th><th>Reviewer note</th></tr>
+    ${g.revs.slice().reverse().map(x => `<tr><td class="mono">v${x.v}</td><td>${pill(x.status)}${g.liveV === x.v && x.status !== "live" ? ' <span class="pill ok">Live</span>' : ""}</td><td class="small">${esc(x.reason || "")}${x.appeal ? `<div class="faint">Appeal: ${esc(x.appeal.msg)}${x.appeal.reply ? " · Reply: " + esc(x.appeal.reply) : ""}</div>` : ""}</td></tr>`).join("")}</table></div>`;
+}
+function wsSettings(g) {
+  return `<div class="card"><h3>Settings and IDs</h3><div class="facts" style="margin-top:10px">
+    <div><span class="muted">Game ID</span><span class="mono">${g.id}</span></div>
+    <div><span class="muted">Public Game Key</span><span class="mono faint">[TBD: issued on SDK approval]</span></div>
+    <div><span class="muted">SDK & Events</span><span class="pill mock">Coming later (Stage 2)</span></div></div></div>`;
+}
+
+// ---------- admin ----------
+const ADMIN_TABS = [["review","Needs review", g => cur(g).status === "in_review"],["appeals","Appeals", g => cur(g).status === "appeal"],
+  ["publishing","Approved & publishing", g => ["approved","publishing","publish_failed"].includes(cur(g).status)],
+  ["rejected","Changes requested", g => cur(g).status === "changes_requested"],["live","Live", g => !!g.liveV && cur(g).status !== "unpublished"]];
+function viewAdmin() {
+  const games = allGames();
+  const [, , f] = ADMIN_TABS.find(t => t[0] === S.adminTab);
+  const list = games.filter(f);
+  return header("admin") + `<main class="wrap" style="padding-top:24px"><div class="section-h"><div><div class="eyebrow">AZCADE Review Console</div><h1 style="font-size:28px">Review queue</h1></div><span class="pill mock">Admin session (MOCK)</span></div>
+    <div class="tabs">${ADMIN_TABS.map(([k, l, fn]) => `<a href="#/admin" data-act="atab" data-tab="${k}" class="${S.adminTab === k ? "on" : ""}">${l} <span class="pill">${games.filter(fn).length}</span></a>`).join("")}</div>
+    ${list.length ? `<div class="card"><table><tr><th>Game</th><th>Maker</th><th>Revision</th><th>Build check</th><th>Status</th><th></th></tr>
+      ${list.map(g => `<tr class="click" data-href="#/admin/inspect/${g.id}"><td><div class="row">${iconBox(g.listing.name, g.listing.theme, 32)}<b>${esc(g.listing.name)}</b></div></td><td>${esc(g.listing.maker || "–")}</td><td class="mono">v${cur(g).v}</td>
+        <td>${g.build.phase === "passed" ? '<span class="pill ok">Passed</span>' : '<span class="pill err">Not passed</span>'}</td><td>${pill(cur(g).status)}</td>
+        <td style="text-align:right">${S.adminTab === "live" ? `<button class="btn sm danger" data-act="unpublish" data-id="${g.id}">Unpublish</button>` : cur(g).status === "publish_failed" ? `<button class="btn sm" data-act="retry-publish" data-id="${g.id}">Retry publish</button>` : '<span class="faint">Open →</span>'}</td></tr>`).join("")}</table></div>`
+      : `<div class="card" style="text-align:center;padding:40px"><img class="empty-art" src="assets/empty-admin-queue-clear.webp" alt="" /><h3>Queue clear</h3><p class="muted">Nothing here right now.</p></div>`}</main>`;
+}
+function viewInspect(id) {
+  const g = findDev(id);
+  if (!g) return header("admin") + `<main class="wrap section">Not found. <a href="#/admin">Queue</a></main>`;
+  const r = cur(g), l = g.listing;
+  const changes = g.liveSnap ? Object.keys(l).filter(k => l[k] !== g.liveSnap[k]) : null;
+  const preview = { slug:"preview", name:l.name, maker:l.maker, category:l.category, theme:l.theme, description:l.description, shots:g.media.shots.length, eligible:false, reviews:[] };
+  const canAct = r.status === "in_review";
+  return header("admin") + `<main class="wrap" style="padding-top:18px"><a href="#/admin">← Queue</a>
+    <div class="inspect" style="margin-top:12px"><div class="card"><div class="row between"><span class="eyebrow">Listing as players will see it</span>${pill(r.status)}</div>${gamePage(preview, { preview:true })}</div>
+    <aside class="dock"><div class="card"><h3>${esc(l.name)} · v${r.v}</h3><div class="small muted">Tier: ${g.tier === "full" ? "Full-Service 30%" : "Standard 15%"}${g.submittedAt ? " · submitted " + g.submittedAt : ""}</div>
+      <hr/><div class="eyebrow">Build check</div>${g.build.phase === "passed" ? `<div class="facts small"><div><span class="muted">File</span><span class="mono">${esc(g.build.file)}</span></div><div><span class="muted">Version</span><span class="mono">${esc(g.build.info.version)} (${g.build.info.code})</span></div><div><span class="muted">Package</span><span class="mono">${esc(g.build.info.pkg)}</span></div><div><span class="muted">Size</span><span class="mono">${esc(g.build.info.size)}</span></div></div><span class="pill ok">Passed</span>` : '<span class="pill err">No passed build</span>'}
+      <hr/><div class="eyebrow">Live vs this revision</div>${changes === null ? `<div class="small">First submission, nothing live yet.</div>`
+        : changes.length ? `<div class="diff"><span class="faint">Field</span><span class="faint">Live v${g.liveV}</span><span class="faint">Candidate v${r.v}</span>${changes.map(k => `<span class="mono small">${k}</span><span class="was">${esc(String(g.liveSnap[k] || "–").slice(0, 80))}</span><span class="now">${esc(String(l[k] || "–").slice(0, 80))}</span>`).join("")}</div>`
+        : `<div class="small">Listing unchanged. New build only.</div>`}
+      ${g.liveV && g.build.info ? `<div class="cont" style="margin-top:10px"><div><span class="pill ok">✓</span>Same package <span class="mono small">${esc(g.build.info.pkg)}</span></div><div><span class="pill ok">✓</span>Same signing key (MOCK check)</div><div><span class="pill ok">✓</span>versionCode goes up <span class="mono small">${esc(String(g.build.info.code))}</span></div></div>` : ""}
+      ${r.status === "appeal" ? `<hr/><div class="eyebrow">Appeal</div><div class="small">Original note: ${esc(r.reason)}</div><div class="quote small">${esc(r.appeal.msg)}</div>
+        <div class="actbar"><button class="btn ghost" data-act="appeal-keep" data-id="${g.id}">Keep rejection</button><button class="btn" data-act="appeal-reopen" data-id="${g.id}">Reopen review</button></div>` : ""}
+      ${canAct ? `<div class="actbar"><button class="btn ghost" data-act="reject" data-id="${g.id}" data-key="r">Reject <kbd>R</kbd></button><button class="btn" data-act="approve" data-id="${g.id}" data-key="a">Approve & publish <kbd>A</kbd></button></div>
+        <div class="small faint" style="text-align:right;margin-top:8px"><kbd>J</kbd> <kbd>K</kbd> next or previous in queue</div>` : ""}
+    </div></aside></div></main>`;
+}
+
+// ---------- modals & toast ----------
+function modal(html, cls = "") { $("#modal-root").innerHTML = `<div class="scrim" data-act="close-scrim"><div class="modal ${cls}" role="dialog" aria-modal="true">${html}</div></div>`; }
+function closeModal() { $("#modal-root").innerHTML = ""; }
+let toastT;
+function toast(msg) { $("#toast-root").innerHTML = `<div class="toast" role="status">${esc(msg)}</div>`; clearTimeout(toastT); toastT = setTimeout(() => $("#toast-root").innerHTML = "", 2600); }
+function qrSvg(seed) {
+  let h = 0; for (const c of seed) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  const n = 25, cells = [];
+  const finder = (x, y) => [[0,0],[n-7,0],[0,n-7]].some(([a, b]) => x >= a && x < a + 7 && y >= b && y < b + 7);
+  const fon = (x, y) => { for (const [a, b] of [[0,0],[n-7,0],[0,n-7]]) { if (x >= a && x < a + 7 && y >= b && y < b + 7) { const dx = x - a, dy = y - b; return dx === 0 || dy === 0 || dx === 6 || dy === 6 || (dx >= 2 && dx <= 4 && dy >= 2 && dy <= 4); } } return false; };
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { h = (h * 1103515245 + 12345) >>> 0; const on = finder(x, y) ? fon(x, y) : (h >> 16) % 2 === 0; if (on) cells.push(`<rect x="${x}" y="${y}" width="1" height="1"/>`); }
+  return `<div style="text-align:center"><svg class="qr" viewBox="-1 -1 27 27" aria-label="MOCK QR code">${cells.join("")}</svg><div class="small faint">MOCK QR</div></div>`;
+}
+function handoffModal(slug) {
+  const g = publicGames().find(x => x.slug === slug);
+  const narrow = innerWidth < 700;
+  modal(`<div class="handoff-top" aria-hidden="true"></div><div class="row between"><h2>Get ${esc(g.name)} on Seeker</h2><button class="btn sm ghost" data-act="close" aria-label="Close">✕</button></div>
+    ${narrow ? `<p class="muted">On your Seeker, open this game in Azcade Lobby.</p><a class="btn" style="width:100%;justify-content:center" href="#/phone/${slug}" data-act="close-nav">Open in Azcade Lobby</a>`
+    : `<div class="row" style="gap:24px;margin-top:16px;align-items:flex-start">${qrSvg(slug)}<ol class="muted" style="padding-left:18px;margin:0;line-height:1.9">
+      <li>Open the camera on your Seeker.</li><li>Scan this code.</li><li>Tap <b>Open in Azcade Lobby</b>. If Lobby is not installed, the page shows how to install it.</li></ol></div>
+      <p class="small"><a href="#/phone/${slug}" data-act="close-nav">See what opens on the phone →</a></p>`}
+    <hr/><div class="row between"><div><b>Don't have a Seeker?</b><div class="small muted">Join the waitlist for early access.</div></div><div class="row"><button class="btn sm ghost" data-act="copy">Copy link</button><a class="btn sm quiet" href="#/waitlist" data-act="close-nav">Join waitlist</a></div></div>`);
+}
+
+// ---------- simulations ----------
+function rerender() { render(); }
+function startUpload(g) {
+  const steps = ["hashing","presign","uploading","confirming"];
+  let i = 0; g.build.progress = 0;
+  const tick = () => {
+    if (!S.dev.includes(g)) return;
+    g.build.phase = steps[i];
+    if (steps[i] === "uploading") {
+      g.build.progress = Math.min(100, g.build.progress + 17);
+      if (S.proto.uploadFails && g.build.progress > 50) { g.build.phase = "error"; g.build.reason = "The connection dropped at " + g.build.progress + "%."; S.proto.uploadFails = false; rerender(); return; }
+      if (g.build.progress < 100) { rerender(); setTimeout(tick, 280); return; }
+    }
+    i++; rerender();
+    if (i < steps.length) setTimeout(tick, 500);
+    else { g.build.phase = "checking"; rerender(); setTimeout(() => {
+      if (/huge|bad/.test(g.build.file)) { g.build.phase = "failed"; g.build.reason = "The file is not a valid signed APK."; }
+      else { g.build.phase = "passed"; g.build.info = { version:"1.0.0", code:1, pkg:"com.example." + g.listing.name.toLowerCase().replace(/[^a-z]/g, ""), size: g.build.size + " MB", digest:"7e:31:b9:04:cc:5a:12:f8" }; }
+      rerender(); }, 1400); }
+  };
+  tick();
+}
+function publish(g) {
+  const r = cur(g);
+  r.status = "approved"; rerender();
+  setTimeout(() => { r.status = "publishing"; rerender();
+    setTimeout(() => {
+      if (S.proto.publishFails) { r.status = "publish_failed"; S.proto.publishFails = false; rerender(); return; }
+      g.revs.forEach(x => { if (x.status === "live") x.status = "previous"; });
+      r.status = "live"; g.liveV = r.v; g.liveSnap = JSON.parse(JSON.stringify(g.listing));
+      g.slug = g.slug || g.listing.name.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+      if (g.mine) g.celebrate = true;
+      rerender(); }, 1500); }, 900);
+}
+
+// ---------- prototype panel ----------
+function protoPanel() {
+  const p = S.proto;
+  const tg = (k, l) => `<div class="tg"><span>${l}</span><input type="checkbox" style="width:auto" data-act="ptoggle" data-k="${k}" ${p[k] ? "checked" : ""}/></div>`;
+  $("#proto").innerHTML = `${p.open ? `<div class="panel"><b>Prototype controls</b><div class="small faint">Not part of the product. All data is MOCK and resets on reload.</div>
+    <h4>Jump to</h4>
+    <a href="#/">Store home</a><a href="#/catalog">Catalog</a><a href="#/catalog?q=zzz">Catalog: no results</a><a href="#/game/cinderstep-courier">Game page</a><a href="#/game/missing-game">Game page: not found</a><a href="#/phone/cinderstep-courier">QR target on phone</a><a href="#/waitlist">Waitlist</a>
+    <a href="#/login">Sign in</a><a href="#/login?st=cancelled">Sign in: cancelled</a><a href="#/studio">Studio</a><a href="#/admin">Admin queue</a>
+    <h4>Data</h4><div class="tg"><span>Catalog</span><select data-act="pcatalog" style="width:auto">${["ok","loading","empty","error"].map(o => `<option ${p.catalog === o ? "selected" : ""}>${o}</option>`).join("")}</select></div>
+    ${tg("trending","Trending data exists")}${tg("lobbyInstalled","Lobby installed on phone")}
+    <h4>Failures</h4>${tg("uploadFails","Next upload drops")}${tg("publishFails","Next publish fails")}
+    <h4>Dev account</h4><button class="btn sm quiet" data-act="seed-new">New dev (empty)</button> <button class="btn sm quiet" data-act="seed-ret">Returning dev</button>
+    </div>` : ""}<button class="fab" data-act="ptoggle-open">${p.open ? "Hide" : "Prototype"} controls</button>`;
+}
+
+// ---------- router ----------
+function render() {
+  const raw = location.hash.slice(1) || "/";
+  const [path, qs] = raw.split("?");
+  const params = new URLSearchParams(qs || "");
+  const parts = path.split("/").filter(Boolean);
+  let html = "";
+  if (!parts.length) html = viewStore();
+  else if (parts[0] === "catalog") html = viewCatalog(params);
+  else if (parts[0] === "game") html = viewGame(parts[1]);
+  else if (parts[0] === "phone") html = viewPhone(parts[1]);
+  else if (parts[0] === "waitlist") html = viewWaitlist();
+  else if (parts[0] === "login") html = viewLogin(params);
+  else if (parts[0] === "studio" && parts[1] === "game") html = viewWorkspace(parts[2], parts[3] || "overview");
+  else if (parts[0] === "studio") html = viewStudio();
+  else if (parts[0] === "new") html = viewNew(params);
+  else if (parts[0] === "admin" && parts[1] === "inspect") html = viewInspect(parts[2]);
+  else if (parts[0] === "admin") html = viewAdmin();
+  else html = viewStore();
+  if (html) $("#app").innerHTML = html;
+  protoPanel();
+  const spotEl = $("[data-spot-color]");
+  const gameColor = parts[0] === "game" ? THEMES[(publicGames().find(x => x.slug === parts[1]) || {}).theme] : null;
+  Backlight.set(spotEl ? spotEl.dataset.spotColor : gameColor);
+  // go-live moment for the dev
+  const g = S.dev.find(x => x.celebrate);
+  if (g && parts[0] === "studio") { g.celebrate = false; modal(`<div style="text-align:center"><div class="golive"><img src="assets/studio-go-live-pixel-burst.webp" alt="" /><canvas id="burst" aria-hidden="true"></canvas></div><span class="pill red">${ICON.live}LIVE</span>
+    <h2 style="margin:10px 0">${esc(g.listing.name)} is live on AZCADE</h2><p class="muted">Players can now find it in the Store and install it with Azcade Lobby on Seeker. This is not Solana dApp Store approval.</p>
+    <div class="actions" style="justify-content:center;flex-wrap:wrap"><a class="btn ghost" href="assets/go-live-launch.gif" download="${g.slug}-launch.gif">Download launch card</a><button class="btn ghost" data-act="copy">Copy link</button><a class="btn" href="#/game/${g.slug}" data-act="close-nav">View public page</a></div></div>`, "wide"); pixelBurst($("#burst")); }
+}
+let lastPath = "";
+const REDUCED = matchMedia("(prefers-reduced-motion: reduce)");
+addEventListener("hashchange", () => {
+  const p = location.hash.split("?")[0];
+  const changed = p !== lastPath;
+  if (changed) { gallerySel = 0; scrollTo(0, 0); }
+  lastPath = p;
+  if (changed && document.startViewTransition && !REDUCED.matches) document.startViewTransition(render); else render();
+});
+
+// ---------- events ----------
+let saveT;
+document.addEventListener("click", (e) => {
+  const el = e.target.closest("[data-act],[data-href]");
+  if (!el) return;
+  const act = el.dataset.act;
+  if (!act && el.dataset.href) { go(el.dataset.href); return; }
+  const id = el.dataset.id, g = id ? findDev(id) : null;
+  switch (act) {
+    case "close": closeModal(); break;
+    case "close-scrim": if (e.target === el) closeModal(); break;
+    case "close-nav": closeModal(); break;
+    case "toast": toast(el.dataset.msg); break;
+    case "copy": toast("Link copied"); break;
+    case "share": toast("Game link copied"); break;
+    case "wish": { const s = el.dataset.slug; S.wishlist.has(s) ? S.wishlist.delete(s) : S.wishlist.add(s); toast(S.wishlist.has(s) ? "Added to wishlist (player sign-in TBD)" : "Removed from wishlist"); render(); break; }
+    case "gal": gallerySel = +el.dataset.i; render(); break;
+    case "handoff": handoffModal(el.dataset.slug); break;
+    case "retry-catalog": S.proto.catalog = "ok"; render(); break;
+    case "privy": modal(`<h2>Log in or sign up</h2><p class="small muted">Privy sign-in (simulated)</p>
+      <div class="grid" style="margin-top:12px"><button class="btn quiet" data-act="login-ok">Continue with Google</button><button class="btn quiet" data-act="login-ok">Continue with GitHub</button><button class="btn quiet" data-act="login-ok">Continue with email</button></div>
+      <div class="actions"><button class="btn ghost" data-act="login-cancel">Cancel</button><button class="btn ghost" data-act="login-err">Simulate error</button></div>`); break;
+    case "wallet-login": modal(`<h2>Sign in with a Solana wallet</h2><p class="muted">Approve the sign-in message in your wallet (simulated).</p><div class="actions"><button class="btn ghost" data-act="login-cancel">Cancel</button><button class="btn" data-act="login-ok">Approve</button></div>`); break;
+    case "login-ok": closeModal(); S.signedIn = true; go(S.dev.length ? "#/studio" : "#/studio"); render(); break;
+    case "login-cancel": closeModal(); go("#/login?st=cancelled"); break;
+    case "login-err": closeModal(); go("#/login?st=error"); break;
+    case "signout": S.signedIn = false; go("#/"); break;
+    case "theme": if (editable(g)) { g.listing.theme = el.dataset.theme; g.save = "saved"; render(); } break;
+    case "m-icon": g.media.icon = true; render(); toast("Icon added (MOCK)"); break;
+    case "m-key": g.media.keyArt = true; render(); toast("Key art added (MOCK)"); break;
+    case "m-add": g.media.shots.push(g.media.shots.length + 1); render(); break;
+    case "m-del": g.media.shots.splice(+el.dataset.i, 1); render(); break;
+    case "m-left": case "m-right": { const i = +el.dataset.i, j = act === "m-left" ? i - 1 : i + 1; [g.media.shots[i], g.media.shots[j]] = [g.media.shots[j], g.media.shots[i]]; render(); break; }
+    case "pick": { const [f, mb] = el.dataset.f.split("|"); g.build.file = f; g.build.size = +mb;
+      if (!f.endsWith(".apk")) { g.build.phase = "rejected-file"; g.build.reason = "Only .apk files are accepted."; }
+      else if (+mb > 512) { g.build.phase = "rejected-file"; g.build.reason = `This file is ${mb} MB. The limit is 512 MiB.`; }
+      else { startUpload(g); return; }
+      render(); break; }
+    case "retry-upload": startUpload(g); break;
+    case "clear-build": g.build = { phase:"none", progress:0, file:null, reason:"", info:null }; render(); break;
+    case "tier": g.tier = el.dataset.tier; render(); break;
+    case "submit": {
+      const r = cur(g);
+      modal(`<h2>Submit ${esc(g.listing.name)} v${r.v} for review?</h2>
+        <div class="facts" style="margin-top:12px"><div><span class="muted">Listing</span><span>${esc(g.listing.category)} · ${g.media.shots.length} screenshots</span></div>
+        <div><span class="muted">Build</span><span class="mono">${esc(g.build.file)}</span></div><div><span class="muted">Tier</span><span>${g.tier === "full" ? "Full-Service 30%" : "Standard 15%"}</span></div>
+        ${g.liveV ? `<div><span class="muted">Live version</span><span>v${g.liveV} stays live during review</span></div>` : ""}</div>
+        <p class="small muted">Editing pauses while AZCADE reviews it. You can withdraw the submission at any time before a decision.</p>
+        <div class="actions"><button class="btn ghost" data-act="close">Back</button><button class="btn" data-act="submit-ok" data-id="${g.id}">Submit for review</button></div>`); break; }
+    case "submit-ok": closeModal(); cur(g).status = "in_review"; g.submittedAt = "just now"; toast("Submitted. AZCADE will review it."); go(`#/studio/game/${g.id}/overview`); render(); break;
+    case "withdraw": modal(`<h2>Withdraw this submission?</h2><p class="muted">v${cur(g).v} goes back to Draft so you can edit it.${g.liveV ? ` Live v${g.liveV} is not affected.` : ""}</p>
+      <div class="actions"><button class="btn ghost" data-act="close">Keep in review</button><button class="btn danger" data-act="withdraw-ok" data-id="${g.id}">Withdraw</button></div>`); break;
+    case "withdraw-ok": closeModal(); cur(g).status = "draft"; toast("Submission withdrawn. Back to Draft."); render(); break;
+    case "appeal": modal(`<h2>Appeal this decision</h2><p class="small muted">Reviewer note</p><div class="quote small">${esc(cur(g).reason)}</div>
+      <label>Your message (required)</label><textarea id="appeal-msg" maxlength="1000" placeholder="Explain why the decision should change."></textarea>
+      <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="appeal-ok" data-id="${g.id}">Send appeal</button></div>`); break;
+    case "appeal-ok": { const m = $("#appeal-msg").value.trim(); if (!m) { $("#appeal-msg").style.borderColor = "var(--err)"; return; }
+      closeModal(); const r = cur(g); r.appeal = { msg:m, state:"open" }; r.status = "appeal"; toast("Appeal sent"); render(); break; }
+    case "start-fix": case "new-rev": { const r = cur(g); g.revs.push({ v: r.v + 1, status:"draft", reason:"", appeal:null }); toast(`Revision v${r.v + 1} created`); go(`#/studio/game/${g.id}/overview`); render(); break; }
+    case "atab": e.preventDefault(); S.adminTab = el.dataset.tab; render(); break;
+    case "approve": { const r = cur(g); modal(`<h2>Approve and publish?</h2><div class="facts" style="margin-top:10px"><div><span class="muted">Game</span><span>${esc(g.listing.name)}</span></div><div><span class="muted">Revision</span><span>v${r.v}</span></div>
+      <div><span class="muted">Goes live</span><span>In the AZCADE Store and Lobby</span></div><div><span class="muted">Replaces</span><span>${g.liveV ? "Live v" + g.liveV : "Nothing (first release)"}</span></div></div>
+      <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="approve-ok" data-id="${g.id}">Approve & publish</button></div>`); break; }
+    case "approve-ok": closeModal(); toast("Approved. Publishing…"); publish(g); go("#/admin"); break;
+    case "retry-publish": publish(g); break;
+    case "reject": modal(`<h2>Request changes</h2><div class="banner warn small" style="margin:10px 0">The developer sees this note exactly as written.</div>
+      <div class="small muted">Quick reasons</div><div class="chips" style="margin:6px 0 10px">${QUICK_REASONS.map(([k], i) => `<button class="chip" data-act="qr" data-i="${i}">${k}</button>`).join("")}</div>
+      <label>Reason (required, <span id="rc">0</span> / 1000)</label><textarea id="rej" maxlength="1000"></textarea>
+      <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn danger" data-act="reject-ok" data-id="${g.id}">Reject revision</button></div>`, "wide"); break;
+    case "qr": { const t = $("#rej"); t.value = QUICK_REASONS[+el.dataset.i][1]; $("#rc").textContent = t.value.length; break; }
+    case "reject-ok": { const t = $("#rej").value.trim(); if (!t) { $("#rej").style.borderColor = "var(--err)"; return; }
+      closeModal(); const r = cur(g); r.status = "changes_requested"; r.reason = t; toast("Changes requested. The developer will see your note."); go("#/admin"); render(); break; }
+    case "unpublish": modal(`<h2>Unpublish ${esc(g.listing.name)}?</h2><p class="muted">It is removed from the Store and Lobby. The developer sees your reason.</p>
+      <label>Reason (optional)</label><textarea id="unp" maxlength="1000"></textarea><div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn danger" data-act="unpublish-ok" data-id="${g.id}">Unpublish</button></div>`); break;
+    case "unpublish-ok": { const reason = $("#unp")?.value.trim() || ""; closeModal(); const r = g.revs.find(x => x.v === g.liveV) || cur(g); r.status = "unpublished"; r.reason = reason; g.liveV = null; g.liveSnap = null; toast("Unpublished"); render(); break; }
+    case "appeal-reopen": { const r = cur(g); r.appeal.state = "reopened"; r.status = "in_review"; toast("Review reopened"); go("#/admin"); render(); break; }
+    case "appeal-keep": modal(`<h2>Keep the rejection</h2><label>Reply to the developer (required)</label><textarea id="ak" maxlength="1000"></textarea>
+      <div class="actions"><button class="btn ghost" data-act="close">Cancel</button><button class="btn" data-act="appeal-keep-ok" data-id="${g.id}">Send reply</button></div>`); break;
+    case "appeal-keep-ok": { const t = $("#ak").value.trim(); if (!t) { $("#ak").style.borderColor = "var(--err)"; return; } closeModal(); const r = cur(g); r.appeal.state = "kept"; r.appeal.reply = t; r.status = "changes_requested"; toast("Reply sent"); go("#/admin"); render(); break; }
+    case "spot": S.spot = +el.dataset.i; render(); break;
+    case "pv": S.mobilePreview = el.dataset.m === "1"; render(); break;
+    case "ptoggle-open": S.proto.open = !S.proto.open; protoPanel(); break;
+    case "seed-new": S.dev = []; S.signedIn = true; go("#/studio"); render(); break;
+    case "seed-ret": S.dev = seedReturningDev(); S.signedIn = true; go("#/studio"); render(); break;
+  }
+});
+document.addEventListener("change", (e) => {
+  const el = e.target;
+  if (el.dataset.act === "ptoggle") { S.proto[el.dataset.k] = el.checked; render(); }
+  if (el.dataset.act === "pcatalog") { S.proto.catalog = el.value; render(); }
+  const f = el.closest("form[data-act=listing]");
+  if (f && el.name === "category") { const g = findDev(f.dataset.id); g.listing.category = el.value; render(); }
+});
+document.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "rej") { $("#rc").textContent = el.value.length; return; }
+  const f = el.closest("form[data-act=listing]");
+  if (!f) return;
+  const g = findDev(f.dataset.id);
+  g.listing[el.name] = el.value; g.save = "unsaved";
+  const s = $("#savestate"); if (s) s.textContent = "Unsaved changes";
+  clearTimeout(saveT);
+  saveT = setTimeout(() => { g.save = "saving"; const s2 = $("#savestate"); if (s2) s2.textContent = "Saving…";
+    setTimeout(() => { g.save = "saved"; const pos = el.selectionStart; const name = el.name; render(); const back = $(`form[data-act=listing] [name=${name}]`); if (back) { back.focus(); try { back.setSelectionRange(pos, pos); } catch (_) {} } }, 500); }, 700);
+});
+document.addEventListener("submit", (e) => {
+  const f = e.target; e.preventDefault();
+  if (f.dataset.act === "search") { const q = new FormData(f).get("q").trim(); go("#/catalog" + (q ? "?q=" + encodeURIComponent(q) : "")); }
+  if (f.dataset.act === "create") { const d = new FormData(f); const name = d.get("name").trim(); if (!name) { go("#/new?err=1"); return; }
+    const g = newDevGame(name, d.get("category")); g.mine = true; S.dev.push(g); go(`#/studio/game/${g.id}/overview`); }
+});
+addEventListener("keydown", (e) => {
+  if (e.key === "Escape") { closeModal(); return; }
+  if ($("#modal-root").children.length || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
+  const m = location.hash.match(/^#\/admin\/inspect\/(.+)$/);
+  if (!m) return;
+  const k = e.key.toLowerCase();
+  if (k === "a" || k === "r") { const b = $(`[data-key="${k}"]`); if (b) b.click(); }
+  if (k === "j" || k === "k") {
+    const [, , f] = ADMIN_TABS.find(t => t[0] === S.adminTab);
+    const q = allGames().filter(f), i = q.findIndex(g => g.id === m[1]);
+    const n = q[(i + (k === "j" ? 1 : -1) + q.length) % q.length];
+    if (n) go("#/admin/inspect/" + n.id);
+  }
+});
+// hero switcher on hover, handset tilt follows the pointer
+document.addEventListener("mouseover", (e) => {
+  const b = e.target.closest?.(".switcher button");
+  if (b && +b.dataset.i !== S.spot) { S.spot = +b.dataset.i; render(); }
+});
+document.addEventListener("pointermove", (e) => {
+  if (REDUCED.matches) return;
+  const hero = e.target.closest?.(".hero"), h = hero && hero.querySelector(".handset");
+  if (!h) return;
+  const r = hero.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+  h.style.setProperty("--ry", (-14 + x * 18).toFixed(1) + "deg");
+  h.style.setProperty("--rx", (-y * 10).toFixed(1) + "deg");
+});
+
+// Pixel-World Backlight: tiny WebGL fragment shader, CSS-free fallback is the plain background.
+const Backlight = (() => {
+  const cv = $("#backlight");
+  const gl = cv.getContext("webgl", { premultipliedAlpha: false, antialias: false });
+  let col = [0.27, 0.56, 1], target = col.slice(), on = false, raf = 0, t0 = performance.now(), visible = true;
+  const hex = (h) => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255);
+  if (!gl) return { set(c) { cv.classList.toggle("off", !c); } };
+  const vs = "attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}";
+  const fs = `precision mediump float;uniform vec2 r;uniform float t;uniform vec3 c;
+    float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
+    void main(){vec2 uv=gl_FragCoord.xy/r;vec2 cell=floor(gl_FragCoord.xy/9.);
+      vec2 q=uv-vec2(.72,.55);q.x*=r.x/r.y;float glow=exp(-dot(q,q)*3.2);
+      float tw=.5+.5*sin(t*.9+h(cell)*6.283);float px=step(.86,h(cell+7.))*tw;
+      float wave=.5+.5*sin(length(q)*9.-t*1.2);
+      vec3 base=vec3(.055,.059,.075);vec3 col=base+c*glow*.30+c*px*glow*(.18+.22*wave)+vec3(px*.012);
+      gl_FragColor=vec4(min(col,vec3(.14)),1.);}`;
+  const sh = (type, src) => { const o = gl.createShader(type); gl.shaderSource(o, src); gl.compileShader(o); return o; };
+  const pr = gl.createProgram(); gl.attachShader(pr, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(pr, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(pr); gl.useProgram(pr);
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1,3,-1,-1,3]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(pr, "p"); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = { r: gl.getUniformLocation(pr, "r"), t: gl.getUniformLocation(pr, "t"), c: gl.getUniformLocation(pr, "c") };
+  const size = () => { const d = Math.min(devicePixelRatio || 1, 1.5); cv.width = cv.clientWidth * d; cv.height = cv.clientHeight * d; gl.viewport(0, 0, cv.width, cv.height); };
+  const frame = (now) => {
+    col = col.map((v, i) => v + (target[i] - v) * .06);
+    gl.uniform2f(U.r, cv.width, cv.height); gl.uniform1f(U.t, REDUCED.matches ? 0 : (now - t0) / 1000); gl.uniform3fv(U.c, col);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    raf = on && visible && !REDUCED.matches ? requestAnimationFrame(frame) : 0;
+  };
+  addEventListener("resize", () => { size(); if (on && !raf) requestAnimationFrame(frame); });
+  new IntersectionObserver(([en]) => { visible = en.isIntersecting; if (visible && on && !raf) raf = requestAnimationFrame(frame); }).observe(cv);
+  size();
+  return { set(c) {
+    on = !!c; cv.classList.toggle("off", !on);
+    if (c) { target = hex(c); if (!raf) raf = requestAnimationFrame(frame); }
+  } };
+})();
+
+// Go-live pixel burst (one shot). Reduced motion keeps the static art.
+function pixelBurst(cv) {
+  if (!cv || REDUCED.matches) return;
+  const ctx = cv.getContext("2d"), w = cv.width = cv.clientWidth, h = cv.height = cv.clientHeight;
+  const cols = ["#E1262D", "#4590FF", "#F2F1EE"], cx = w / 2, cy = h * .42;
+  const ps = Array.from({ length: 90 }, () => { const a = Math.random() * Math.PI * (Math.random() < .8 ? -1 : 1), v = 2 + Math.random() * 5;
+    return { x: cx, y: cy, vx: Math.cos(a) * v, vy: Math.sin(a) * v, s: 3 + (Math.random() * 4 | 0), c: cols[Math.random() * 3 | 0] }; });
+  let f = 0;
+  (function step() {
+    ctx.clearRect(0, 0, w, h);
+    for (const p of ps) { p.x += p.vx; p.y += p.vy; p.vy += .08; p.vx *= .985; ctx.globalAlpha = Math.max(0, 1 - f / 90); ctx.fillStyle = p.c; ctx.fillRect(p.x | 0, p.y | 0, p.s, p.s); }
+    if (++f < 90) requestAnimationFrame(step); else ctx.clearRect(0, 0, w, h);
+  })();
+}
+render();
+</script>
+</body>
+</html>
