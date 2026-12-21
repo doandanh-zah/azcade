@@ -532,3 +532,7 @@ test('Direct R2 APK upload updates live upload progress via XHR callback and ren
   assert.match(midUploadHtml, /aria-valuenow="50"/);
   assert.equal(model.snapshot().apkUpload.phase, 'uploaded');
 });
+
+test('revenue displays live data, honest 503, and discards logout race',async()=>{
+ const {model,api}=fixture();api.getGameRevenue=async()=>({data:{publishingTier:'founding_0',feeBps:0,payoutWallet:null,totals:{salesCount:0,byCurrency:{}},receipts:[]}});await model.open('game');model.action('pricing');assert.match(model.render(),/Active publishing tier: founding_0/);assert.match(model.render(),/No confirmed receipts yet/);api.getGameRevenue=async()=>{throw {status:503};};await model.open('game');assert.match(model.render(),/unavailable \(503\)/);assert.doesNotMatch(model.render(),/Confirmed sales: 0/);let done;api.getGameRevenue=()=>new Promise(r=>done=r);const read=model.open('game');await new Promise(r=>setImmediate(r));model.clear();done({data:{payoutWallet:'private'}});await read;assert.doesNotMatch(model.render(),/private/);
+});

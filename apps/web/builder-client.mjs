@@ -161,6 +161,7 @@ export function createBuilderClient({ baseUrl, fetch: send, now = Date.now, onSe
     },
     metadataOptions: () => request('metadata-options'),
     games: () => request('games'),
+    getGameRevenue: (game) => request(`games/${component(game)}/revenue`, { prefix: 'v1/builder' }),
     createGame({ name }, idempotencyKey) {
       return request('games', { method: 'POST', body: { name }, key: validKey(idempotencyKey) });
     },

@@ -190,7 +190,22 @@ export function renderPipelineBar({
     .join("")}</ol>`;
 }
 
-export function renderPricing({ pricing = null } = {}) {
+function renderRevenue(revenue) {
+  const retry = '<button class="gw-button" data-workspace-action="reload">Discard edits and refresh revenue</button>';
+  if (revenue?.status !== "ready") return `<section class="gw-payout-card" aria-label="Live revenue"><h2>Live revenue</h2><p role="status">${escape(revenue?.status === "loading" ? "Loading revenue..." : revenue?.message ?? "Revenue is not loaded.")}</p>${retry}</section>`;
+  const data = revenue.data;
+  if (!data || !data.totals || !Array.isArray(data.receipts) || data.receipts.some((r) => !r || typeof r !== "object")) return `<p role="status">Revenue response unavailable.</p>${retry}`;
+  const amount = (value) => typeof value === "string" && /^\d+$/.test(value) ? value : "Unavailable";
+  const receipts = data.receipts.map((receipt) => {
+    const signature = typeof receipt.txSignature === "string" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(receipt.txSignature) ? receipt.txSignature : null;
+    const link = signature ? `https://solscan.io/tx/${signature}?cluster=devnet` : null;
+    return `<li>${escape(receipt.confirmedAt)} · ${escape(receipt.currency)} · Total ${amount(receipt.totalBaseUnits)}, Dev ${amount(receipt.devBaseUnits)}, Platform ${amount(receipt.platformBaseUnits)} base units · ${escape(receipt.feeBps)} bps ${link ? `<a href="${link}" target="_blank" rel="noopener noreferrer">View receipt on Solscan</a>` : "Receipt link unavailable"}</li>`;
+  }).join("");
+  const totals = Object.entries(data.totals.byCurrency ?? {}).map(([currency, values]) => `<li>${escape(currency)}: Total ${amount(values?.totalBaseUnits)}, Dev ${amount(values?.devBaseUnits)}, Platform ${amount(values?.platformBaseUnits)} base units</li>`).join("");
+  return `<section class="gw-payout-card" aria-label="Live revenue"><h2>Live revenue</h2><p>Active publishing tier: ${escape(data.publishingTier)} · Platform fee: ${escape(data.feeBps)} bps</p><p>Payout wallet: ${escape(data.payoutWallet ?? "Not configured")}</p><p>Confirmed sales: ${escape(data.totals.salesCount)}</p><ul>${totals}</ul><h3>Confirmed receipts</h3>${receipts ? `<ul>${receipts}</ul>` : "<p>No confirmed receipts yet.</p>"}${retry}</section>`;
+}
+
+export function renderPricing({ pricing = null, revenue = null } = {}) {
   const selectedTier =
     pricing?.tier === "fullService" ? "fullService" : "standard";
   const walletValue = typeof pricing?.payoutWallet === "string" ? pricing.payoutWallet : "";
@@ -221,6 +236,7 @@ export function renderPricing({ pricing = null } = {}) {
     .join("");
 
   return `
+    ${renderRevenue(revenue)}
     <form data-workspace-form="pricing">
       <div class="gw-header">
         <div>
