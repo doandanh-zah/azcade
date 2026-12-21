@@ -57,6 +57,7 @@ function revision(
   r: Row,
   history: ReviewHistory,
   artifact: Artifact | null,
+  r2Artifact: Revision['r2Artifact'],
 ): Revision {
   return {
     id: r.id as string,
@@ -65,6 +66,7 @@ function revision(
     version: Number(r.version),
     metadata: r.metadata as Revision['metadata'],
     artifact,
+    r2Artifact,
     review: history.review,
     publication: r.publication as Revision['publication'],
     submittedAt: r.submitted_at === null ? null : iso(r.submitted_at),
@@ -236,7 +238,25 @@ export function createRevisionRepository(
     }
   }
   async function projected(tx: Tx, r: Row) {
-    return revision(r, await reviewHistory(tx, r), await artifact(tx, r))
+    const gameId = r.game_id as string
+    const revisionId = r.id as string
+    const [a] = await tx`select * from azcade_builder.get_revision_r2_artifact(
+      (select owner_id from azcade_builder.games where id=${gameId}),${gameId},${revisionId})`
+    const r2Artifact: Revision['r2Artifact'] = a
+      ? {
+        id: a.id as string,
+        byteLength: Number(a.byte_length),
+        sha256: a.sha256 as string,
+        status: 'uploaded',
+        confirmedAt: iso(a.confirmed_at),
+      }
+      : null
+    return revision(
+      r,
+      await reviewHistory(tx, r),
+      await artifact(tx, r),
+      r2Artifact,
+    )
   }
   async function metadataOptions(
     tx: Tx,
@@ -309,7 +329,7 @@ export function createRevisionRepository(
           await tx`set local role service_role`
           await tx`select g.id,g.owner_id,g.slug,g.draft_revision_id,g.published_revision_id,g.updated_at,
             r.id,r.game_id,r.metadata,r.version,r.predecessor_revision_id,
-            r.artifact_reference,r.publication,r.latest_decision_id,r.review_state,r.submitted_at,r.created_at,
+            r.artifact_reference,r.r2_artifact_id,r.publication,r.latest_decision_id,r.review_state,r.submitted_at,r.created_at,
             o.builder_id,o.route,o.idempotency_key,o.canonical_body_hash,o.original_status,o.original_result,o.resource_etag,
             a.id,a.kind,a.url,a.owner_id,a.revoked_at,a.approved_at,
             d.id,d.revision_id,d.outcome,d.created_at,

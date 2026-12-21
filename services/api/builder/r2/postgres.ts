@@ -98,6 +98,12 @@ function mapPgError(error: unknown): never {
     )
   }
   if (pgCode === '23514') {
+    if (pgMessage.includes('R2 confirmation conflicts with revision state')) {
+      throw new R2RepositoryError(
+        'CONFLICT',
+        'R2 confirmation conflicts with revision state',
+      )
+    }
     if (pgMessage.includes('Owned current editable draft required')) {
       throw new R2RepositoryError(
         'NOT_FOUND',

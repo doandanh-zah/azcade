@@ -84,3 +84,18 @@ Run from `supabase/functions/api/` with `DENO_DIR` on the external SSD:
 deno check ../../../services/api/builder/r2/signer.ts ../../../services/api/builder/r2/postgres.ts ../../../services/api/builder/r2/routes.ts
 deno test ../../../services/api/builder/r2/signer.test.ts ../../../services/api/builder/r2/routes.test.ts ../../../services/api/app.test.ts
 ```
+
+## Immutable revision binding (#408)
+
+Confirmed storage projects through `Revision.r2Artifact`, separate from legacy
+validation. Confirmation locks game, revision and artifact, advances the draft
+version once and selects the current confirmed upload by `confirmed_at DESC,
+id DESC`. An identical replay does not change selection or version. Submission
+freezes that pointer; late unrelated confirmation fails, while the bound uploaded
+artifact can be replayed. Admin and Catalog read only the persisted binding.
+
+Migration `20261221040000` aborts when any prior live publication needs provenance
+reconciliation. It does not guess historical approval or change live pointers.
+Only editable drafts are backfilled deterministically and versioned once.
+Historical submitted/unbound records stay unbound and fail closed. No table
+access grant, scanner pass or automatic submission/approval is introduced.
