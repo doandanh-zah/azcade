@@ -219,17 +219,28 @@ stop and start fresh. An invalid callback cannot produce a successful identity.
 The route, confirmation UI, Android trust registration and cold/warm device tests
 are FE/native prerequisites; they are not unlocked by this docs PR alone.
 
-#### Android login registration and result transport v1 (#422, proposal)
+#### Android login registration and result transport v1 (#422 / #423)
 
-This addendum is **not implemented** and needs FE/SDK agreement before merge.
+This contract was agreed by FE/SDK and merged in #423. Backend registry and
+HTTP implementation are delivered separately in #425/#426. Native Android
+components and device acceptance remain prerequisites; this is not activation.
 It selects an Android Activity Result transport for reverse login, rather than
 an exported URI callback. For native reverse login this transport replaces the
-generic initial-URI/warm-URI delivery wording above; state lifecycle rules remain. It does not enable `LoginAsync`, change the existing
-HTTP surface, or block the accepted explicit AcceptHandoff/typed-round subset.
+generic initial-URI/warm-URI delivery wording above; state lifecycle rules remain. It does not enable `LoginAsync` or native Activities, and does not block the
+accepted explicit AcceptHandoff/typed-round subset.
+`SDK_NATIVE_LOGIN_ENABLED` must equal `true` to allow native registration reads,
+creates or exchanges; it defaults off. The dedicated read returns `503` before
+authentication when off. Shared create preserves existing SDK/config and Player
+authentication gates, parses the bounded JSON body, then checks this native flag
+when `androidLogin` is present, before native schema/registration checks. A disabled
+native exchange is detected from its stored binding without consuming the code.
+The prerequisite #425 migration must be applied before deploying #426; no runtime
+flag, real certificate pin or registration is provisioned by either code merge.
+
 The entry URI remains `azcade://sdk/login?gameId=<uuid>&state=<64-lowercase-hex>`;
 opening that URI with ordinary `Linking.openURL` is intentionally insufficient.
 
-**Authoritative registration.** Proposed server-private registration record:
+**Authoritative registration.** Server-private registration record:
 `{gameId, registrationVersion, status, displayName, androidPackageName,
 androidSigningCertificateSha256, callerActivityClass, callbackTransport,
 callbackDataUri, publishedRevisionId, evidenceRevisionId, evidenceApkSha256, verifiedAt}`.
@@ -280,7 +291,7 @@ and a strictly newer generation. Existing publication audit/history and download
 URL lifetime semantics remain unchanged; this revokes native login authority,
 not previously downloaded APKs or already committed awards.
 
-**Proposed authenticated read, not an existing endpoint:**
+**Authenticated registration read (native feature gated):**
 `GET /v1/sdk/android-registration/:gameId`, no request body/query. Lobby uses
 Player Bearer; game uses SDK Bearer plus `X-Game-Key`, and may read only its bound
 game. Player caller receives only the named published game's active registration,
@@ -328,7 +339,7 @@ installed caller locally; it is not remote APK attestation or server proof that
 an arbitrary bearer holder ran these checks. A compromised Lobby/device is outside
 this native trust guarantee. Do not add a client `packageVerified:true` claim.
 
-**Required future HTTP change.** Existing `POST /v1/handoff/create` remains
+**Native HTTP extension.** Existing `POST /v1/handoff/create` remains
 unchanged for legacy explicit handoffs. Reverse login requires an additional
 optional `androidLogin` request object `{protocolVersion:1,registrationVersion}`,
 allowed only with `purpose:"auth"`, plus `payload:{loginState:<state>}` and one

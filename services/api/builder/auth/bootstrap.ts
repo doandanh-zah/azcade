@@ -626,7 +626,10 @@ export async function createBuilderRuntime(
         ) {
           const candidateHash = await sha256Bytes(token)
           if (constantTimeEqual(candidateHash, demoCodeHash)) {
-            return { adminId: demoIdentityId, roles: ['Reviewer', 'Publisher'] }
+            return {
+              adminId: demoIdentityId,
+              roles: ['Reviewer', 'Publisher'],
+            }
           }
         }
         const verified = await verifyAdminJwt(token, adminHmacKey)
@@ -772,6 +775,7 @@ export async function createBuilderRuntime(
         enabled: true,
         repository: sdkRepo,
         sdkTokenSecret,
+        nativeLoginEnabled: read('SDK_NATIVE_LOGIN_ENABLED') === 'true',
         verifyPlayerToken: async (token: string) => {
           const session = await activePlayerAuth.session(token)
           return { wallet: session.wallet, sgtMint: session.sgtMint }

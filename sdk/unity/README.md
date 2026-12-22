@@ -44,7 +44,7 @@ AZCADE > Create Manager Prefab and Sample creates one integration kit without ov
 
 ## Gated native bridge source
 
-The Android library and internal C# candidate-channel adapter implement the #423 explicit pinned Lobby Activity Result direction. This source is intentionally disconnected from public LoginAsync. A received candidate cannot install a session: the future integration must exchange it, compare state/version and perform the authenticated current registration and own-certificate check. Backend registry/version enforcement, FE Lobby Activity, reviewed trust bundle, named package visibility and device acceptance are still required. No pin or debug bypass is supplied.
+The Android library and internal C# candidate-channel adapter implement the #423 explicit pinned Lobby Activity Result direction. This source is intentionally disconnected from public LoginAsync. A received candidate cannot install a session: the future integration must exchange it, compare state/version and perform the authenticated current registration and own-certificate check. Backend registry/version enforcement is live in dev api v36 with native login explicitly OFF. FE Lobby Activity, actual game/Lobby signing evidence, operator provisioning, reviewed trust bundle, named package visibility and device acceptance are still required. No pin or debug bypass is supplied.
 
 Pending requests live in a process coordinator. A recreated Activity retains the same attempt ID and OS result channel. A fresh process has no pending request; cancel/expiry invalidates it; late or duplicate results cannot replace the candidate. These are source behaviors, not measured Android lifecycle results. Android API 26+ is required by the bridge's java.time parsing.
 
