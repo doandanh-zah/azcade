@@ -24,7 +24,7 @@
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
 | M2-SDK-01 | SDK | P0 | IN_PROGRESS | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Scaffold #391; Unity and device validation pending |
-| M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
+| M2-SDK-02 | SDK | P0 | IN_PROGRESS | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Core exchange #424 per merged #398; native Login and SKU commerce remain unavailable |
 | M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
 | M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372; live player AZC summary follow-up #383; SDK runtime contract #390/#398, reverse-login FE/native prerequisites remain; reverse-login registration/result transport proposal #422 pending FE/SDK agreement |
 | M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376; #390/#398 define game-only Phase 2 boundary, SKU purchase/ownership deferred pending separate approved contract |
