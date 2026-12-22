@@ -41,3 +41,11 @@ AZCADE > Seeker Preflight checks target, IL2CPP/ARM64, config, linker registrati
 AZCADE > Mock Simulator exercises synthetic manual exchange and SGT/non-SGT/cap/rejected round results. It does not simulate a working native LoginAsync or SKU purchase and never contacts the API. Sample amounts are illustrative fixtures.
 
 AZCADE > Create Manager Prefab and Sample creates one integration kit without overwriting existing assets. Configure its Resources/AzcadeConfig then add its manager prefab to the starting scene. Export Integration Kit exports only an unconfigured kit into the host Assets folder. The recipient must install the same reviewed UPM package separately. See llms-sdk.txt for the concise integration guide. Chill Night integration and timing remain unverified.
+
+## Gated native bridge source
+
+The Android library and internal C# candidate-channel adapter implement the #423 explicit pinned Lobby Activity Result direction. This source is intentionally disconnected from public LoginAsync. A received candidate cannot install a session: the future integration must exchange it, compare state/version and perform the authenticated current registration and own-certificate check. Backend registry/version enforcement, FE Lobby Activity, reviewed trust bundle, named package visibility and device acceptance are still required. No pin or debug bypass is supplied.
+
+Pending requests live in a process coordinator. A recreated Activity retains the same attempt ID and OS result channel. A fresh process has no pending request; cancel/expiry invalidates it; late or duplicate results cannot replace the candidate. These are source behaviors, not measured Android lifecycle results. Android API 26+ is required by the bridge's java.time parsing.
+
+Executed: javac compilation against Android API 36 plus pure PendingLogin assertions, see Tests~/Native/README.md. Not executed: Unity import/compilation, EditMode, Gradle/IL2CPP ARM64, actual Activity lifecycle or Seeker tests. Public LoginAsync remains LOGIN_HANDOFF_UNAVAILABLE.
