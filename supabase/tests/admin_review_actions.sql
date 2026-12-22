@@ -55,8 +55,8 @@ insert into azcade_builder.revisions(id, game_id, metadata, review_state, submit
     '20000000-0000-4000-8000-000000000361',
     '10000000-0000-4000-8000-000000000361',
     '{"name":"Ready Game","description":"Synthetic","maker":"Studio Test","category":"puzzle","themeKey":"cometCourier","icon":{"kind":"url","url":"https://example.invalid/i.png"},"keyArt":{"kind":"url","url":"https://example.invalid/k.png"},"screenshots":[{"kind":"url","url":"https://example.invalid/s.png"}]}'::jsonb,
-    'inReview',
-    clock_timestamp()
+    'draft',
+    null
   ),
   (
     '20000000-0000-4000-8000-000000000362',
@@ -102,6 +102,10 @@ insert into azcade_builder.r2_artifacts(
     null
   );
 
+-- Explicit synthetic binding precedes immutable submission.
+update azcade_builder.revisions set r2_artifact_id='30000000-0000-4000-8000-000000000361',
+  review_state='inReview',submitted_at=clock_timestamp()
+where id='20000000-0000-4000-8000-000000000361';
 set local role service_role;
 
 -- 2a. Inactive and roleless admins are denied on list_review_queue and mutations.

@@ -2,11 +2,17 @@ import type { Context, Hono } from 'hono'
 import { AuthError } from '../auth/core.ts'
 import type { BuilderHttpOptions, BuilderRuntime } from '../auth/routes.ts'
 import { idempotencyKey, ModelError } from './model.ts'
-import { type createRevisionRepository, RepositoryError } from './postgres.ts'
+import {
+  type createRevisionRepository,
+  RepositoryError,
+  type VerifiedRevisionActor,
+} from './postgres.ts'
 
 export type RevisionHttpOptions =
-  & Pick<BuilderHttpOptions, 'enabled' | 'portalOrigin' | 'auth'>
+  & Pick<BuilderHttpOptions, 'enabled' | 'portalOrigin'>
   & {
+    auth?: BuilderHttpOptions['auth']
+    authenticate?: (token: string) => Promise<VerifiedRevisionActor>
     repository: ReturnType<typeof createRevisionRepository>
   }
 type Status = 400 | 401 | 403 | 404 | 409 | 413 | 500 | 503
@@ -72,7 +78,8 @@ export function installRevisionRoutes(
       c.header('Vary', 'Origin')
       let ready = false
       try {
-        ready = options?.enabled === true && !!options.auth &&
+        ready = options?.enabled === true &&
+          (!!options.auth || !!options.authenticate) &&
           !!options.repository &&
           new URL(options.portalOrigin).protocol === 'https:' &&
           new URL(options.portalOrigin).origin === options.portalOrigin
@@ -118,6 +125,7 @@ export function installRevisionRoutes(
     ['GET', '/v1/dev/games/:id', 'detail'],
     ['GET', '/v1/dev/games/:id/revisions', 'history'],
     ['POST', '/v1/dev/games/:id/revisions', 'successor'],
+    ['POST', '/v1/dev/games/:id/submit', 'submit'],
     ['GET', '/v1/dev/games/:id/revisions/:revisionId', 'revision'],
     ['PATCH', '/v1/dev/games/:id/revisions/:revisionId', 'patch'],
     ['GET', '/v1/dev/games/:id/revisions/:revisionId/review', 'review'],
@@ -134,16 +142,21 @@ export function installRevisionRoutes(
           return failure(c, 'UNAUTHORIZED', 401)
         }
         const token = authorization.slice(7)
-        const session = await options.auth.session(token)
-        const digest = await crypto.subtle.digest(
-          'SHA-256',
-          new TextEncoder().encode(token),
-        )
-        const actor = {
-          session,
-          tokenHash: [...new Uint8Array(digest)].map((b) =>
-            b.toString(16).padStart(2, '0')
-          ).join(''),
+        let actor: VerifiedRevisionActor
+        if (options.authenticate) {
+          actor = await options.authenticate(token)
+        } else {
+          const session = await options.auth!.session(token)
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            new TextEncoder().encode(token),
+          )
+          actor = {
+            session,
+            tokenHash: [...new Uint8Array(digest)].map((b) =>
+              b.toString(16).padStart(2, '0')
+            ).join(''),
+          }
         }
         const id = c.req.param('id')
         const revisionId = c.req.param('revisionId')
@@ -175,19 +188,30 @@ export function installRevisionRoutes(
         } else {
           const key = idempotencyKey(c.req.header('Idempotency-Key'))
           const input = await body(c.req.raw)
-          if (operation === 'successor') {
+          if (operation === 'successor' || operation === 'submit') {
+            const field = operation === 'submit'
+              ? 'revisionId'
+              : 'baseRevisionId'
             if (
               !input || typeof input !== 'object' || Array.isArray(input) ||
-              Object.keys(input).length !== 1 || !('baseRevisionId' in input)
+              Object.keys(input).length !== 1 || !(field in input)
             ) {
               throw new ModelError('BAD_REQUEST')
             }
-            uuid(input.baseRevisionId)
+            uuid((input as Record<string, unknown>)[field])
           }
           result = operation === 'create'
             ? await repository.createGame(actor, key, input)
             : operation === 'successor'
             ? await repository.createRevision(actor, id!, key, input)
+            : operation === 'submit'
+            ? await repository.submit(
+              actor,
+              id!,
+              key,
+              input,
+              c.req.header('If-Match'),
+            )
             : await repository.patch(
               actor,
               id!,

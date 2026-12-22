@@ -116,6 +116,526 @@ Anti-cheat and anti-Sybil rules for `POST /v1/sdk/rounds/submit`:
    - Non-SGT wallets (`sgtMint: null`) can play and complete rounds (`200 {status: "confirmed", ...}`), earn `0 $AZC` (`requested: 0, awarded: 0, capReached: false, seekerVerified: false`), and write zero rows to `azcade_sdk.azc_ledger`.
    - Verified SGT wallets (`sgtMint !== null`) lock `azcade_sdk.azc_daily_totals (sgt_mint, utc_day)` `FOR UPDATE`, clamp `awarded = min(azcReward, max(0, dailyCap - earnedToday))`, append positive awards to `azcade_sdk.azc_ledger`, and return `200 {status: "confirmed", sessionId, grant: {requested, awarded, capReached, seekerVerified, azc: {balance, earnedToday, dailyCap}}}` or `429 {error: {code: "AZC_CAP_REACHED", message}, sessionId, azc: {balance, earnedToday, dailyCap}}` when remaining daily allowance is `0`.
 
+### Unity SDK v1 public contract (#390 / #398)
+
+This client contract becomes normative when #398 merges. It does not establish
+reverse-login implementation, commerce, Unity compilation or device acceptance.
+The reverse-login design has frontend agreement; its implementation gates remain.
+Existing Phase 2 HTTP routes above remain implemented; Lobby/native behavior below remains
+unimplemented. Resolve `needs-spec` only for the merged exchange/rounds contract;
+track reverse-login trust/delivery and commerce dependencies separately. Scaffold
+#391 does not satisfy runtime acceptance.
+
+#### Public C# surface and availability
+
+All asynchronous methods return `Task<T>` and accept a final optional
+`CancellationToken cancellationToken = default`. Names below are normative for
+this contract upon merge. No method accepts a private key, seed phrase or player signing secret.
+
+| Public method/model | Contract upon merge | Availability/dependency |
+|---|---|---|
+| `Task<SdkIdentity> AcceptHandoffAsync(string code, CancellationToken)` | Exchange a Lobby-issued auth code using configured `X-Game-Key`; validate purpose and game context before installing credentials. | Implement against existing exchange route after spec merge and SDK scaffold dependency. |
+| `Task<SdkIdentity> LoginAsync(CancellationToken)` | Reverse game -> Lobby -> game flow below. | Blocked on FE/native routing and registered return binding. Until delivered, fault with `AzcadeNotSupportedException` (`LOGIN_HANDOFF_UNAVAILABLE`), never fake login. |
+| `Task<RoundSession> StartRoundAsync(CancellationToken)` | Configured game; authenticated start; retain nonce privately. | Implement independently of reverse login and commerce using accepted handoff identity. |
+| `Task<RoundResult> SubmitRoundAsync(string roundId, RoundSubmission submission, CancellationToken)` | Explicit submission model; SDK attaches frozen nonce/duration. | Replaces ambiguous `(roundId, object evidence)` signature. |
+| `RoundSubmission` | Required `RoundOutcome Outcome`, `long Score`, `object Evidence` (explicit null allowed). No defaults for outcome/score. | Serialize evidence as JSON as specified below. |
+| `RoundOutcome` | `Win`, `Loss`, `Complete`, serialized `win`, `loss`, `complete`. | Supplied by game from actual gameplay, never inferred from evidence. |
+| `RoundSession` | Read-only `string RoundId` (wire sessionId), `string GameId`, `DateTimeOffset StartedAt`, `DateTimeOffset ExpiresAt`. | Never expose nonce or bearer token. |
+| `SdkIdentity` | Read-only `string Wallet`, nullable `string SgtMint`, `bool SeekerVerified`. | SDK token remains internal memory only. |
+| `RoundResult` | `RoundStatus Status` (`Confirmed`, `Rejected`, `CapReached`), `string RoundId`, nullable `AzcGrant Grant`, nullable `AzcSummary Azc`. | Grant only on confirmed; summary on cap response; no transaction signature or pending-onchain status in Phase 2. |
+| `AzcSummary`, `AzcGrant` | Summary: integer `Balance`, `EarnedToday`, `DailyCap`; grant: integer `Requested`, `Awarded`, booleans `CapReached`, `SeekerVerified`, `AzcSummary Azc`. | Use `long` for integer amounts and validate nonnegative JS-safe integers; do not infer missing values. |
+| `Task<PurchaseResult> PurchaseAsync(string itemId, CancellationToken)` | Reserved compatibility surface; always fault with `AzcadeNotSupportedException` (`SKU_PURCHASE_UNAVAILABLE`). | Deferred pending a separately approved SKU and receipt contract. No call to game quote using itemId. |
+| `Task<bool> HasOwnedAsync(string itemId, CancellationToken)` | Reserved compatibility surface; always fault with `AzcadeNotSupportedException` (`SKU_OWNERSHIP_UNAVAILABLE`). | Deferred; never return false on unsupported/query failure. |
+
+`PurchaseResult` is reserved, with no constructible success value until a future
+receipt contract is approved. Unsupported calls perform no network request or
+wallet launch. Check cancellation first and surface `OperationCanceledException`
+when already cancelled. `AzcadeApiException` carries HTTP status and server error
+code for other failures; `AzcadeTransportException` means result unknown after a
+request may have been sent. Neither is an entitlement or a terminal rejection.
+
+#### Login and handoff lifecycle
+
+Current generated default URI is `azcade://handoff?code=...&game=...&purpose=...`,
+while scaffold #391 registers `azcade-game://<slug>`. This mismatch is an explicit
+BE/FE/native delivery dependency; neither default alone establishes working
+Lobby-to-game launch. Resolve delivery in a separately tested implementation.
+
+**Existing HTTP direction, native delivery pending:** Lobby authenticates with MWA/SIWS, calls
+`POST /v1/handoff/create` with its Player bearer and configured game identifier,
+and receives a code for delivery to that game. Actual trusted native delivery is
+not implemented by these HTTP routes. Exchange uses only the public game
+key. The code TTL defaults to 120 seconds; SDK bearer lifetime defaults to 3600
+seconds. These are server configuration defaults, not a client renewal promise.
+There is no refresh endpoint. Never persist SDK credentials or place bearer tokens
+in URLs, PlayerPrefs, logs or analytics; expiration requires a new handoff.
+
+`AcceptHandoffAsync` accepts only `purpose:"auth"`. Configure a single game ID/slug
+and use its `X-Game-Key` on exchange and every round request; server binding is
+authoritative. A caller supplying an auth code is explicitly accepting Lobby login
+initiation; do not auto-install a token from an arbitrary URI or checkout handoff.
+Concurrent duplicate deliveries of the same code share one in-flight exchange;
+after success ignore repeated delivery in that process. A lost exchange response
+is **not** safely retryable as a successful login: the one-use code may already be
+consumed. Request a new handoff; do not return an old identity as this attempt's success.
+
+**Proposed reverse route, not implemented:** `azcade://sdk/login?gameId=<uuid>&state=<state>`.
+The game generates 32 random bytes encoded as 64 lowercase hex characters for
+`state`, retains one pending request in memory and rejects a second concurrent
+`LoginAsync` with `LOGIN_IN_PROGRESS`. Route contains no arbitrary callback URL,
+wallet, bearer or client-selected account. Lobby resolves game ID to an approved
+registered package/return intent, not caller input. A server-owned registration
+of package, signing-certificate identity and allowed return destination must be
+specified/implemented before enabling this route; current game lookup/public key
+alone does not prove the calling Android app identity.
+
+Lobby must present the game identity and obtain user confirmation, authenticate
+or revalidate its Player session, then call existing create with
+`{gameId,purpose:"auth",payload:{loginState:state}}`. Return is an explicit Android
+intent addressed to the registered game package, carrying the returned code,
+game slug and purpose. Existing generated `deepLinkUri` is not proof of safe
+routing and must not be blindly launched as an arbitrary custom-scheme callback.
+No return is sent to a caller-provided URI. FE/native integration must verify the
+Lobby package/signing identity and Android intent delivery binding; if that trust
+cannot be established, leave reverse login unavailable pending an approved app-link
+or native protocol. Custom schemes alone do not prevent interception.
+
+The game handles both cold-start initial URI and warm-start callbacks through one
+handler. A live pending state is required for reverse login. Exchange only once,
+then require `purpose == "auth"` and `payload.loginState` equal to the pending
+state before installing the token or resolving success. A mismatch discards the
+response and fails `LOGIN_CALLBACK_MISMATCH`. A process restart loses the pending
+state/token and requires a fresh attempt; a cold-start unsolicited callback does
+not silently sign in. The separate explicit `AcceptHandoffAsync` path remains
+available for a deliberate Lobby-initiated launch.
+
+Proposed local login timeout: 120 seconds from launch on a monotonic clock,
+including background time, bounded also by server code expiry once known. This
+is a UX deadline, not an extension of server TTL. Cancellation/timeout clears
+pending state and ignores later callbacks (`OperationCanceledException` or
+`AzcadeLoginTimeoutException`). Cancellation cannot revoke an already-consumed
+server code. Duplicate/wrong-game/expired/replayed exchange returns `401 UNAUTHORIZED`;
+stop and start fresh. An invalid callback cannot produce a successful identity.
+The route, confirmation UI, Android trust registration and cold/warm device tests
+are FE/native prerequisites; they are not unlocked by this docs PR alone.
+
+#### Android login registration and result transport v1 (#422, proposal)
+
+This addendum is **not implemented** and needs FE/SDK agreement before merge.
+It selects an Android Activity Result transport for reverse login, rather than
+an exported URI callback. For native reverse login this transport replaces the
+generic initial-URI/warm-URI delivery wording above; state lifecycle rules remain. It does not enable `LoginAsync`, change the existing
+HTTP surface, or block the accepted explicit AcceptHandoff/typed-round subset.
+The entry URI remains `azcade://sdk/login?gameId=<uuid>&state=<64-lowercase-hex>`;
+opening that URI with ordinary `Linking.openURL` is intentionally insufficient.
+
+**Authoritative registration.** Proposed server-private registration record:
+`{gameId, registrationVersion, status, displayName, androidPackageName,
+androidSigningCertificateSha256, callerActivityClass, callbackTransport,
+callbackDataUri, publishedRevisionId, evidenceRevisionId, evidenceApkSha256, verifiedAt}`.
+Version is a positive safe integer, status is `active|revoked`, certificate and
+APK digests are lowercase 64-hex strings; the game must be currently published.
+For v1 `callerActivityClass` is `com.azcade.sdk.LoginBridgeActivity`,
+`callbackTransport` is `activity-result-v1`, and `callbackDataUri` is exactly
+`azcade-game://<registered game slug>/login-result`. Package/component names,
+slug and display name are read from registration, never from caller overrides.
+No wildcard package, certificate, host or redirect destination is permitted.
+
+An operator using a separately authorized service-role provisioning procedure
+creates or revokes registrations; no Builder/self-service write endpoint is
+introduced. Operator evidence must identify the exact immutable approved APK,
+its package, and the current certificate independently extracted and verified
+with the approved Android signing toolchain. Declared R2 metadata, an uploaded
+SHA claim, or Admin review alone is not certificate verification. The provisioning
+implementation, audit retention and least-privilege role remain delivery tasks;
+no activation is allowed until they exist. Every change increments version,
+retains audit history and invalidates older pending login attempts. Certificate
+rotation, multiple simultaneous signers, shared-UID apps and package migration
+are unsupported in v1: revoke and require a newly reviewed registration and SDK
+trust configuration instead of accepting old/new signers implicitly.
+
+The SDK release also needs a reviewed, environment-specific **Lobby trust bundle**
+`{protocolVersion:1, packageName, activityClass, signingCertificateSha256}`.
+No real Lobby certificate digest is established by this spec. Native builds
+without a provisioned bundle fail `LOGIN_HANDOFF_UNAVAILABLE`; never learn pins
+from a callback, query parameter or an unverified installed app. Debug and release
+certificates require separate reviewed bundles; there is no debug bypass.
+
+**Publication invalidation.** Active registration binds the exact current live
+`publishedRevisionId` and verified immutable APK hash, not merely a game/slug.
+Unpublish/withdraw, or any successful switch of the active published revision or
+APK, atomically invalidates that registration and increments a durable per-game
+registration generation. Draft creation, review and failed replacement do not
+change the live pointer and do not invalidate it. Keep a monotonic generation
+or tombstone even when there is no active registration; never reset/reuse a
+version on deletion, republish or restoration. Republishing the same revision
+or identical APK bytes cannot resurrect old handoff codes or native-bound tokens.
+An idempotent retry of the same publication/Unpublish operation reuses its stored
+result/generation; it is not another transition. Unpublish while already unpublished
+without a new live-pointer transition does not advance the generation. Each real
+live-pointer removal or switch advances it exactly once. These invalidations apply
+to native-bound handoffs/tokens only, preserving legacy/manual token semantics below.
+Reactivation requires fresh verified registration against the new live pointer
+and a strictly newer generation. Existing publication audit/history and download
+URL lifetime semantics remain unchanged; this revokes native login authority,
+not previously downloaded APKs or already committed awards.
+
+**Proposed authenticated read, not an existing endpoint:**
+`GET /v1/sdk/android-registration/:gameId`, no request body/query. Lobby uses
+Player Bearer; game uses SDK Bearer plus `X-Game-Key`, and may read only its bound
+game. Player caller receives only the named published game's active registration,
+not an enumeration. Response `200` is the registration object above with
+`status:"active"`; omit internal operator identity and audit material. Set
+`Cache-Control: no-store`. `401 UNAUTHORIZED` for invalid/missing credentials,
+`403 FORBIDDEN` for cross-game SDK access, `404 NOT_FOUND` for absent, revoked or
+unpublished registration, `503 SDK_NOT_CONFIGURED` while disabled/unprovisioned,
+and sanitized `500 INTERNAL` for lookup uncertainty. Never fall back to catalog
+metadata, a cached active record or the current custom-scheme URI after a failure.
+
+**Native request.** The game launches its own non-exported, `standard` launch-mode bridge Activity;
+Unity and bridge keep pending state/deadline in process memory only. The bridge
+verifies the installed Lobby package and exact explicit Activity against its
+pinned trust bundle using `PackageManager.GET_SIGNING_CERTIFICATES` and
+`SigningInfo.apkContentsSigners`: require exactly one current signer whose
+SHA-256 digest equals the pin. Signing history alone is insufficient. Package
+visibility configuration must use named packages/components, not broad queries;
+visibility/lookup failure fails closed. Recheck pins before dispatch and result
+acceptance. The SDK starts that **explicit ComponentName**, for a result, with:
+
+| Field | Exact v1 request |
+|---|---|
+| action | `com.azcade.lobby.action.SDK_LOGIN_V1` |
+| component | Provisioned Lobby package/activity from the SDK trust bundle |
+| data | Agreed `azcade://sdk/login?gameId=<uuid>&state=<64hex>` URI |
+| extras | None; reject routing/identity/returnUrl overrides |
+| flags | No NEW_TASK, CLEAR_TOP, FORWARD_RESULT or task-reuse flags |
+
+Lobby login Activity is a dedicated exported `standard` launch-mode Activity,
+not a generic JS deep-link handler or singleTask re-entry path. Its native bridge
+captures `getCallingActivity()` and `getCallingPackage()` before any asynchronous
+UI work; both must be non-null and mutually consistent. No result-expecting
+caller means reject without authenticating or creating a handoff. Caller activity
+must exactly match the registered package plus bridge class. Fetch registration
+using the revalidated Player session, compare the installed caller's **current**
+single certificate to the registered digest, and reject shared UID, ambiguity,
+missing package or any mismatch. Do not trust extras, referrer, URI claims or
+`getLaunchedFromPackage` as substitutes for this result-caller relationship.
+
+The Lobby shows the registered display name and package for user confirmation
+before creating a handoff. It re-reads active registration and rechecks caller
+identity immediately before creating/returning the code. This authenticates the
+installed caller locally; it is not remote APK attestation or server proof that
+an arbitrary bearer holder ran these checks. A compromised Lobby/device is outside
+this native trust guarantee. Do not add a client `packageVerified:true` claim.
+
+**Required future HTTP change.** Existing `POST /v1/handoff/create` remains
+unchanged for legacy explicit handoffs. Reverse login requires an additional
+optional `androidLogin` request object `{protocolVersion:1,registrationVersion}`,
+allowed only with `purpose:"auth"`, plus `payload:{loginState:<state>}` and one
+game selector. Server requires exact object keys, active matching registration
+version and a valid state, then stores registration version with that handoff.
+No package, certificate or callback URL override is accepted. A stale/revoked
+registration returns `409 LOGIN_REGISTRATION_CHANGED` and creates no code.
+Presence is determined by an own `androidLogin` property, not its truthiness.
+After existing configuration/authentication gates and JSON/body-size validation,
+any present null, array, non-object, missing/unknown key, wrong JSON type,
+`protocolVersion` other than integer 1, or `registrationVersion` other than a
+positive JS-safe integer returns `400 BAD_REQUEST`. With `androidLogin` present,
+`purpose` must equal `auth` and `payload.loginState` must be a string of exactly
+64 lowercase hex characters; missing, uppercase, malformed or wrongly typed
+state/purpose returns the same `400 BAD_REQUEST`. No malformed present value
+falls back to legacy create. Only absence selects existing legacy semantics.
+Schema-valid input then checks the active registration/live publication binding:
+missing, revoked, unpublished or stale registration version returns
+`409 LOGIN_REGISTRATION_CHANGED`, distinct from unsupported protocol version
+(`400 BAD_REQUEST`). No rejected create issues/stores a code. Disabled config
+returns `503 SDK_NOT_CONFIGURED` first; invalid Player auth returns `401 UNAUTHORIZED`
+before body validation. Database uncertainty remains sanitized `500 INTERNAL`.
+These native-create errors do not change registration-read `404` semantics below.
+
+The corresponding exchange must atomically recheck the same active registration
+version before consuming, return `401 UNAUTHORIZED` if invalidated, and include
+`androidLogin:{protocolVersion:1,registrationVersion}` only for these bound codes.
+Legacy exchange shape/behavior is unchanged when the optional object is absent.
+Native-flow SDK tokens additionally carry internal registration version binding.
+Every future SDK-token-authenticated operation, including registration reads and
+round start/submit (including identical replay), must re-read active matching
+registration and exact live publication binding before proceeding;
+revocation/version/publication change invalidates these tokens with `401 UNAUTHORIZED`. DB
+uncertainty returns sanitized `500 INTERNAL`; disabled native registration support
+returns `503 SDK_NOT_CONFIGURED`, not legacy-token acceptance. Never silently downgrade a native
+token to legacy validation. Tokens already issued by legacy/manual exchange have
+no registration binding and retain existing semantics; registry revocation does
+not retrospectively revoke them. Enabling native login requires this distinction
+and enforcement across all SDK-token consumers, not only at exchange.
+Future runtime must serialize registration revoke/version updates with native
+create/exchange and round start/submit plus award (including stored-result replay)
+using the same transaction ordering: lock the stable game identity row first,
+then any revision/artifact rows required by the operation in the established
+game -> revision -> artifact order, then its registration row when present, and
+then round/daily-ledger rows if required. Native round integration must acquire
+the game/registration locks before its round/award locks; never add a reverse
+registration-to-game or round-to-game path. Audit all participating mutation
+functions against this common order during runtime integration. Every live publication mutation uses
+that same ordering and commits its pointer change plus generation invalidation
+atomically. This also serializes first registration and tombstone cases. If revocation
+commits first, the operation rejects. An operation that acquires and validates
+registration first may commit as ordered before revocation; revocation does not
+cancel an already committed award. Read-only checks use the current statement or
+transaction snapshot and do not promise revocation of bytes already returned.
+For authenticated reads, a native-bound token invalidated by registration change
+returns `401 UNAUTHORIZED` before target lookup; a valid Player token querying an
+absent/revoked target receives `404 NOT_FOUND`. Global disable remains
+`503 SDK_NOT_CONFIGURED`, and database uncertainty remains sanitized `500 INTERNAL`.
+This needs a separate reviewed migration/runtime PR; current arbitrary handoff
+payload does not implement the server version binding. Lobby cannot enable the
+new transport using the old create/exchange behavior.
+
+**Result and canonical return.** Lobby does not launch a separate game Activity.
+It uses `setResult(RESULT_OK, resultIntent)` and finishes, returning through the
+OS-held original result-caller channel. The result Intent carries the registered
+package/component as consistency fields, action
+`com.azcade.sdk.action.LOGIN_RESULT_V1`, data equal to registered
+`azcade-game://<slug>/login-result` with **no query/fragment**, and exactly these
+extras: `protocolVersion` (int 1), `gameId` (UUID string), `state` (64-hex string),
+`purpose` (string `auth`), `registrationVersion` (positive long), `code` (64-hex),
+`expiresAt` (ISO timestamp). These strings are protocol claims, not authentication.
+Source trust comes from the result of the explicitly launched, pinned Lobby
+Activity tied to this live request, not from result Intent package/extras alone.
+No bearer, player wallet, signing material or evidence is placed in the result.
+No permission grants, ClipData, file URI or nested Intent is allowed.
+
+This is an explicit result Intent delivered to the original registered caller,
+not `startActivity(callbackUri)` or a second explicit launch. It intentionally
+refines #398's generic return-Intent wording and requires FE/SDK agreement.
+The `azcade-game` URI is canonical **result data**, not a new exported callback
+filter; scaffold's existing discovery filter is not a login receiver. Ignore
+`azcade://handoff` generated by legacy HTTP create for this transport. Never
+rewrite and launch that legacy URI, use an implicit scheme resolver, or fall
+back to an unsolicited deep link when a result channel is absent. Existing
+Lobby-initiated explicit AcceptHandoff delivery remains a separate unimplemented
+native path; this spec does not silently claim that direction works.
+
+On result, SDK verifies pending request identity, pinned Lobby again, result code,
+action/data/exact extras, state/game/purpose and monotonic deadline before exchange.
+Keep the returned SDK token tentative and private until exchange's purpose/state
+and androidLogin version match; use that tentative bearer for the authenticated
+registration read, compare current active registration/version/package and own
+current certificate, then install the session. Any error discards credentials.
+No successful result from either URI fields or an exchange alone may bypass this
+final registration check. No arbitrary caller-supplied code auto-signs in.
+
+Cancel/back in Lobby returns `RESULT_CANCELED` without data/code. Failure returns
+`RESULT_FIRST_USER` with action `com.azcade.sdk.action.LOGIN_RESULT_V1` and only
+`protocolVersion`, `gameId`, `state`, `errorCode` (one of
+`LOGIN_UNAVAILABLE|LOGIN_REGISTRATION_CHANGED|LOGIN_AUTH_FAILED`). The SDK treats
+errors as local protocol failures, never identity success. Untrusted/malformed
+results fail `LOGIN_CALLBACK_MISMATCH`; do not exchange their code. Generic URI
+entry without a valid caller must not disclose a code or send an error to an
+arbitrary destination.
+
+The #398 120-second monotonic local deadline includes background time. Cancellation
+or timeout invalidates local pending state immediately; it does not revoke a code
+already issued. Late/duplicate results are ignored, codes are exchanged at most
+once, and an uncertain exchange needs a fresh login. Activity recreation must
+register the result callback consistently; process death loses pending state and
+requires restart, even if Android restores/delivers a result. Cold Lobby launch
+is supported only from a live game request; a cold unsolicited game callback
+cannot sign in. Do not persist state/token/nonce to simulate process recovery.
+
+Before enabling, split delivery into BE registration/provisioning + read/versioned
+handoff, FE dedicated native login Activity/consent/result bridge, and SDK bridge,
+trust configuration and typed result validation. FE and SDK must explicitly agree
+this result-channel refinement. Require independent review and a Seeker matrix:
+cold/warm Lobby, game Activity recreation/process death, wrong state/game/package/
+certificate/component, null caller, forged URI/referrer/result, duplicate/expired/
+replayed code, revoked/version-changed registration, cancellation/timeout and late
+callback. Compile/EditMode/IL2CPP ARM64/merged-manifest checks remain required.
+Future backend tests must race Unpublish/replacement/registration revocation
+against create, exchange, start and submit/award, including identical-result
+replay. Assert both commit orders, atomic rollback, monotonic tombstones and
+republish of the same APK rejecting all old codes/native tokens; fresh verified
+registration must work only at its newer generation. Table-driven create tests
+cover every malformed-present variant, unsupported protocol vs stale registration,
+configuration/auth precedence and zero code issuance/consumption on failure.
+Exchange after invalidation returns `401` without consuming the code; a later
+republish cannot make that code valid again. These are required tests for future
+runtime work, not tests executed by this docs-only PR.
+No test result, certificate pin or native support is asserted by this proposal.
+
+Android basis: [Activity caller/result APIs](https://developer.android.com/reference/android/app/Activity#getCallingPackage()),
+[Activity Result lifecycle](https://developer.android.com/training/basics/intents/result),
+[PackageManager signing checks](https://developer.android.com/reference/android/content/pm/PackageManager#hasSigningCertificate(java.lang.String,%20byte[],%20int))
+and [SigningInfo current signers](https://developer.android.com/reference/android/content/pm/SigningInfo#getApkContentsSigners()).
+`getReferrer()` is explicitly not a security feature; `hasSigningCertificate`
+includes signing history, so v1 uses current signer inspection instead.
+
+#### Submission timing, evidence and retry policy
+
+Start succeeds only after `201`. SDK keeps `(sessionId, nonce, identity, gameId)`
+in private memory; nonce is exactly the returned 32-hex string. Measure active
+elapsed gameplay with a monotonic clock starting when successful start is delivered
+to the game, never with wall-clock timestamps. Accumulate only while the application
+is focused and not paused; a unified active/inactive state prevents double subtraction
+when pause and focus callbacks overlap. Stop timing at the first submit attempt,
+floor milliseconds, require `0 <= durationMs <= 2147483647`. No caller-supplied or
+fabricated duration. Backend still checks its own elapsed time, minimum and expiry;
+the SDK timing is a claim and is not anti-cheat proof. Process death loses the round;
+no restart recovery or fabricated continuation. A game that needs play after terminal
+submit must start a new round.
+
+Score must be an explicit nonnegative integer <= 9007199254740991, not a C# long
+outside the JS-safe range. Evidence may be any finite JSON value (including null),
+with no undefined, NaN, Infinity, circular references or implicit Unity-object
+serialization. Require caller-owned DTOs/JSON values; reject ambiguous serialization
+locally. Evidence is not an envelope for outcome/score. The server checks
+`UTF8(JSON.stringify(parsedEvidence)).Length <= 4096` for non-null evidence;
+this includes JSON quotes, keys, escapes and multibyte text, **not** the entire
+submission object. Null is allowed. SDK must emit compact, finite JSON and apply
+an equivalent conservative preflight byte check; server parsing/reserialization
+is authoritative at the boundary. In addition, the current SQL function checks
+`octet_length(evidence::text) <= 4096` after JSONB normalization, which can add
+spaces/escaping; both checks must pass. The total HTTP body limit is separately 16,384 UTF-8 bytes
+(`MAX_REQUEST_BODY_BYTES`); larger bodies return `413 PAYLOAD_TOO_LARGE`.
+A compact 4096-byte value is therefore not guaranteed accepted. Until a separate
+backend normalization change is agreed, the SDK must report `BAD_REQUEST` from
+either boundary without claiming an exact usable payload capacity.
+Do not claim arbitrary evidence is independently
+verified gameplay: current Phase 2 checks are shape/size, duration, replay and cap.
+
+On first submit, snapshot outcome, score, evidence JSON, private nonce and measured
+duration into an immutable internal envelope. Mutating the caller's evidence later
+must not alter retries. A subsequent call for that round with different supplied
+submission data fails locally with `InvalidOperationException`; never silently
+ignore new arguments. An identical retry reuses the frozen envelope.
+Retry the same session and frozen envelope, never recompute
+duration, invent a nonce, start a replacement round or award locally after uncertainty.
+Backend compares parsed JSONB evidence (object order is not significant), outcome,
+score and duration; a conflicting retry returns `422 SESSION_REJECTED`.
+Identical replay retains the original terminal status and award; its AZC summary
+is a current query at replay time, not a guaranteed original balance snapshot.
+
+| Response | SDK result/action |
+|---|---|
+| `200 status:"confirmed"` | `Confirmed`, copy server grant; non-SGT may legitimately receive zero. No automatic retry. |
+| `422 SESSION_REJECTED` | `Rejected`, terminal, no automatic retry or award. |
+| `429 AZC_CAP_REACHED` | `CapReached` with server AZC summary, terminal for this submitted round; do not retry after midnight to seek another award. |
+| `429 RATE_LIMITED` on start | API exception, no automatic start retry; caller waits and makes a deliberate new attempt. No fixed hourly reset timestamp is promised. |
+| `400`, `401`, `403`, `404`, `413 PAYLOAD_TOO_LARGE`, `503` | `AzcadeApiException`, no automatic retry. Fix payload/config, obtain fresh auth or report missing session; do not turn into rejection/false/success. |
+| Network failure, timeout, `500` after submit | Unknown outcome. Keep frozen envelope in memory and permit explicit identical retry. Proposed optional retry: at most two retries with 1s then 2s exponential delays plus random jitter up to 250ms, respecting cancellation. No infinite retries. |
+
+Start/exchange are non-idempotent and must not be automatically retried after an
+uncertain transport response. No Phase 2 round-result GET exists. Cancellation
+stops waiting/retrying locally but cannot roll back server acceptance; retain a
+possibly-sent submit envelope for explicit reconciliation while the process lives.
+After process death, surface unknown rather than claim success. Refresh Lobby
+`GET /v1/me` for current AZC; replay balances can change with later rounds/day rollover.
+
+Synthetic wire examples below illustrate implemented shapes, not a real identity,
+game, award, device or deployment acceptance. Identifiers are placeholders.
+
+```http
+POST /v1/handoff/create
+Authorization: Bearer <playerToken>
+Content-Type: application/json
+
+{"gameId":"<game UUID>","purpose":"auth","payload":{"loginState":"<64-hex state>"}}
+```
+
+```json
+{"code":"<64-hex code>","deepLinkUri":"<server generated URI>","expiresAt":"<ISO timestamp>"}
+```
+
+```http
+POST /v1/handoff/exchange
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{"code":"<64-hex code>"}
+```
+
+```json
+{"purpose":"auth","wallet":"<wallet>","sgtMint":null,"seekerVerified":false,"payload":{"loginState":"<64-hex state>"},"sdkToken":"<memory-only bearer>"}
+```
+
+```http
+POST /v1/sdk/rounds/start
+Authorization: Bearer <sdkToken>
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{}
+```
+
+```json
+{"sessionId":"<round UUID>","gameId":"<game UUID>","startedAt":"<ISO timestamp>","expiresAt":"<ISO timestamp>","nonce":"<32-hex nonce>"}
+```
+
+```http
+POST /v1/sdk/rounds/submit
+Authorization: Bearer <sdkToken>
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{"sessionId":"<round UUID>","nonce":"<32-hex nonce>","outcome":"complete","score":12,"durationMs":30000,"evidence":{"checkpoints":[1,2]}}
+```
+
+```json
+{"status":"confirmed","sessionId":"<round UUID>","grant":{"requested":0,"awarded":0,"capReached":false,"seekerVerified":false,"azc":{"balance":0,"earnedToday":0,"dailyCap":500}}}
+```
+
+```json
+{"error":{"code":"SESSION_REJECTED","message":"Round submission rejected"},"sessionId":"<round UUID>"}
+```
+
+```json
+{"error":{"code":"AZC_CAP_REACHED","message":"Daily $AZC cap reached"},"sessionId":"<round UUID>","azc":{"balance":500,"earnedToday":500,"dailyCap":500}}
+```
+
+Other envelopes include `401 {"error":{"code":"UNAUTHORIZED","message":"Unauthorized"}}`
+and `429 {"error":{"code":"RATE_LIMITED","message":"<server message>"}}`.
+The example score/duration/checkpoints are sample claims only, not approved game rules;
+500 is an illustrative cap, never hardcoded by the SDK.
+
+#### Commerce boundary and implementation handoff
+
+Phase 2 Checkout currently sells **games**, identified by exactly one `gameSlug`
+or `gameId`, using a Lobby **Player bearer**. `sdkToken` is not accepted by checkout.
+Lobby creates the quote, builds the unsigned transaction, obtains the player's
+MWA signature on devnet and confirms through backend receipt verification. SDK
+must never sign, select price, substitute a game identifier for a SKU or hardcode
+fee percentages. Quote/server publishing-tier configuration determines the split.
+
+There is no approved SKU registry, item price source, SDK item authorization,
+SDK-authenticated receipt lookup or authoritative SDK ownership endpoint. The
+legacy proposed `GET /v1/me/library` must not be treated as an implemented SDK
+entitlement service. `purpose:"checkout"` and arbitrary handoff payload support
+do not create those missing contracts. `PurchaseAsync` and `HasOwnedAsync` are
+therefore deferred to a separately approved commerce spec (tracked as future SDK
+payments in `M3-SDK-01`); this does not authorize Phase 3 implementation now.
+No ownership cache is authoritative, including offline or after a callback.
+
+A future purchase contract must bind SKU, player, game, quote and receipt on the
+server; specify authoritative receipt/entitlement query and distinguish confirmed
+owned, confirmed not-owned and unknown. A deep-link status or txSignature alone
+is only a wake-up hint and can never resolve `PurchaseResult` success. Cancel,
+error, timeout or process death must remain non-success/unknown until authenticated
+server reconciliation; recovery must use a persisted non-secret operation ID,
+not a stored SDK token. Cache requires explicit expiry/refresh after confirmation;
+offline returns unavailable/unknown, never grants entitlement or converts an error
+to false. These are requirements for that future spec, not new endpoints in this PR.
+
+After merge, M2-SDK-02 may implement AcceptHandoff, typed rounds, lifecycle
+guard, errors and memory-only auth independently. Reverse LoginAsync remains gated
+by FE/native delivery/trust tests. M2-SDK-03 may build simulator fixtures and
+pre-flight checks around the approved available subset, labeling mock results as
+simulation and unavailable commerce as unsupported. Manager/prefab integration
+must not claim reverse login or payment acceptance; real Unity compilation,
+EditMode, Android IL2CPP ARM64, merged-manifest inspection and Seeker cold/warm
+acceptance remain separate evidence gates. Keep scaffold #391 draft under its
+own validation/approval requirements. Do not remove any `needs-spec` blocker for
+future SKU/ownership or unimplemented reverse-login merely because rounds are specified.
+
 ### Round sessions (Phase 3 on-chain proposal)
 
 | Client method | Route | Request and adapter |
@@ -300,6 +820,17 @@ server fetch. No arbitrary image URL, local MOCK reference or artwork-upload
 endpoint is admitted. Submitted metadata and public catalog metadata require
 the submit column; only maker remains nullable. Draft nullability never weakens
 publication validation.
+
+Under Decision 0011, the metadata, game and revision routes below also accept
+Web Builder Privy access JWTs. The server verifies the Privy signature, issuer,
+audience and expiry, resolves the subject to its stable builder identity, and
+checks that binding and expiry again inside each repository transaction.
+Ownership, approved assets, idempotency and audit records use that identity;
+Privy identities are never automatically linked to wallet identities. Existing
+Builder wallet sessions retain their session-row and revocation checks. Player
+and admin tokens are not Builder credentials. These routes require a configured
+Builder verifier, repository and HTTPS portal origin, including in Privy-only
+configurations; disabled or unavailable configuration remains fail-closed.
 
 `POST /v1/dev/games` accepts only `{name}` and creates metadata
 `{name: normalizedName, description:"", maker:null, category:null, themeKey:null,
@@ -1063,3 +1594,88 @@ Operator capacity evidence preserves actual `statusOver`. New records also inclu
 HTTP 400 counts as size rejection only with a documented effective 413,
 EntityTooLarge envelope and provider-confirmed absence. Generic 400 is never
 capacity proof. Immutable legacy six-field evidence is retained unchanged.
+
+
+### Direct R2 pending-upload recovery (#401)
+
+`POST /v1/builder/r2/uploads/presign` accepts `{gameId,revisionId,byteLength,sha256}`
+for the authenticated builder's current editable draft. An explicit retry for
+the exact same pending object returns `201` with the original `artifactId` and
+a fresh signed PUT expiry. Owner, game, revision, object key, size and digest
+must match; uploaded/failed artifacts or mismatched descriptors return `409 CONFLICT`.
+Stale/submitted drafts and non-owners remain denied. Recovery does not mark the
+object uploaded or bypass the existing HEAD/confirm checks; an uncertain PUT
+remains uncertain until confirmed. No automatic retry is implied.
+
+### Phase 1 R2 submission proposal (#406, approval pending)
+
+This is a **contract proposal**, not deployed behavior or acceptance evidence.
+It needs independent review, frontend agreement and `Approved by Zah` before
+merge or runtime implementation. Issue #405 remains the implementation follow-up.
+Decision 0011 replaces SSD intake with direct R2 transport; this proposal does
+not resume the frozen intake/scanner pipeline or manufacture legacy validation.
+
+The existing documented `POST /v1/dev/games/:id/submit` route has no active
+implementation. R2 confirmation currently records uploaded storage, while Admin
+review requires a submitted revision. Existing Admin/Catalog queries select the
+latest confirmed artifact for a revision; that selection alone cannot establish
+an immutable submitted artifact identity.
+
+**New choices requiring approval:**
+
+1. A server-confirmed R2 upload is eligible for **manual Admin review**, subject
+   to the complete metadata/artwork checks below. Uploaded storage is not a
+   malware scan or a legacy `validationStatus:"passed"` result. Submission never
+   approves or publishes automatically. This explicitly defines the Phase 1 R2
+   review criterion; it does not claim a scanner exists or that an APK is clean.
+2. Add required `Revision.r2Artifact`, either null or
+   `{id,byteLength,sha256,status:"uploaded",confirmedAt}`. IDs are opaque,
+   `byteLength` is a positive integer within the existing R2 cap, `sha256` is
+   lowercase 64-hex, and `confirmedAt` is ISO 8601 UTC. No storage key, signed URL,
+   package/signing identity or scan verdict is inferred. Before submission this
+   projects the current confirmed upload selected by the server; after submission
+   it projects only the bound artifact. No confirmed upload means null. Existing
+   `artifact` keeps its distinct legacy validation meaning and is not synthesized.
+3. Persist one immutable submitted R2 artifact binding to the exact revision,
+   owner, size and digest. Admin queue/approve and Catalog/download must resolve
+   that binding, never a later/latest upload. First successful confirmation
+   advances the revision version exactly once because its R2 projection changes;
+   confirmation replay does not. A different pending upload cannot be confirmed
+   after submission; replay of the already-confirmed bound artifact remains
+   idempotent. No unsubmitted historical row is silently promoted into the binding.
+
+**Existing route and guarantees retained:**
+
+- Request remains exactly `{revisionId}` on the existing submit route. Use the
+  verified Privy or existing wallet Builder identity, exact portal origin,
+  `Idempotency-Key` and current strong revision `If-Match`. Response remains
+  `200 {revisionId,review}` with the new revision ETag. No new endpoint or caller
+  supplied artifact/owner/approval fields are introduced.
+- In one transaction authorize the actor, lock the owned game/current draft,
+  authorize and resolve an identical idempotent replay before rejecting its old
+  ETag, then require an editable unsubmitted draft and the current revision tag.
+  Reuse `validateSubmission` against locked, current owner-approved metadata
+  options: name, description, category, theme, icon, key art and screenshots stay
+  required as already documented; maker stays nullable. Empty approved assets
+  blocks submission. No MOCK art or arbitrary URLs become approved by this change.
+- Bind the server-selected confirmed R2 artifact, snapshot `submittedAt`, move
+  review to `inReview`, advance the version once, and record audit/receipt
+  atomically. Neither metadata nor artifact identity can change after submission.
+  Serialize confirmation/submission with a consistent game/revision/artifact lock
+  order. Preserve the previous live publication throughout review or failure.
+- Retain existing error envelopes: invalid metadata/body is `400 BAD_REQUEST`,
+  invalid auth `401 UNAUTHORIZED`, non-owner `403 FORBIDDEN`, missing owned
+  resources `404 NOT_FOUND`, and stale tags, state/receipt conflicts or missing
+  confirmed upload `409 CONFLICT`. No successful submission is inferred from
+  storage confirmation, transport uncertainty or an Admin deep link.
+
+Runtime work must separately implement the binding/schema and confirmation/read
+projection, bind Admin/Catalog queries, and mount/test the existing submit command.
+FE must consume storage status separately from legacy validation and remove no
+submission gate before that implementation lands. Required regression evidence:
+Privy/wallet ownership, malformed/stale preconditions, identical/conflicting
+retries, metadata and revoked/unavailable artwork, concurrent/late confirmation,
+bound-artifact stability, unchanged previous live revision and Admin authorization.
+Actual approved serving artwork, a valid Admin session and hardware download/hash/
+install acceptance remain independent prerequisites. This proposal supplies none
+of those operational records and does not mark end-to-end delivery complete.

@@ -41,7 +41,7 @@ import {
 } from '../r2/signer.ts'
 import { createRevisionRepository } from '../revisions/postgres.ts'
 import type { RevisionHttpOptions } from '../revisions/routes.ts'
-import { createBuilderAuth } from './core.ts'
+import { AuthError, createBuilderAuth } from './core.ts'
 import {
   createPostgresStore,
   type DatabaseDiagnostic,
@@ -57,6 +57,8 @@ const BEARER_PATTERN = /^Bearer ([^\s]+)$/
 const BASE64URL_PATTERN = /^[A-Za-z0-9_-]+$/
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/
+const DEMO_UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 const encoder = new TextEncoder()
 
 type RequiredSetting =
@@ -149,10 +151,24 @@ function parseJsonObject(bytes: Uint8Array): Record<string, unknown> | null {
   }
 }
 
-async function sha256Hex(value: string): Promise<string> {
+async function sha256Bytes(value: string): Promise<Uint8Array> {
   const digest = await crypto.subtle.digest('SHA-256', encoder.encode(value))
+  return new Uint8Array(digest)
+}
+
+function constantTimeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  let diff = 0
+  for (let i = 0; i < a.byteLength; i += 1) {
+    diff |= a[i] ^ b[i]
+  }
+  return diff === 0
+}
+
+async function sha256Hex(value: string): Promise<string> {
+  const bytes = await sha256Bytes(value)
   return Array.from(
-    new Uint8Array(digest),
+    bytes,
     (byte) => byte.toString(16).padStart(2, '0'),
   ).join('')
 }
@@ -310,15 +326,6 @@ export async function createBuilderRuntime(
         false,
         ['sign'],
       )
-      repository = createRevisionRepository(connection, {
-        localTest: options.localTest,
-      })
-      try {
-        await repository.ready()
-      } catch {
-        await repository.close().catch(() => {})
-        repository = undefined
-      }
       builderAuth = auth
       builderOptions = {
         enabled: true,
@@ -326,9 +333,6 @@ export async function createBuilderRuntime(
         auth,
         limiter: store,
       }
-      revisionOptions = repository
-        ? { enabled: true, portalOrigin, auth, repository }
-        : undefined
     } catch {
       report(stage)
       hmac = undefined
@@ -426,6 +430,61 @@ export async function createBuilderRuntime(
         return null
       }
       : undefined
+
+  const revisionOrigin = parseHttpsOrigin(read('BUILDER_PORTAL_ORIGIN'))
+  if (
+    databaseUrl && revisionOrigin &&
+    (activeBuilderAuth || (activePrivyVerifier && activePrivyStore))
+  ) {
+    try {
+      repository = createRevisionRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      await repository.ready()
+      revisionOptions = {
+        enabled: true,
+        portalOrigin: revisionOrigin,
+        repository,
+        authenticate: async (token) => {
+          if (activePrivyVerifier && activePrivyStore) {
+            try {
+              const claims = await activePrivyVerifier.verify(token)
+              const builderId = await activePrivyStore.resolveIdentity(
+                claims.sub,
+              )
+              return {
+                authMethod: 'privy',
+                builderId,
+                privyUserId: claims.sub,
+                expiresAt: claims.exp,
+              }
+            } catch (error) {
+              if (
+                error instanceof PrivyAuthError &&
+                error.code === 'SERVICE_UNAVAILABLE'
+              ) throw new AuthError('UNAUTHORIZED')
+            }
+          }
+          if (!activeBuilderAuth) throw new AuthError('UNAUTHORIZED')
+          const session = await activeBuilderAuth.session(token)
+          const digest = await crypto.subtle.digest(
+            'SHA-256',
+            encoder.encode(token),
+          )
+          return {
+            session,
+            tokenHash: [...new Uint8Array(digest)].map((b) =>
+              b.toString(16).padStart(2, '0')
+            ).join(''),
+          }
+        },
+      }
+    } catch {
+      await repository?.close().catch(() => {})
+      repository = undefined
+      revisionOptions = undefined
+    }
+  }
 
   // R2 upload routes (M1-BE-01) + Privy JWT auth (M1-BE-02)
   let r2Store: ReturnType<typeof createR2Repository> | undefined
@@ -542,10 +601,34 @@ export async function createBuilderRuntime(
       adminRepo = createAdminReviewRepository(databaseUrl, {
         localTest: options.localTest,
       })
+      let demoCodeHash: Uint8Array | undefined
+      let demoIdentityId: string | undefined
+      if (read('AZCADE_ENV') === 'dev') {
+        const demoCode = nonEmptyExact(read('ADMIN_DEMO_ACCESS_CODE'))
+        const rawDemoIdentityId = nonEmptyExact(read('ADMIN_DEMO_IDENTITY_ID'))
+        if (
+          demoCode &&
+          rawDemoIdentityId &&
+          DEMO_UUID_PATTERN.test(rawDemoIdentityId)
+        ) {
+          demoCodeHash = await sha256Bytes(demoCode)
+          demoIdentityId = rawDemoIdentityId.toLowerCase()
+        }
+      }
       const activeAdminSql = adminSql
       const authenticateAdmin = async (
         token: string,
       ): Promise<AdminPrincipal | null> => {
+        if (
+          demoCodeHash &&
+          demoIdentityId &&
+          token.length <= ADMIN_JWT_MAX_BYTES
+        ) {
+          const candidateHash = await sha256Bytes(token)
+          if (constantTimeEqual(candidateHash, demoCodeHash)) {
+            return { adminId: demoIdentityId, roles: ['Reviewer', 'Publisher'] }
+          }
+        }
         const verified = await verifyAdminJwt(token, adminHmacKey)
         if (!verified) return null
         const tokenHash = await sha256Hex(token)

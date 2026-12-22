@@ -1,3 +1,4 @@
+import { canSubmitR2 } from "./game-workspace-views.mjs";
 import { createR2ApkUpload, MAX_APK_BYTES } from "./apk-upload.mjs";
 import {
   draftMetadata,
@@ -43,8 +44,13 @@ const ROUTE_SECTION = {
 };
 
 function metadataEqual(a, b) {
-  if (!a || !b) return true;
-  return JSON.stringify(a) === JSON.stringify(b);
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  if (Array.isArray(a) && a.length !== b.length) return false;
+  const keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key =>
+    Object.hasOwn(b, key) && metadataEqual(a[key], b[key]));
 }
 
 export function createDraftWorkspace({
@@ -288,7 +294,9 @@ export function createDraftWorkspace({
       detail.game.draftRevisionId ||
       detail.game.publishedRevisionId;
     if (!id) throw new Error("No revision");
-    const [result, history, published, revisionsResult] = await Promise.all([
+    state.revenue = { status: "loading" };
+    emit();
+    const [result, history, published, revisionsResult, revenueResult] = await Promise.all([
       api.revision(gameId, id),
       api.review(gameId, id),
       detail.game.publishedRevisionId && detail.game.publishedRevisionId !== id
@@ -297,6 +305,12 @@ export function createDraftWorkspace({
       typeof api.revisions === "function"
         ? api.revisions(gameId).catch(() => null)
         : null,
+      typeof api.getGameRevenue === "function"
+        ? api.getGameRevenue(gameId).then((result) => ({ status: "ready", data: result.data })).catch((error) => {
+            if (error.status === 401 || error.kind === "session-changed" || error.kind === "signed-out") throw error;
+            return { status: "error", message: error.status === 503 ? "Revenue is currently unavailable (503)." : "Could not load revenue." };
+          })
+        : { status: "unavailable" },
     ]);
     guard();
     if (!/^"[^"\r\n]+"$/.test(result.etag ?? ""))
@@ -313,6 +327,7 @@ export function createDraftWorkspace({
       message: "",
       conflict: false,
       game: detail.game,
+      revenue: revenueResult,
       revision,
       pricing: sameGame ? state.pricing : loadStoredPricing(detail.game.id),
       savedMetadata: structuredClone(revision.metadata),
@@ -342,7 +357,7 @@ export function createDraftWorkspace({
           ? await api.createGame(op.body, op.key)
           : op.type === "successor"
             ? await api.createRevision(op.game, op.body, op.key)
-            : await api.mutate("patch", {
+            : await api.mutate(op.type === "submit" ? "submit" : "patch", {
                 game: op.game,
                 revision: op.revision,
                 body: op.body,
@@ -365,9 +380,9 @@ export function createDraftWorkspace({
     // A successful mutation is final even if the subsequent read fails.
     const gameId = op.type === "create" ? result.data.game.id : op.game;
     const revisionId =
-      op.type === "create" ? result.data.revision.id : result.data.id;
+      op.type === "create" ? result.data.revision.id : op.type === "submit" ? op.revision : result.data.id;
     state.game = { ...state.game, id: gameId };
-    state.revision = op.type === "create" ? result.data.revision : result.data;
+    state.revision = op.type === "create" ? result.data.revision : op.type === "submit" ? state.revision : result.data;
     state.message = "Saved. Refreshing the authoritative revision.";
     await load(gameId, revisionId, guard);
   }
@@ -776,6 +791,14 @@ export function createDraftWorkspace({
         emit();
         return;
       }
+      if (action === "submit") {
+        if (pending || state.busy || isUploadBusy() || state.refreshRequired ||
+            !metadataEqual(state.revision?.metadata, state.savedMetadata) ||
+            !canSubmitR2(state.revision, state.game, state.options)) return;
+        return run(guard => mutate({ type: "submit", game: state.game.id,
+          revision: state.revision.id, body: { revisionId: state.revision.id },
+          etag: state.etag }, guard));
+      }
       if (action === "apk-upload") return uploadApk();
       if (action === "apk-retry-confirm")
         return uploadApk({ retryConfirmOnly: true });
@@ -907,7 +930,7 @@ export function createDraftWorkspace({
           options: state.options,
           section: state.section,
           busy: Boolean(state.busy),
-          locked: Boolean(pending || state.refreshRequired),
+          locked: Boolean(pending || state.refreshRequired || isUploadBusy()),
           dirty,
           saveState,
           conflict: Boolean(state.conflict),
@@ -918,6 +941,7 @@ export function createDraftWorkspace({
           ownerWallet,
           apkUpload: state.apkUpload,
           pricing: state.pricing,
+          revenue: state.revenue,
         });
       }
       return `<main id="main" class="content"><h1>My games</h1>${notice}<button class="gw-button gw-primary" data-workspace-action="new"${state.busy ? " disabled" : ""}>Create game</button>${state.busy ? '<p role="status">Loading games...</p>' : state.games.length ? `<ul>${state.games.map((game) => `<li><button class="gw-button" data-owned-game="${escape(game.id)}">${escape(game.slug)}</button></li>`).join("")}</ul>` : "<p>No games yet.</p>"}</main>`;

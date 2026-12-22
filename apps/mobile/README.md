@@ -134,6 +134,31 @@ Pick the source and mode with env vars (in `.env.local`, or inline before `pnpm 
 EXPO_PUBLIC_MOCK_MODE=slow pnpm run dev
 ```
 
+## API v18 checkout and SDK handoff
+
+The Phase 2 checkout sheet uses the authenticated API contract in `docs/API.md`:
+
+- `POST /v1/checkout/quote` with `{ gameSlug }` loads authoritative price and fee details.
+- `POST /v1/checkout/build-tx` with `{ quoteId }` builds the transaction for wallet approval.
+- `POST /v1/checkout/confirm` with `{ quoteId, txSignature }` verifies the submitted payment.
+
+Open `azcade://checkout?gameSlug=<catalog-slug>&returnUrl=<encoded-custom-game-url>`.
+Only custom game app schemes are accepted as the return URL. Existing quoteId-only
+links fail closed because this API has no route to read a quote's display details.
+A `503` shows service unavailability without claiming a submitted payment failed.
+
+Each sheet attempt has an isolated quote. An expired unsigned quote refreshes and
+requires another explicit approval. An uncertain submitted signature stays paired
+with its original quote, route, wallet and auth session; retry confirms that payment
+without sending another one. This reconciliation state survives sheet remounts in
+app memory only; it does not survive app process termination.
+
+`features/install/handoff.ts` provides `createGameHandoff` for authenticated
+`POST /v1/handoff/create`. It returns a short-lived game-bound code without sending
+the player's bearer token to a game. This is helper preparation only: native game
+launch currently takes a package name and does not deliver the handoff code to SDK
+game intents. Device acceptance remains pending.
+
 ## Local rules
 
 - Figma first: build only screens approved in Figma (`docs/DESIGN.md`). Use tokens from `docs/design/tokens.json`, never hardcoded colors or sizes.

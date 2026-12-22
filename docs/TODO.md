@@ -8,27 +8,27 @@
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
 | M1-DOC-01 | All | P0 | DONE | None | Commit Decision 0011 va dong bang nhanh SSD Intake (Decision 0010) | Completed in `docs/decision-0011-and-todo` |
-| M1-BE-01 | BE | P0 | DONE | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Merged in PR #331 |
-| M1-BE-02 | BE | P0 | DONE | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Merged in PR #332 |
-| M1-BE-03 | BE | P0 | DONE | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Merged in PR #334 |
+| M1-BE-01 | BE | P0 | DONE | M1-DOC-01 | Setup Cloudflare R2 bucket, CORS va API tao Presigned PUT URL (Hono Edge + `aws4fetch`) | Merged in PR #331; pending-upload recovery #401 allows exact pending descriptor retry only; #403 normalizes copied credential delimiters, live acceptance pending |
+| M1-BE-02 | BE | P0 | DONE | M1-DOC-01 | Tich hop Privy JWT Auth middleware cho Web Builder Portal tren Edge Functions | Merged in PR #332; #399 completes Privy identity support in metadata/game/revision CRUD, preserving wallet session checks |
+| M1-BE-03 | BE | P0 | DONE | M1-DOC-01 | Mount Player Auth API (`/v1/auth/*`, `/v1/me`) dung lai `services/api/auth/core.ts` + Helius SGT | Merged in PR #334; canonical TokenGroupMember type23 hotfix #395, dev deployment and Seeker acceptance pending |
 | M1-BE-04 | BE | P0 | DONE | M1-BE-01 | Mount Public Catalog API (`/v1/catalog/games`, `/:slug`, `/downloads` tra R2 URL + SHA-256) | Merged in PR #335 |
-| M1-BE-05 | BE | P0 | DONE | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | Merged in PR #337 |
-| M1-FE-01 | FE | P0 | IN_REVIEW | M1-BE-04 | Web Public (Vercel): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Merged in PR #345; awaiting live BE catalog seeding & custom waitlist URL acceptance |
-| M1-FE-02 | FE | P0 | IN_REVIEW | M1-BE-01, M1-BE-02 | Web Builder Portal (Vercel): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Transport merged in PR #339; Direct R2 APK Upload UI + Privy Bearer token sign-in wired in #346; awaiting live BE dev env acceptance & Privy App ID |
-| M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Merged in PR #342; awaiting live BE dev env acceptance |
-| M1-FE-04 | FE | P0 | IN_REVIEW | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | Baseline #333; compact redesign and blue actions in #366; Seeker acceptance pending |
-| M1-FE-05 | FE | P0 | IN_REVIEW | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | Baseline #343; installer UI updated in #366; native `AzcadePackageInstallerModule.kt`, Expo config plugin, and Install Unknown Apps guide added in #368; Seeker live acceptance pending |
+| M1-BE-05 | BE | P0 | DONE | M1-BE-02 | Mount Admin Review API (Approve, Reject kem ly do, Unpublish kill-switch) | Merged in PR #337; R2 submission/binding spec #406 approved in #407; #408 implements confirmed binding/projection and bound Admin/Catalog reads; existing submit runtime implemented in #410 with immutable binding and metadata/artwork gates; live E2E still pending |
+| M1-FE-01 | FE | P0 | IN_REVIEW | M1-BE-04 | Web Public (Cloudflare Pages): Landing Page, QR Waitlist, Public Catalog read-only + OpenGraph root URL | Public Catalog API includes Chill Night and Seeker Store lists it; landing, QR/custom waitlist and remaining Season 0 catalog acceptance pending |
+| M1-FE-02 | FE | P0 | IN_REVIEW | M1-BE-01, M1-BE-02 | Web Builder Portal (Cloudflare Pages): Privy Login, Metadata, Direct R2 APK Upload, Trang thai & Game Key | Real Privy login, draft save, R2 upload and Submit UI passed (presign 201 / confirm 200 v29, submit 200 v34); live revenue receipt acceptance pending checkout configuration and confirmed paid receipts |
+| M1-FE-03 | FE | P1 | IN_REVIEW | M1-BE-05 | Web Admin Console toi gian 3 nut (Approve, Reject, Unpublish) | Real Admin Approve UI passed (HTTP 200 v34, v5); Reject with reason and Unpublish acceptance pending |
+| M1-FE-04 | FE | P0 | DONE | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | Seeker real MWA/SIWS session and SGT verified: challenge 200 v28, verify/me 200 v29; live Store browsing passed, real AZC balance 0; mock removal tests passed |
+| M1-FE-05 | FE | P0 | DONE | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | PR #421: Seeker R2 download 200 v34, installed SHA-256 matches R2, installer com.azcade.lobby, callback Install to Open; Lobby View game / Open cold-launched Chill Night UnityPlayerGameActivity and main menu. cd7b450 arm64 APK installed-r, matching V2 signer; scoped com.azcade.GAME query/plugin audit passed (24 focused tests) |
 
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| M2-SDK-01 | SDK | P0 | IN_PROGRESS | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Scaffold #387: package, config, assemblies, linker and manifest tests; Unity/Seeker checks pending |
-| M2-SDK-02 | SDK | P0 | BLOCKED | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | status:needs-spec #390: Lobby login entry, submission envelope, SKU checkout and entitlements |
-| M2-SDK-03 | SDK | P1 | BLOCKED | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Waiting for runtime surface in #390; no simulator or reference integration acceptance yet |
-| M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372; live player AZC summary follow-up #383 |
-| M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376 |
-| M2-FE-01 | FE | P1 | IN_REVIEW | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Rewards/Drops tab, $AZC rename & Deep Link Seed Vault Checkout Sheet in PR; awaiting M2-BE-01/02 live endpoints |
+| M2-SDK-01 | SDK | P0 | IN_PROGRESS | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Scaffold #391; Unity and device validation pending |
+| M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
+| M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
+| M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372; live player AZC summary follow-up #383; SDK runtime contract #390/#398, reverse-login FE/native prerequisites remain; reverse-login registration/result transport proposal #422 pending FE/SDK agreement |
+| M2-BE-02 | BE | P1 | DONE | M1-BE-03 | Build Checkout API: dynamic tiers (0/15/30%) + atomic tx + Memo + idempotent ATA | Merged in PR #376; #390/#398 define game-only Phase 2 boundary, SKU purchase/ownership deferred pending separate approved contract |
+| M2-FE-01 | FE | P1 | IN_REVIEW | M2-BE-01, M2-BE-02 | Bat tab Events / Game Drops, hien thi so du `$AZC` (Postgres) & UI Checkout 90/10 tren Mobile | Rewards/Drops #378 and api v18 alignment #386 merged; real SGT/session and AZC balance 0 verified on Seeker. SDK rounds/rewards and paid transaction/receipt acceptance pending; quote-only links and SDK handoff intent delivery remain gated |
 
 ## Phase 3: On-chain `$AZC`, Anchor Canvas & SDK v2/v3
 
@@ -37,3 +37,12 @@
 | M3-SC-01 | SC | P1 | TODO | M2-BE-01 | Mint SPL Token-2022 NonTransferable (`$AZC`) khi anti-cheat on + Anchor Program cho Canvas burn | Tach vong doi thuong khoi Canvas; audit Gate 2/3 |
 | M3-SDK-01 | SDK | P2 | TODO | M2-BE-02 | Mo rong SDK v2 (Payments 90/10 qua Lobby Handoff) & v3 (Livestream via Supabase Realtime) | Tranh timeout Edge Function |
 | M3-FE-01 | FE | P2 | TODO | M3-SC-01 | Mo lai Canvas (Skia map) nhu Event tam trong tab Events (noi on-chain that) | Lam cuoi cung |
+
+## Frontend validation notes
+
+- #393: repair legacy/Lean token source classification; device and R2 acceptance statuses remain unchanged.
+
+- #412: publish three owner-approved Chill Night artwork files byte-for-byte for R2 integration acceptance; registration and device/publication acceptance remain separate.
+
+- #416: unversioned web modules and bundle CSS require revalidation after deploy; built-header check rejects stale module policies. Immutable asset caching is unchanged.
+- #418: compare Builder metadata by JSON object values, preserving screenshot array order, so unchanged JSONB field ordering cannot block review submission.

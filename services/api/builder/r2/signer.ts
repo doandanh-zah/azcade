@@ -103,10 +103,40 @@ function isCleanSecret(value: string): boolean {
   return true
 }
 
+function normalizeCredential(
+  raw: string,
+  name: string,
+  hexLength: number,
+): string {
+  // Accept one copied presentation wrapper only around a complete R2 hex value.
+  for (const char of raw) {
+    const code = char.charCodeAt(0)
+    if (code < 32 || code === 127) {
+      throw new R2ConfigError(`${name} is missing or malformed`)
+    }
+  }
+  const value = raw.trim()
+  if (!value.includes('<') && !value.includes('>')) return value
+  const inner = value.slice(1, -1)
+  if (
+    value.startsWith('<') && value.endsWith('>') &&
+    inner.length === hexLength && /^[a-fA-F0-9]+$/.test(inner)
+  ) return inner
+  throw new R2ConfigError(`${name} is missing or malformed`)
+}
+
 export function validateR2Config(config: R2Config): R2Config {
   const accountId = config.accountId.trim().toLowerCase()
-  const accessKeyId = config.accessKeyId.trim()
-  const secretAccessKey = config.secretAccessKey.trim()
+  const accessKeyId = normalizeCredential(
+    config.accessKeyId,
+    'R2_ACCESS_KEY_ID',
+    32,
+  )
+  const secretAccessKey = normalizeCredential(
+    config.secretAccessKey,
+    'R2_SECRET_ACCESS_KEY',
+    64,
+  )
   const bucketName = config.bucketName.trim()
   const rawPublicBase = config.publicBaseUrl?.trim() ?? ''
 

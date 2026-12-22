@@ -532,3 +532,73 @@ test('Direct R2 APK upload updates live upload progress via XHR callback and ren
   assert.match(midUploadHtml, /aria-valuenow="50"/);
   assert.equal(model.snapshot().apkUpload.phase, 'uploaded');
 });
+
+test('revenue displays live data, honest 503, and discards logout race',async()=>{
+ const {model,api}=fixture();api.getGameRevenue=async()=>({data:{publishingTier:'founding_0',feeBps:0,payoutWallet:null,totals:{salesCount:0,byCurrency:{}},receipts:[]}});await model.open('game');model.action('pricing');assert.match(model.render(),/Active publishing tier: founding_0/);assert.match(model.render(),/No confirmed receipts yet/);api.getGameRevenue=async()=>{throw {status:503};};await model.open('game');assert.match(model.render(),/unavailable \(503\)/);assert.doesNotMatch(model.render(),/Confirmed sales: 0/);let done;api.getGameRevenue=()=>new Promise(r=>done=r);const read=model.open('game');await new Promise(r=>setImmediate(r));model.clear();done({data:{payoutWallet:'private'}});await read;assert.doesNotMatch(model.render(),/private/);
+});
+
+const r2 = {id:'r2',status:'uploaded',byteLength:123,sha256:'a'.repeat(64),confirmedAt:'2026-12-21T12:00:00Z'};
+const readyMetadata = {...metadata,description:'A real test description',category:'action',themeKey:'cometCourier',icon:{kind:'url',url:'https://example.com/icon'},keyArt:{kind:'url',url:'https://example.com/key'},screenshots:[{kind:'url',url:'https://example.com/shot'}]};
+const readyOptions = {categories:[{id:'action'}],themeKeys:['cometCourier'],assets:[{kind:'icon',url:'https://example.com/icon'},{kind:'keyArt',url:'https://example.com/key'},{kind:'screenshot',url:'https://example.com/shot'}]};
+function r2Fixture() {
+ const f=fixture(); let current={...revision,gameId:'game',metadata:readyMetadata,r2Artifact:r2};
+ f.api.review=async()=>({data:{review:current.review,decisions:[]}});
+ f.api.metadataOptions=async()=>({data:readyOptions}); f.api.revision=async()=>({data:structuredClone(current),etag:'"revision:1"'});
+ f.api.mutate=async(action,op)=>{ f.calls.push([action,structuredClone(op)]);current={...current,submittedAt:'2026-12-21T13:00:00Z',review:{state:'inReview',feedback:[]}};return {data:{revisionId:current.id,review:current.review}};};
+ return f;
+}
+test('R2 reload shows confirmed storage and submit uses authoritative tag/body then locks',async()=>{
+ const {model,calls}=r2Fixture(); await model.open('game'); await model.action('builds'); assert.match(model.render(),/R2 uploaded/);assert.match(model.render(),/not scanned/);assert.doesNotMatch(model.render(),/Scan passed/);
+ await model.action('preflight'); assert.match(model.render(),/data-workspace-action="submit">/);
+ await model.action('submit'); assert.equal(calls[0][0],'submit');assert.deepEqual(calls[0][1].body,{revisionId:'revision'});assert.equal(calls[0][1].etag,'"revision:1"');assert.equal(model.snapshot().revision.review.state,'inReview');await model.action('submit');assert.equal(calls.length,1);
+});
+test('R2 submit rejects unregistered artwork and locally dirty metadata',async()=>{
+ const f=r2Fixture();f.api.metadataOptions=async()=>({data:{...readyOptions,assets:[]}});await f.model.open('game');await f.model.action('submit');assert.equal(f.calls.length,0);
+ const g=r2Fixture();await g.model.open('game');g.model.capture({...readyMetadata,name:'Unsaved'});await g.model.action('submit');assert.equal(g.calls.length,0);
+});
+test('R2 uncertain submit retry freezes key and ETag and refreshes exact revision',async()=>{
+ const f=r2Fixture();const original=f.api.mutate;let first=true;
+ f.api.mutate=async(a,op)=>{if(first){first=false;f.calls.push([a,structuredClone(op)]);throw Error('offline');}return original(a,op);};
+ await f.model.open('game');await f.model.action('submit');await f.model.action('retry');assert.deepEqual(f.calls[0],f.calls[1]);assert.equal(f.model.snapshot().revision.id,'revision');assert.equal(f.model.snapshot().revision.review.state,'inReview');
+});
+test('R2 submit stale tag stays non-success and requires explicit reload',async()=>{
+ const f=r2Fixture();f.api.mutate=async()=>{throw {status:409};};await f.model.open('game');await f.model.action('submit');assert.equal(f.model.snapshot().revision.review.state,'draft');assert.equal(f.model.snapshot().conflict,true);assert.doesNotMatch(f.model.render(),/earlier write is unconfirmed/);
+});
+
+test('replacement PUT blocks submit across Review navigation until confirm and reload',async()=>{
+ const game='10000000-0000-4000-8000-000000000001',id='20000000-0000-4000-8000-000000000002',artifactId='30000000-0000-4000-8000-000000000003';
+ const origin='https://acct123.r2.cloudflarestorage.com',sha='a'.repeat(64),objectKey=`apks/${game}/${id}/${sha}.apk`;
+ let current={...revision,id,gameId:game,metadata:readyMetadata,r2Artifact:r2};let release,started;
+ const startedPut=new Promise(resolve=>{started=resolve;});const put=new Promise(resolve=>{release=resolve;});let submissions=0;
+ const api={game:async()=>({data:{game:{id:game,draftRevisionId:id,publishedRevisionId:null}}}),metadataOptions:async()=>({data:readyOptions}),revision:async()=>({data:structuredClone(current),etag:'"revision:1"'}),review:async()=>({data:{review:current.review,decisions:[]}}),
+ presignR2ApkUpload:async()=>({status:201,data:{artifactId,objectKey,uploadUrl:`${origin}/bucket/${objectKey}?sig=synthetic`,method:'PUT',byteLength:12,sha256:sha,expiresAt:'2030-01-01T00:00:00Z',headers:{'Content-Type':'application/vnd.android.package-archive','Content-Length':'12','x-amz-checksum-sha256':Buffer.alloc(32,170).toString('base64')}}}),
+ confirmR2ApkUpload:async()=>{current={...current,r2Artifact:{...r2,id:artifactId}};return {status:200,data:{artifactId,objectKey,byteLength:12,sha256:sha,status:'uploaded',confirmedAt:r2.confirmedAt}};},mutate:async()=>{submissions++;throw {status:409};}};
+ const model=createDraftWorkspace({api,changed:()=>{},r2Enabled:true,uploadFetch:async()=>{started();await put;return {ok:true,status:200};},digest:async()=>Buffer.alloc(32,170).buffer});
+ await model.open(game);model.selectApkFile(new File([new Uint8Array(12)], 'replacement.apk', {type:'application/vnd.android.package-archive'}));const upload=model.action('apk-upload');await startedPut;
+ await model.action('review');assert.match(model.render(),/data-workspace-action="submit" disabled/);await model.action('submit');assert.equal(submissions,0);
+ release();await upload;assert.equal(model.snapshot().revision.r2Artifact.id,artifactId);await model.action('preflight');assert.match(model.render(),/data-workspace-action="submit">/);
+});
+
+function jsonbKeyOrder(value) {
+ if(Array.isArray(value))return value.map(jsonbKeyOrder);
+ if(value && typeof value==='object')return Object.fromEntries(Object.keys(value).sort((a,b)=>a.length-b.length||a.localeCompare(b)).map(k=>[k,jsonbKeyOrder(value[k])]));
+ return value;
+}
+test('JSONB object key ordering does not make unchanged listing capture dirty',async()=>{
+ const f=r2Fixture();const read=f.api.revision;
+ f.api.metadataOptions=async()=>({data:{...readyOptions,assets:readyOptions.assets.map(a=>a.kind==='icon'?{...a,id:'icon'}:a)}});
+ f.api.revision=async(...args)=>{const result=await read(...args);return {...result,data:{...result.data,metadata:jsonbKeyOrder(result.data.metadata)}};};
+ await f.model.open('game');assert.notEqual(JSON.stringify(f.model.snapshot().revision.metadata),JSON.stringify(readyMetadata));
+ f.model.capture(readyMetadata);f.model.action('artwork');f.model.action('asset:icon');await f.model.action('review');await f.model.action('preflight');
+ assert.match(f.model.render(),/data-workspace-action="submit">/);await f.model.action('submit');assert.equal(f.calls.length,1);assert.equal(f.calls[0][0],'submit');assert.deepEqual(f.calls[0][1].body,{revisionId:'revision'});
+});
+test('real listing changes and screenshot order remain dirty after JSONB capture',async()=>{
+ const f=r2Fixture();const read=f.api.revision;
+ f.api.revision=async(...args)=>{const result=await read(...args);return {...result,data:{...result.data,metadata:jsonbKeyOrder(result.data.metadata)}};};
+ await f.model.open('game');f.model.capture({...readyMetadata,description:'Changed description'});await f.model.action('preflight');assert.match(f.model.render(),/data-workspace-action="submit" disabled/);await f.model.action('submit');assert.equal(f.calls.length,0);
+ const g=r2Fixture();const shot={kind:'url',url:'https://example.com/shot2'};
+ g.api.revision=async()=>({data:{...revision,metadata:{...readyMetadata,screenshots:[readyMetadata.screenshots[0],shot]},r2Artifact:r2},etag:'"revision:1"'});
+ g.api.metadataOptions=async()=>({data:{...readyOptions,assets:[...readyOptions.assets.map(a=>a.kind==='screenshot'?{...a,id:'first'}:a),{id:'second',kind:'screenshot',url:shot.url}]}});
+ await g.model.open('game');g.model.action('artwork');g.model.action('asset:first');g.model.action('asset:first');
+ await g.model.action('preflight');assert.match(g.model.render(),/data-workspace-action="submit" disabled/);await g.model.action('submit');assert.equal(g.calls.length,0);
+});

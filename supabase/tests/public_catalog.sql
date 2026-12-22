@@ -46,29 +46,29 @@ insert into azcade_builder.revisions(id, game_id, metadata, review_state, submit
     '20000000-0000-4000-8000-000000000322',
     '10000000-0000-4000-8000-000000000322',
     '{"name":"In Review","description":"Review","maker":null,"category":"action","themeKey":"cometCourier","icon":{"kind":"url","url":"https://example.invalid/i.png"},"keyArt":{"kind":"url","url":"https://example.invalid/k.png"},"screenshots":[{"kind":"url","url":"https://example.invalid/s.png"}]}'::jsonb,
-    'inReview',
-    now()
+    'draft',
+    null
   ),
   (
     '20000000-0000-4000-8000-000000000323',
     '10000000-0000-4000-8000-000000000323',
     '{"name":"Pending R2","description":"Pending","maker":null,"category":"action","themeKey":"cometCourier","icon":{"kind":"url","url":"https://example.invalid/i.png"},"keyArt":{"kind":"url","url":"https://example.invalid/k.png"},"screenshots":[{"kind":"url","url":"https://example.invalid/s.png"}]}'::jsonb,
-    'approved',
-    now()
+    'draft',
+    null
   ),
   (
     '20000000-0000-4000-8000-000000000324',
     '10000000-0000-4000-8000-000000000324',
     '{"name":"Failed R2","description":"Failed","maker":null,"category":"action","themeKey":"cometCourier","icon":{"kind":"url","url":"https://example.invalid/i.png"},"keyArt":{"kind":"url","url":"https://example.invalid/k.png"},"screenshots":[{"kind":"url","url":"https://example.invalid/s.png"}]}'::jsonb,
-    'approved',
-    now()
+    'draft',
+    null
   ),
   (
     '20000000-0000-4000-8000-000000000325',
     '10000000-0000-4000-8000-000000000325',
     '{"name":"Published Live","description":"Live game","maker":"Studio Synthetic","category":"puzzle","themeKey":"cometCourier","icon":{"kind":"url","url":"https://example.invalid/i.png"},"keyArt":{"kind":"url","url":"https://example.invalid/k.png"},"screenshots":[{"kind":"url","url":"https://example.invalid/s.png"}]}'::jsonb,
-    'approved',
-    now()
+    'draft',
+    null
   );
 
 -- Point published_revision_id on games 322, 323, 324, 325 (draft game 321 has only draft_revision_id)
@@ -173,6 +173,13 @@ insert into azcade_builder.r2_artifacts(
     now(),
     now()
   );
+
+-- Build synthetic submitted snapshots with explicit bindings, never a latest fallback.
+update azcade_builder.revisions r set
+  r2_artifact_id=(select a.id from azcade_builder.r2_artifacts a where a.revision_id=r.id and a.status='uploaded'),
+  review_state=case when r.id='20000000-0000-4000-8000-000000000322' then 'inReview' else 'approved' end,
+  submitted_at=clock_timestamp()
+where r.id in ('20000000-0000-4000-8000-000000000322','20000000-0000-4000-8000-000000000323','20000000-0000-4000-8000-000000000324','20000000-0000-4000-8000-000000000325');
 
 -- 2. Verify only the published game with uploaded artifact is visible
 set local role service_role;

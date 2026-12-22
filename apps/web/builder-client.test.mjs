@@ -325,3 +325,7 @@ test('R2 presign and confirm match exact M1-BE-01 routes, 512 MiB cap and valida
   assert.equal(confirmOpts.headers['Content-Type'], undefined);
   assert.equal(confirmOpts.body, undefined);
 });
+
+test('revenue uses authenticated builder path and preserves 503', async()=>{
+ const f=fixture();await f.client.verify({});f.set(()=>reply({receipts:[]}));await f.client.getGameRevenue('a/b');assert.match(f.calls.at(-1)[0],/\/v1\/builder\/games\/a%2Fb\/revenue$/);assert.equal(f.calls.at(-1)[1].headers.Authorization,'Bearer synthetic-token');f.set(()=>reply({error:{code:'CHECKOUT_NOT_CONFIGURED'}},503));await assert.rejects(f.client.getGameRevenue('game'),{status:503});
+});

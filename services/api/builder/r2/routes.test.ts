@@ -37,6 +37,18 @@ function createMemoryRepository(): R2UploadRepository {
 
   return {
     createUpload(input: CreateR2UploadInput): Promise<R2UploadCreated> {
+      const pending = [...byId.values()].find((r) =>
+        r.objectKey === input.objectKey
+      )
+      if (
+        pending && pending.ownerId === input.ownerId &&
+        pending.gameId === input.gameId &&
+        pending.revisionId === input.revisionId &&
+        pending.byteLength === input.byteLength &&
+        pending.sha256 === input.sha256 && pending.status === 'pending'
+      ) {
+        return Promise.resolve({ ...pending })
+      }
       if (byKey.has(input.objectKey)) {
         return Promise.reject(
           new R2RepositoryError(
@@ -238,7 +250,7 @@ Deno.test('presign validates body and returns 201 with SigV4 PUT payload', async
     'uploadUrl must be SigV4 presigned',
   )
 
-  // Duplicate presign for the same objectKey returns 409 CONFLICT
+  // Mismatched descriptor for the same objectKey returns 409 CONFLICT
   const dup = await app.request('/api/v1/builder/r2/uploads/presign', {
     method: 'POST',
     headers: {
@@ -248,11 +260,11 @@ Deno.test('presign validates body and returns 201 with SigV4 PUT payload', async
     body: JSON.stringify({
       gameId: GAME_ID,
       revisionId: REVISION_ID,
-      byteLength: 2048,
+      byteLength: 2049,
       sha256: EMPTY_SHA256,
     }),
   })
-  assert(dup.status === 409, 'Duplicate objectKey must return 409')
+  assert(dup.status === 409, 'Mismatched descriptor must return 409')
 })
 
 Deno.test('confirm verifies R2 object size via HEAD and transitions to uploaded', async () => {
@@ -354,4 +366,36 @@ Deno.test('confirm verifies R2 object size via HEAD and transitions to uploaded'
     },
   )
   assert(secondRes.status === 200, 'Second confirm must be idempotent')
+})
+
+Deno.test('explicit pending retry returns original artifact and fresh grant', async () => {
+  let now = new Date('2026-12-19T00:00:00Z')
+  const { app } = createTestApp({ now: () => now })
+  const request = () =>
+    app.request('/api/v1/builder/r2/uploads/presign', {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer valid-builder',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        gameId: GAME_ID,
+        revisionId: REVISION_ID,
+        byteLength: 2048,
+        sha256: EMPTY_SHA256,
+      }),
+    })
+  const first = await request()
+  assert(first.status === 201, 'first reservation succeeds')
+  const original = await first.json()
+  now = new Date('2026-12-19T01:00:00Z')
+  const retry = await request()
+  assert(retry.status === 201, 'explicit recovery succeeds')
+  const recovered = await retry.json()
+  assert(recovered.artifactId === original.artifactId, 'artifact id preserved')
+  assert(recovered.objectKey === original.objectKey, 'same object key')
+  assert(
+    Date.parse(recovered.expiresAt) > Date.parse(original.expiresAt),
+    'fresh grant expiry',
+  )
 })

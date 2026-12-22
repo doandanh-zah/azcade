@@ -95,4 +95,14 @@ The draft collections `DRAFT D1 Clean air` and `DRAFT D2 Blue room` are explorat
 
 ## Separate web handoff namespace
 
-`web` contains only `color`, `type` (font-family aliases) and `dimension`. It is sourced from the Zah-approved Clean Studio v2 handoff for page `2750:2`, not the v4.1 variable export. The rule to change Figma before exported values still applies to the five original mirror groups. The checker validates web types and aliases independently and excludes only `web` from the legacy mirror checksum/counts. It retains all mobile contrast checks and checks primary/secondary web text and action/admin labels. Muted web text and the red accent are restricted as documented in DESIGN.md, not asserted to pass body-text contrast. Build tooling already traverses namespaced tokens; no runtime consumer changes here.
+`web` contains only `color`, `type` (font-family aliases) and `dimension`. It is sourced from the Zah-approved Clean Studio v2 handoff for page `2750:2`, not the v4.1 variable export. The rule to change Figma before exported values still applies to the five original mirror groups. The checker validates web types and aliases independently and excludes `web` from the legacy mirror checksum/counts. It retains all mobile contrast checks and checks primary/secondary web text and action/admin labels. Muted web text and the red accent are restricted as documented in DESIGN.md, not asserted to pass body-text contrast. Build tooling already traverses namespaced tokens; no runtime consumer changes here.
+
+## Mobile Lean provenance (#393)
+
+The original mirror remains 240 variables (220 colors and 20 dimensions), checksum `4bc21265`. PR #367 added 13 `color.mobileLean` entries and four `spacing.lean*` frame dimensions outside those original collections. Counting them as legacy exports caused the 257/240 failure.
+
+`mobile-lean-source.json` records the 13 color mappings to the separate `Mobile Lean v1 / Red` collection. The authenticated Figma Variables UI was checked on 21/12/2026 (issue #393); this is a subset of its 19 colors, not a complete export. Frame geometry retains the approved #366/#367 handoff values and is explicitly not a variable export or a new device measurement. No token path or value changed in this repair.
+
+The checker excludes only the 17 explicit source-record paths from the legacy checksum, validates their types and values against that record, and still checks every token's types and aliases plus all existing contrast pairs. New unrecorded colors or dimensions still enter the legacy checksum and fail on drift. Update the relevant Figma source first, then its reviewed source record and tokens together. The old export snippet above intentionally continues to select only the two original collections.
+
+Run `node --test docs/design/check-tokens.test.mjs` for baseline and mutation regressions. Tests create and remove isolated copies on the same SSD as this checkout.

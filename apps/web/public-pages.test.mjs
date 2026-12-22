@@ -338,8 +338,8 @@ test('Cloudflare Pages _headers is copied into dist/_headers with expected Cache
   const distHeaders = await readFile(new URL('./dist/_headers', import.meta.url), 'utf8');
   assert.equal(distHeaders, srcHeaders);
   assert.match(distHeaders, /\/assets\/\*\r?\n  Cache-Control: public, max-age=31536000, immutable/);
-  assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
-  assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: public, max-age=300, stale-while-revalidate=86400/);
+  assert.match(distHeaders, /\/\*\.mjs\r?\n  Cache-Control: no-cache, must-revalidate/);
+  assert.match(distHeaders, /\/bundle\.css\r?\n  Cache-Control: no-cache, must-revalidate/);
 });
 
 test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Service tiers and 0% Founding Dev promo', () => {
@@ -351,4 +351,8 @@ test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Servi
   assert.match(homeHtml, /70% Dev \/ 30% AZCADE/);
   assert.match(homeHtml, /0% platform fee for Season 0 Founding Developers/);
   assert.doesNotMatch(homeHtml, /[\u2013\u2014]/);
+});
+
+test('catalog azcPerRound preserves null and zero with legacy fallback',async()=>{
+ const {games}=await fetchPublicCatalog({fetch:async()=>new Response(JSON.stringify([{name:'New',azcPerRound:0,paintPerRound:9},{name:'Null',azcPerRound:null,paintPerRound:9},{name:'Legacy',paintPerRound:3}]))});assert.deepEqual(games.map(g=>g.azcPerRound),[0,null,3]);
 });

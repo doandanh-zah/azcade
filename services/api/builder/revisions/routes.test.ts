@@ -29,7 +29,7 @@ Deno.test({
       connection &&
         ['localhost', '127.0.0.1'].includes(new URL(connection).hostname),
     )
-    const sql = postgres(connection, { prepare: false, onnotice() {} })
+    const sql = postgres(connection, { max: 1, prepare: false, onnotice() {} })
     const env: Record<string, string> = {
       SOLANA_CLUSTER: 'devnet',
       AZCADE_ENV: 'dev',
@@ -581,6 +581,95 @@ Deno.test({
       // An attached reference must resolve to this exact game and revision.
       await sql`update azcade_builder.revisions set artifact_reference=${crypto.randomUUID()},version=version+1 where id=${intake.revision.id}`
       assert((await raw(artifactPath + '/artifact', tokens[0])).status === 500)
+      const walletDraft = (await a.createGame(
+        { name: 'Wallet submit fixture' },
+        'wallet-submit-create',
+      )).data
+      const wg = walletDraft.game.id,
+        wr = walletDraft.revision.id,
+        ownerId = walletDraft.game.ownerId
+      for (const kind of ['icon', 'keyArt', 'screenshot']) {
+        await sql`insert into azcade_builder.approved_assets(owner_id,kind,url,approval_reference,approved_at) values(${ownerId},${kind},${`https://example.invalid/wallet-${kind}.png`},'synthetic:410',clock_timestamp())`
+      }
+      const listing = {
+        ...walletDraft.revision.metadata,
+        description: 'Synthetic wallet listing',
+        category: 'puzzle',
+        themeKey: 'cometCourier',
+        icon: { kind: 'url', url: 'https://example.invalid/wallet-icon.png' },
+        keyArt: {
+          kind: 'url',
+          url: 'https://example.invalid/wallet-keyArt.png',
+        },
+        screenshots: [{
+          kind: 'url',
+          url: 'https://example.invalid/wallet-screenshot.png',
+        }],
+      }
+      await a.mutate('patch', {
+        upload: null,
+        game: wg,
+        revision: wr,
+        body: { metadata: listing },
+        etag: `"revision:${wr}:1"`,
+        idempotencyKey: 'wallet-submit-listing',
+      })
+      const digest = 'b'.repeat(64),
+        objectKey = `apks/${wg}/${wr}/${digest}.apk`
+      const [stored] =
+        await sql`select * from azcade_builder.create_r2_upload(${ownerId},${wg},${wr},${objectKey},32,${digest})`
+      await sql`select * from azcade_builder.confirm_r2_upload(${ownerId},${stored.id})`
+      const walletTag = (await a.revision(wg, wr)).etag
+      const walletSubmission = await a.mutate('submit', {
+        upload: null,
+        body: null,
+        game: wg,
+        revision: wr,
+        etag: walletTag,
+        idempotencyKey: 'wallet-submit-command',
+      })
+      assert(
+        walletSubmission.status === 200 &&
+          walletSubmission.data.review.state === 'inReview',
+      )
+      assert((await a.game(wg)).data.game.draftRevisionId === null)
+      assert(
+        (await raw(
+          `games/${wg}/submit`,
+          tokens[1],
+          'POST',
+          JSON.stringify({ revisionId: wr }),
+          { 'If-Match': walletTag, 'Idempotency-Key': 'wallet-foreign' },
+        )).status === 403,
+      )
+      const [reviewer] =
+        await sql`insert into azcade_admin.identities(wallet,active) values(${
+          '6'.repeat(32)
+        },true) returning id`
+      await sql`insert into azcade_admin.roles(admin_id,role) values(${reviewer.id},'Reviewer')`
+      await sql`select * from azcade_admin.approve_and_publish_revision(${reviewer.id},${wg},${wr})`
+      const successor =
+        (await a.createRevision(wg, { baseRevisionId: wr }, 'wallet-next')).data
+      const nextDigest = 'c'.repeat(64),
+        nextKey = `apks/${wg}/${successor.id}/${nextDigest}.apk`
+      const [nextBytes] =
+        await sql`select * from azcade_builder.create_r2_upload(${ownerId},${wg},${successor.id},${nextKey},32,${nextDigest})`
+      await sql`select * from azcade_builder.confirm_r2_upload(${ownerId},${nextBytes.id})`
+      const nextTag = (await a.revision(wg, successor.id)).etag
+      assert(
+        (await a.mutate('submit', {
+          game: wg,
+          revision: successor.id,
+          upload: null,
+          body: null,
+          etag: nextTag,
+          idempotencyKey: 'wallet-next-submit',
+        })).status === 200,
+      )
+      assert((await a.game(wg)).data.game.publishedRevisionId === wr)
+      const [stillLive] =
+        await sql`select * from azcade_builder.list_published_catalog() where published_revision_id=${wr}`
+      assert(stillLive.artifact_id === stored.id)
       await a.logout()
       assert((await raw('games', tokens[0])).status === 401)
       assert((await raw(artifactPath + '/artifact', tokens[0])).status === 401)
