@@ -28,11 +28,13 @@ const BASE58_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/
 const INT32_MAX = 2_147_483_647
 
 export interface VerifiedPlayerIdentity {
+  registrationVersion?: number
   wallet: string
   sgtMint: string | null
 }
 
 export interface SdkTokenClaims {
+  registrationVersion?: number
   wallet: string
   sgtMint: string | null
   gameId: string
@@ -44,6 +46,7 @@ export interface SdkTokenClaims {
 }
 
 export interface SdkHttpOptions {
+  nativeLoginEnabled?: boolean
   enabled: boolean
   repository?: SdkRepository
   sdkTokenSecret?: string
@@ -55,6 +58,7 @@ export interface SdkHttpOptions {
 }
 
 type ActiveSdkHttpOptions = {
+  nativeLoginEnabled?: boolean
   enabled: true
   repository: SdkRepository
   sdkTokenSecret: string
@@ -65,7 +69,7 @@ type ActiveSdkHttpOptions = {
   now?: () => number
 }
 
-type ErrorStatus = 400 | 401 | 403 | 404 | 413 | 422 | 429 | 500 | 503
+type ErrorStatus = 409 | 400 | 401 | 403 | 404 | 413 | 422 | 429 | 500 | 503
 
 function randomHex(byteLength: number): string {
   return Array.from(
@@ -107,13 +111,21 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 
 export async function issueSdkToken(
   secret: string,
-  identity: { wallet: string; sgtMint: string | null; gameId: string },
+  identity: {
+    wallet: string
+    sgtMint: string | null
+    gameId: string
+    registrationVersion?: number
+  },
   nowMs: number,
   ttlSeconds = DEFAULT_SDK_TOKEN_TTL_SECONDS,
 ): Promise<string> {
   const key = await importHmacKey(secret)
   const iat = Math.floor(nowMs / 1000)
   const claims: SdkTokenClaims = {
+    ...(identity.registrationVersion === undefined
+      ? {}
+      : { registrationVersion: identity.registrationVersion }),
     wallet: identity.wallet,
     sgtMint: identity.sgtMint,
     gameId: identity.gameId,
@@ -167,12 +179,17 @@ export async function verifySdkToken(
   }
   if (
     Object.keys(claims).sort().join(',') !==
-      'aud,exp,gameId,iat,iss,jti,sgtMint,wallet'
+      (Object.hasOwn(claims, 'registrationVersion')
+        ? 'aud,exp,gameId,iat,iss,jti,registrationVersion,sgtMint,wallet'
+        : 'aud,exp,gameId,iat,iss,jti,sgtMint,wallet')
   ) {
     return null
   }
   const nowSec = Math.floor(nowMs / 1000)
   if (
+    (Object.hasOwn(claims, 'registrationVersion') &&
+      (!Number.isSafeInteger(claims.registrationVersion) ||
+        claims.registrationVersion! <= 0)) ||
     claims.iss !== SDK_TOKEN_ISS ||
     claims.aud !== SDK_TOKEN_AUD ||
     typeof claims.wallet !== 'string' ||
@@ -302,11 +319,11 @@ function buildDeepLinkUri(
 async function authenticateSdkOrPlayer(
   options: ActiveSdkHttpOptions,
   request: Request,
-  game: SdkGameInfo,
+  game: Pick<SdkGameInfo, 'id'>,
   nowMs: number,
 ): Promise<
   | { ok: true; identity: VerifiedPlayerIdentity }
-  | { ok: false; status: 401 | 403; code: string; message: string }
+  | { ok: false; status: 401 | 403 | 500 | 503; code: string; message: string }
 > {
   const token = extractBearerToken(request)
   if (!token) {
@@ -328,12 +345,62 @@ async function authenticateSdkOrPlayer(
         message: 'SDK token is bound to a different game',
       }
     }
+    if (sdkClaims.registrationVersion !== undefined) {
+      if (
+        !options.nativeLoginEnabled ||
+        !options.repository.getAndroidRegistration
+      ) {
+        return {
+          ok: false,
+          status: 503,
+          code: 'SDK_NOT_CONFIGURED',
+          message: 'Native login is not configured',
+        }
+      }
+      try {
+        if (
+          !await options.repository.getAndroidRegistration(
+            sdkClaims.gameId,
+            sdkClaims.registrationVersion,
+          )
+        ) throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+      } catch (error) {
+        return {
+          ok: false,
+          status: error instanceof SdkRepositoryError &&
+              error.code === 'LOGIN_REGISTRATION_CHANGED'
+            ? 401
+            : 500,
+          code: error instanceof SdkRepositoryError &&
+              error.code === 'LOGIN_REGISTRATION_CHANGED'
+            ? 'UNAUTHORIZED'
+            : 'INTERNAL',
+          message: 'Native registration unavailable',
+        }
+      }
+    }
     return {
       ok: true,
-      identity: { wallet: sdkClaims.wallet, sgtMint: sdkClaims.sgtMint },
+      identity: {
+        registrationVersion: sdkClaims.registrationVersion,
+        wallet: sdkClaims.wallet,
+        sgtMint: sdkClaims.sgtMint,
+      },
     }
   }
 
+  // A token claiming the SDK audience never receives a second Player-auth attempt.
+  try {
+    const part = base64UrlDecode(token.split('.')[1] ?? '')
+    if (part && JSON.parse(DECODER.decode(part))?.aud === SDK_TOKEN_AUD) {
+      return {
+        ok: false,
+        status: 401,
+        code: 'UNAUTHORIZED',
+        message: 'Unauthorized',
+      }
+    }
+  } catch { /* Malformed tokens still face normal Player verification. */ }
   try {
     const player = await options.verifyPlayerToken(token)
     return { ok: true, identity: player }
@@ -352,6 +419,83 @@ export function installSdkRoutes(
   options?: SdkHttpOptions,
 ) {
   const clock = () => (options?.now ? options.now() : Date.now())
+
+  app.get('/v1/sdk/android-registration/:gameId', async (c) => {
+    c.header('Cache-Control', 'no-store')
+    if (
+      !isConfigured(options) || !options.nativeLoginEnabled ||
+      !options.repository.getAndroidRegistration
+    ) {
+      return failure(
+        c,
+        'SDK_NOT_CONFIGURED',
+        'Native login is not configured',
+        503,
+      )
+    }
+    const gameId = c.req.param('gameId')
+    if (!UUID_PATTERN.test(gameId) || new URL(c.req.url).search) {
+      return failure(c, 'BAD_REQUEST', 'Invalid registration request', 400)
+    }
+    const token = extractBearerToken(c.req.raw)
+    if (!token) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+    try {
+      const claims = await verifySdkToken(
+        options.sdkTokenSecret,
+        token,
+        clock(),
+      )
+      if (claims) {
+        if (claims.registrationVersion !== undefined) {
+          if (
+            !await options.repository.getAndroidRegistration(
+              claims.gameId,
+              claims.registrationVersion,
+            )
+          ) throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+        }
+        if (
+          claims.gameId !== gameId ||
+          !(await options.repository.resolveGameByKey(
+            c.req.header('X-Game-Key') ?? '',
+          )) ||
+          (await options.repository.resolveGameByKey(
+              c.req.header('X-Game-Key') ?? '',
+            ))?.id !== gameId
+        ) return failure(c, 'FORBIDDEN', 'Game mismatch', 403)
+      } else {
+        const part = base64UrlDecode(token.split('.')[1] ?? '')
+        let sdkAudience = false
+        try {
+          sdkAudience = !!part &&
+            JSON.parse(DECODER.decode(part))?.aud === SDK_TOKEN_AUD
+        } catch {
+          return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+        }
+        if (sdkAudience) {
+          return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+        }
+        try {
+          await options.verifyPlayerToken(token)
+        } catch {
+          return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+        }
+      }
+      const record = await options.repository.getAndroidRegistration(
+        gameId,
+        claims?.registrationVersion,
+      )
+      return record
+        ? c.json(record, 200)
+        : failure(c, 'NOT_FOUND', 'Registration not found', 404)
+    } catch (error) {
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+      return failure(c, 'INTERNAL', 'Unexpected error', 500)
+    }
+  })
 
   app.post('/v1/handoff/create', async (c) => {
     c.header('Cache-Control', 'no-store')
@@ -381,7 +525,42 @@ export function installSdkRoutes(
       return failure(c, 'BAD_REQUEST', 'Invalid request body', 400)
     }
 
-    const allowedKeys = new Set(['gameSlug', 'gameId', 'purpose', 'payload'])
+    let registrationVersion: number | undefined
+    if (Object.hasOwn(body, 'androidLogin')) {
+      if (
+        !options.nativeLoginEnabled ||
+        !options.repository.getAndroidRegistration
+      ) {
+        return failure(
+          c,
+          'SDK_NOT_CONFIGURED',
+          'Native login is not configured',
+          503,
+        )
+      }
+      const n = body.androidLogin as Record<string, unknown> | null
+      const payload = body.payload as Record<string, unknown> | null
+      if (
+        !n || typeof n !== 'object' || Array.isArray(n) ||
+        Object.keys(n).sort().join(',') !==
+          'protocolVersion,registrationVersion' ||
+        n.protocolVersion !== 1 ||
+        !Number.isSafeInteger(n.registrationVersion) ||
+        (n.registrationVersion as number) <= 0 || body.purpose !== 'auth' ||
+        !payload || typeof payload !== 'object' ||
+        typeof payload.loginState !== 'string' ||
+        !HEX_64_PATTERN.test(payload.loginState) ||
+        (body.gameId === undefined) === (body.gameSlug === undefined)
+      ) return failure(c, 'BAD_REQUEST', 'Invalid androidLogin', 400)
+      registrationVersion = n.registrationVersion as number
+    }
+    const allowedKeys = new Set([
+      'gameSlug',
+      'gameId',
+      'purpose',
+      'payload',
+      'androidLogin',
+    ])
     if (Object.keys(body).some((key) => !allowedKeys.has(key))) {
       return failure(c, 'BAD_REQUEST', 'Unexpected field in request body', 400)
     }
@@ -443,13 +622,16 @@ export function installSdkRoutes(
       return failure(c, 'INTERNAL', 'Unexpected error', 500)
     }
     if (!game) {
-      return failure(c, 'NOT_FOUND', 'Game not found', 404)
+      return registrationVersion === undefined
+        ? failure(c, 'NOT_FOUND', 'Game not found', 404)
+        : failure(c, 'LOGIN_REGISTRATION_CHANGED', 'Registration changed', 409)
     }
 
     const code = randomHex(32)
     const ttlSeconds = options.handoffTtlSeconds ?? DEFAULT_HANDOFF_TTL_SECONDS
     try {
       const handoff = await options.repository.createHandoff({
+        registrationVersion,
         code,
         purpose,
         gameId: game.id,
@@ -472,7 +654,11 @@ export function installSdkRoutes(
         },
         201,
       )
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, error.code, 'Registration changed', 409)
       return failure(c, 'INTERNAL', 'Unexpected error', 500)
     }
   })
@@ -490,8 +676,20 @@ export function installSdkRoutes(
 
     let game: SdkGameInfo | null
     try {
-      game = await options.repository.resolveGameByKey(gameKey)
-    } catch {
+      game = await (options.repository.resolveExchangeGameByKey?.(gameKey) ??
+        options.repository.resolveGameByKey(gameKey))
+    } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'SDK_NOT_CONFIGURED'
+      ) return failure(c, error.code, 'Native login is not configured', 503)
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       return failure(c, 'INTERNAL', 'Unexpected error', 500)
     }
     if (!game) {
@@ -502,6 +700,9 @@ export function installSdkRoutes(
     try {
       body = await readJsonObject(c.req.raw)
     } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
       if (error instanceof RangeError) {
         return failure(c, 'PAYLOAD_TOO_LARGE', 'Request body too large', 413)
       }
@@ -520,6 +721,7 @@ export function installSdkRoutes(
       const handoff = await options.repository.exchangeHandoff(
         body.code,
         game.id,
+        options.nativeLoginEnabled === true,
       )
       if (!handoff) {
         return failure(
@@ -532,6 +734,7 @@ export function installSdkRoutes(
       const sdkToken = await issueSdkToken(
         options.sdkTokenSecret,
         {
+          registrationVersion: handoff.registrationVersion,
           wallet: handoff.wallet,
           sgtMint: handoff.sgtMint,
           gameId: game.id,
@@ -541,6 +744,12 @@ export function installSdkRoutes(
       )
       return c.json(
         {
+          ...(handoff.registrationVersion === undefined ? {} : {
+            androidLogin: {
+              protocolVersion: 1,
+              registrationVersion: handoff.registrationVersion,
+            },
+          }),
           purpose: handoff.purpose,
           wallet: handoff.wallet,
           sgtMint: handoff.sgtMint,
@@ -550,7 +759,18 @@ export function installSdkRoutes(
         },
         200,
       )
-    } catch {
+    } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'SDK_NOT_CONFIGURED'
+      ) return failure(c, error.code, 'Native login is not configured', 503)
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       return failure(c, 'INTERNAL', 'Unexpected error', 500)
     }
   })
@@ -561,6 +781,17 @@ export function installSdkRoutes(
       return failure(c, 'SDK_NOT_CONFIGURED', 'SDK is not configured', 503)
     }
 
+    // Validate native authority before a publication lookup can hide invalidation.
+    const bearer = extractBearerToken(c.req.raw)
+    const nativeClaims = bearer
+      ? await verifySdkToken(options.sdkTokenSecret, bearer, clock())
+      : null
+    if (nativeClaims?.registrationVersion !== undefined) {
+      const guard = await authenticateSdkOrPlayer(options, c.req.raw, {
+        id: nativeClaims.gameId,
+      }, clock())
+      if (!guard.ok) return failure(c, guard.code, guard.message, guard.status)
+    }
     const gameKey = c.req.header('X-Game-Key')?.trim()
     if (!gameKey) {
       return failure(c, 'UNAUTHORIZED', 'Missing X-Game-Key header', 401)
@@ -590,6 +821,10 @@ export function installSdkRoutes(
     try {
       body = await readJsonObject(c.req.raw, { allowEmpty: true })
     } catch (error) {
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       if (error instanceof RangeError) {
         return failure(c, 'PAYLOAD_TOO_LARGE', 'Request body too large', 413)
       }
@@ -611,6 +846,7 @@ export function installSdkRoutes(
     const nonce = randomHex(16)
     try {
       const started = await options.repository.startRound({
+        registrationVersion: authResult.identity.registrationVersion,
         gameId: game.id,
         wallet: authResult.identity.wallet,
         sgtMint: authResult.identity.sgtMint,
@@ -629,6 +865,10 @@ export function installSdkRoutes(
       )
     } catch (error) {
       if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+      if (
         error instanceof SdkRepositoryError && error.code === 'RATE_LIMITED'
       ) {
         return failure(c, 'RATE_LIMITED', 'Too many rounds started', 429)
@@ -643,6 +883,17 @@ export function installSdkRoutes(
       return failure(c, 'SDK_NOT_CONFIGURED', 'SDK is not configured', 503)
     }
 
+    // Validate native authority before a publication lookup can hide invalidation.
+    const bearer = extractBearerToken(c.req.raw)
+    const nativeClaims = bearer
+      ? await verifySdkToken(options.sdkTokenSecret, bearer, clock())
+      : null
+    if (nativeClaims?.registrationVersion !== undefined) {
+      const guard = await authenticateSdkOrPlayer(options, c.req.raw, {
+        id: nativeClaims.gameId,
+      }, clock())
+      if (!guard.ok) return failure(c, guard.code, guard.message, guard.status)
+    }
     const gameKey = c.req.header('X-Game-Key')?.trim()
     if (!gameKey) {
       return failure(c, 'UNAUTHORIZED', 'Missing X-Game-Key header', 401)
@@ -672,6 +923,10 @@ export function installSdkRoutes(
     try {
       body = await readJsonObject(c.req.raw)
     } catch (error) {
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       if (error instanceof RangeError) {
         return failure(c, 'PAYLOAD_TOO_LARGE', 'Request body too large', 413)
       }
@@ -736,6 +991,7 @@ export function installSdkRoutes(
     try {
       const result = await options.repository.submitRound({
         roundId: sessionId,
+        registrationVersion: authResult.identity.registrationVersion,
         gameId: game.id,
         wallet: authResult.identity.wallet,
         nonce,
@@ -794,6 +1050,10 @@ export function installSdkRoutes(
         200,
       )
     } catch (error) {
+      if (
+        error instanceof SdkRepositoryError &&
+        error.code === 'LOGIN_REGISTRATION_CHANGED'
+      ) return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
       if (error instanceof SdkRepositoryError) {
         if (error.code === 'ROUND_NOT_FOUND') {
           return failure(c, 'NOT_FOUND', 'Round not found', 404)
