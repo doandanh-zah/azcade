@@ -65,7 +65,7 @@ namespace AzcadeSdk
                 if (response.Status != 200 && response.Status != 422 && response.Status != 429)
                     ReadResponse(response, 200);
                 var body = ParseObject(response.Json);
-                var error = body["error"]?["code"]?.Value<string>();
+                var error = ErrorCode(body);
                 if (response.Status == 422 && error == "SESSION_REJECTED")
                 {
                     RequireRound(body, roundId);
