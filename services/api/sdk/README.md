@@ -48,6 +48,6 @@ Then, on a fresh migrated disposable database (no prior synthetic native fixture
 set `AZCADE_SSD_ROOT`, `PGHOST` to its SSD socket directory, `PGPORT`, `PGDATABASE`,
 and run `python3 supabase/tests/android_registration_races.py` from repository root.
 The harness commits synthetic fixtures in that disposable database. It checks
-both lock orders for revoke/Unpublish versus create/exchange/start/submit/replay,
+both lock orders for revoke/Unpublish/replacement versus create/exchange/start/submit/replay,
 including ledger deltas and non-consumption. Stop the cluster afterwards. It does
 not touch a remote database or validate Unity, Android or Seeker behavior.

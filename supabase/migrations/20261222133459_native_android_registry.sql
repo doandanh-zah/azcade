@@ -141,7 +141,7 @@ begin
  select * into h from azcade_sdk.handoffs where code=p_code and game_id=p_game_id;
  if not found then return null; end if;
  if h.registration_version is not null then
-  if not p_native_enabled then raise exception 'SDK_NOT_CONFIGURED'; end if;
+  if p_native_enabled is distinct from true then raise exception 'SDK_NOT_CONFIGURED'; end if;
   perform azcade_sdk.read_android_registration(p_game_id,h.registration_version);
  elsif not exists(select 1 from azcade_builder.games where id=p_game_id and published_revision_id is not null) then
   raise exception 'FORBIDDEN';

@@ -20,6 +20,9 @@ begin
  perform azcade_sdk.create_native_handoff(repeat('c',64),g,repeat('4',32),null,'{}',v);
  begin perform * from azcade_sdk.exchange_handoff(repeat('c',64),g); raise exception 'legacy exchange bypass'; exception when raise_exception then if sqlerrm<>'LOGIN_REGISTRATION_CHANGED' then raise; end if; end;
  begin perform azcade_sdk.exchange_handoff_for_sdk(repeat('c',64),g,false); raise exception 'disabled native bypass'; exception when raise_exception then if sqlerrm<>'SDK_NOT_CONFIGURED' then raise; end if; end;
+ begin perform azcade_sdk.exchange_handoff_for_sdk(repeat('c',64),g,null); raise exception 'NULL native gate bypass'; exception when raise_exception then if sqlerrm<>'SDK_NOT_CONFIGURED' then raise; end if; end;
+ begin perform azcade_sdk.exchange_handoff_for_sdk(repeat('c',64),g); raise exception 'default native gate bypass'; exception when raise_exception then if sqlerrm<>'SDK_NOT_CONFIGURED' then raise; end if; end;
+ if (select consumed_at is not null from azcade_sdk.handoffs where code=repeat('c',64)) then raise exception 'disabled gate consumed code'; end if;
  if azcade_sdk.exchange_handoff_for_sdk(repeat('c',64),g,true)->>'registration_version'<>v::text then raise exception 'exchange binding'; end if;
  if azcade_sdk.exchange_handoff_for_sdk(repeat('c',64),g,true) is not null then raise exception 'replayed code'; end if;
  for n in select unnest(array[null,0,-1,v+1]::bigint[]) loop
