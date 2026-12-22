@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import Home from '@/app/home'
+import Library from '@/app/library'
 import Entry from '@/app/index'
 import Profile from '@/app/profile'
 import { getAuthToken, setAuthToken } from '@/features/data/auth-token'
@@ -153,6 +154,23 @@ it('opens Lobby directly with prototype navigation and never calls /v1/me for a 
   expect(screen.queryByRole('tab', { name: 'Rewards' })).toBeNull()
   await fireEvent.press(screen.getByRole('button', { name: 'Profile' }))
   expect(push).toHaveBeenLastCalledWith('/profile')
+})
+
+it('uses only the revised navigation on Library while keeping its own source selector', async () => {
+  pathname.current = '/library'
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionProvider>
+        <Library />
+      </SessionProvider>
+    </QueryClientProvider>,
+  )
+  expect(screen.getAllByRole('tab')).toHaveLength(5)
+  expect(screen.getByRole('tab', { name: 'From AZCADE', selected: true })).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Library', selected: true })).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: 'Rewards' })).toBeNull()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Discover' }))
+  expect(replace).toHaveBeenLastCalledWith('/categories')
 })
 
 it.each(['Allow', 'Not now'])(

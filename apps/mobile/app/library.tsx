@@ -1,17 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
-import { LeanAction, LeanPage, LeanPanel, LeanRow, lean } from '@/components/ui/lean'
-import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/install/use-apk-install'
-import { openGame } from '@/features/library/shared'
+import { visibleGames } from '@/features/library/catalog'
+import { LibraryScreen, type LibraryItem, type LibraryLayout } from '@/features/library/library-screen'
+import { openGame, useDeviceGames } from '@/features/library/shared'
 import { imageSource } from '@/features/store/catalog'
 
 export default function Library() {
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
+  const device = useDeviceGames()
+  const [tab, setTab] = useState<'azcade' | 'device'>('azcade')
+  const [layout, setLayout] = useState<LibraryLayout>('grid')
   const [launchError, setLaunchError] = useState(false)
   const { refetch } = library
   useFocusEffect(
@@ -29,48 +32,51 @@ export default function Library() {
     }
   }
 
+  const installed: LibraryItem[] = (library.data ?? []).map((entry) => {
+    const game = catalog.data?.find((candidate) => matchesInstalledGame(candidate, entry))
+    const packageName = entry.packageName ?? game?.packageName
+    return {
+      id: entry.packageName ?? entry.gameId ?? '',
+      name: game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game',
+      image: imageSource(game?.icon),
+      cover: imageSource(game?.keyArt ?? game?.icon),
+      meta: 'Installed',
+      action: packageName
+        ? { label: 'Open', run: () => void launch(packageName) }
+        : game
+          ? { label: 'View', run: openGame(game) }
+          : undefined,
+    }
+  })
+
+  // Device list is opt-in, and the current source does not provide an Open contract.
+  const deviceRows: LibraryItem[] = visibleGames(device.isError ? undefined : device.data).map((item) => ({
+    id: item.packageName,
+    name: item.name,
+  }))
+  const isDevice = tab === 'device'
   return (
-    <LeanPage title="Library">
-      {launchError && (
-        <Text variant="ui.body" accessibilityRole="alert">
-          Could not open this game.
-        </Text>
-      )}
-      {library.isError ? (
-        <LeanPanel>
-          <Text variant="ui.title" accessibilityRole="alert">
-            Could not load installed games
-          </Text>
-          <LeanAction label="Try again" onPress={() => void refetch()} />
-        </LeanPanel>
-      ) : library.isPending ? (
-        <Text variant="ui.body" accessibilityLiveRegion="polite">
-          Loading installed games…
-        </Text>
-      ) : library.data.length ? (
-        library.data.map((entry) => {
-          const game = catalog.data?.find((candidate) => matchesInstalledGame(candidate, entry))
-          const packageName = entry.packageName ?? game?.packageName
-          return (
-            <LeanRow
-              key={entry.packageName ?? entry.gameId}
-              title={game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'}
-              subtitle="Installed"
-              image={imageSource(game?.icon)}
-              label={packageName ? 'Open' : 'View'}
-              onPress={packageName ? () => void launch(packageName) : game ? openGame(game) : undefined}
-            />
-          )
-        })
-      ) : (
-        <LeanPanel>
-          <Text variant="ui.title">No games installed yet</Text>
-          <Text variant="ui.body" color={lean.muted}>
-            Install a game from the Store to find it here.
-          </Text>
-          <LeanAction label="Browse Store" onPress={() => router.replace('/home')} primary />
-        </LeanPanel>
-      )}
-    </LeanPage>
+    <LibraryScreen
+      tab={tab}
+      layout={layout}
+      rows={isDevice ? deviceRows : installed}
+      pending={isDevice ? device.isPending : library.isPending}
+      error={
+        isDevice
+          ? device.isError
+            ? 'Could not load device games'
+            : undefined
+          : library.isError
+            ? 'Could not load installed games'
+            : undefined
+      }
+      launchError={!isDevice && launchError}
+      refresh={isDevice ? () => void device.refetch() : () => void refetch()}
+      manage={() => router.push('/settings')}
+      selectTab={setTab}
+      selectLayout={setLayout}
+      goTo={router.replace}
+      goToProfile={() => router.push('/profile')}
+    />
   )
 }
