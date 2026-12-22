@@ -14,8 +14,10 @@ import {
 } from './postgres.ts'
 import {
   installSdkRoutes,
+  issueSdkToken,
   type SdkHttpOptions,
   type VerifiedPlayerIdentity,
+  verifySdkToken,
 } from './routes.ts'
 
 const SDK_SECRET = 'synthetic-sdk-token-secret-32-bytes-minimum!'
@@ -122,6 +124,7 @@ function createMemorySdkRepository(clock: () => number): SdkRepository & {
         gameId: input.gameId,
         wallet: input.wallet,
         sgtMint: input.sgtMint,
+        registrationVersion: input.registrationVersion,
         payload: structuredClone(input.payload),
         createdAt: new Date(nowMs).toISOString(),
         expiresAt: new Date(nowMs + input.ttlSeconds * 1000).toISOString(),
@@ -368,7 +371,9 @@ function makeTestHarness(
     now: () => nowMs,
     verifyPlayerToken(token: string) {
       if (token === 'player-sgt-token') return Promise.resolve(SGT_PLAYER)
-      if (token === 'player-nosgt-token') return Promise.resolve(NON_SGT_PLAYER)
+      if (token === 'player-nosgt-token') {
+        return Promise.resolve(NON_SGT_PLAYER)
+      }
       return Promise.reject(new Error('invalid token'))
     },
   })
@@ -743,4 +748,223 @@ Deno.test('non-SGT wallet completes rounds with 0 $AZC and zero ledger writes', 
   assert(sub.grant.capReached === false && sub.grant.seekerVerified === false)
   assert(sub.grant.azc.balance === 0 && sub.grant.azc.earnedToday === 0)
   assert(repo.ledgerEntries.length === 0)
+})
+
+function nativeHarness(enabled = true) {
+  const now = Date.parse('2026-12-21T12:00:00Z')
+  const repo = createMemorySdkRepository(() => now)
+  let active = true
+  let playerChecks = 0
+  repo.getAndroidRegistration = (_gameId, version) => {
+    if (!active && version !== undefined) {
+      throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+    }
+    return Promise.resolve(
+      active
+        ? { gameId: GAME_1.id, registrationVersion: 1, status: 'active' }
+        : null,
+    )
+  }
+  const create = repo.createHandoff.bind(repo)
+  let creates = 0
+  repo.createHandoff = (input) => {
+    creates++
+    if (!active && input.registrationVersion !== undefined) {
+      throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+    }
+    return create(input)
+  }
+  const app = createSdkApp({
+    enabled: true,
+    nativeLoginEnabled: enabled,
+    repository: repo,
+    sdkTokenSecret: SDK_SECRET,
+    now: () => now,
+    verifyPlayerToken(token) {
+      playerChecks++
+      if (token === 'player-sgt-token') return Promise.resolve(SGT_PLAYER)
+      throw new Error('unauthorized')
+    },
+  })
+  return {
+    app,
+    repo,
+    now,
+    revoke() {
+      active = false
+    },
+    creates: () => creates,
+    playerChecks: () => playerChecks,
+  }
+}
+const nativeBody = () => ({
+  gameId: GAME_1.id,
+  purpose: 'auth',
+  payload: { loginState: 'a'.repeat(64) },
+  androidLogin: { protocolVersion: 1, registrationVersion: 1 },
+})
+function nativeCreate(app: ReturnType<typeof createSdkApp>, body: unknown) {
+  return app.request('/api/v1/handoff/create', {
+    method: 'POST',
+    headers: {
+      Authorization: 'Bearer player-sgt-token',
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(body),
+  })
+}
+Deno.test('native create rejects malformed-present schema without issuing or downgrading', async () => {
+  const h = nativeHarness()
+  for (
+    const value of [
+      null,
+      [],
+      false,
+      {},
+      { protocolVersion: 2, registrationVersion: 1 },
+      { protocolVersion: 1, registrationVersion: 0 },
+      { protocolVersion: 1, registrationVersion: '1' },
+      { protocolVersion: 1, registrationVersion: 1, extra: true },
+    ]
+  ) {
+    const response = await nativeCreate(h.app, {
+      ...nativeBody(),
+      androidLogin: value,
+    })
+    assert(response.status === 400)
+  }
+  for (
+    const patch of [{ purpose: 'checkout' }, { payload: {} }, {
+      payload: { loginState: 'A'.repeat(64) },
+    }, { payload: { loginState: 7 } }]
+  ) {
+    assert(
+      (await nativeCreate(h.app, { ...nativeBody(), ...patch })).status === 400,
+    )
+  }
+  assert(h.creates() === 0)
+  assert(
+    (await nativeCreate(nativeHarness(false).app, nativeBody())).status === 503,
+  )
+  h.revoke()
+  assert((await nativeCreate(h.app, nativeBody())).status === 409)
+})
+Deno.test('native exchange binds signed registration version and rejects revoked auth without Player fallback', async () => {
+  const h = nativeHarness()
+  const created = await (await nativeCreate(h.app, nativeBody())).json()
+  const response = await h.app.request('/api/v1/handoff/exchange', {
+    method: 'POST',
+    headers: { 'X-Game-Key': 'game-key-1', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: created.code }),
+  })
+  assert(response.status === 200)
+  const body = await response.json()
+  assert(body.androidLogin.registrationVersion === 1)
+  const claims = await verifySdkToken(SDK_SECRET, body.sdkToken, h.now)
+  assert(claims?.registrationVersion === 1)
+  h.revoke()
+  const before = h.playerChecks()
+  const rejected = await h.app.request('/api/v1/sdk/rounds/start', {
+    method: 'POST',
+    headers: {
+      'X-Game-Key': 'game-key-1',
+      Authorization: 'Bearer ' + body.sdkToken,
+    },
+  })
+  assert(rejected.status === 401)
+  assert(h.playerChecks() === before)
+})
+Deno.test('registration reads distinguish native invalidation, Player missing and disabled config', async () => {
+  const h = nativeHarness()
+  const path = '/api/v1/sdk/android-registration/' + GAME_1.id
+  assert(
+    (await h.app.request(path, {
+      headers: { Authorization: 'Bearer player-sgt-token' },
+    })).status === 200,
+  )
+  h.revoke()
+  assert(
+    (await h.app.request(path, {
+      headers: { Authorization: 'Bearer player-sgt-token' },
+    })).status === 404,
+  )
+  const token = await issueSdkToken(SDK_SECRET, {
+    ...SGT_PLAYER,
+    gameId: GAME_1.id,
+    registrationVersion: 1,
+  }, h.now)
+  assert(
+    (await h.app.request(path, {
+      headers: { Authorization: 'Bearer ' + token, 'X-Game-Key': 'game-key-1' },
+    })).status === 401,
+  )
+  assert((await nativeHarness(false).app.request(path)).status === 503)
+})
+
+Deno.test('native version is propagated to atomic round mutations and database uncertainty stays 500', async () => {
+  const h = nativeHarness()
+  const token = await issueSdkToken(SDK_SECRET, {
+    ...SGT_PLAYER,
+    gameId: GAME_1.id,
+    registrationVersion: 1,
+  }, h.now)
+  const headers = {
+    'X-Game-Key': 'game-key-1',
+    Authorization: 'Bearer ' + token,
+    'Content-Type': 'application/json',
+  }
+  const start = h.repo.startRound.bind(h.repo)
+  h.repo.startRound = (input) => {
+    assert(input.registrationVersion === 1)
+    return start(input)
+  }
+  const response = await h.app.request('/api/v1/sdk/rounds/start', {
+    method: 'POST',
+    headers,
+  })
+  assert(response.status === 201)
+  const round = await response.json()
+  h.repo.submitRound = (input) => {
+    assert(input.registrationVersion === 1)
+    throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+  }
+  assert(
+    (await h.app.request('/api/v1/sdk/rounds/submit', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        sessionId: round.sessionId,
+        nonce: round.nonce,
+        outcome: 'complete',
+        score: 1,
+        durationMs: 5000,
+        evidence: null,
+      }),
+    })).status === 401,
+  )
+  h.repo.getAndroidRegistration = () => {
+    throw new Error('synthetic private database detail')
+  }
+  const failed = await h.app.request('/api/v1/sdk/rounds/start', {
+    method: 'POST',
+    headers,
+  })
+  assert(failed.status === 500)
+  assert(!(await failed.text()).includes('private database'))
+})
+Deno.test('malformed signed native claim cannot downgrade to Player authentication', async () => {
+  const h = nativeHarness()
+  const token = await issueSdkToken(SDK_SECRET, {
+    ...SGT_PLAYER,
+    gameId: GAME_1.id,
+    registrationVersion: 0,
+  }, h.now)
+  const before = h.playerChecks()
+  assert(
+    (await h.app.request('/api/v1/sdk/rounds/start', {
+      method: 'POST',
+      headers: { 'X-Game-Key': 'game-key-1', Authorization: 'Bearer ' + token },
+    })).status === 401,
+  )
+  assert(h.playerChecks() === before)
 })

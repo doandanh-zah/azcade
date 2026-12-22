@@ -373,7 +373,9 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
 })
 
 Deno.test('SDK bootstrap activates routes only with complete configuration', async () => {
-  for (const mode of ['active', 'disabled', 'invalid-secret']) {
+  for (
+    const mode of ['active', 'active-native', 'disabled', 'invalid-secret']
+  ) {
     const env: Record<string, string> = {
       SOLANA_CLUSTER: 'devnet',
       SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:5432/azcade',
@@ -386,6 +388,7 @@ Deno.test('SDK bootstrap activates routes only with complete configuration', asy
       SDK_ENABLED: mode === 'disabled' ? 'false' : 'true',
       SDK_TOKEN_SECRET: mode === 'invalid-secret' ? 'short' : 's'.repeat(48),
       SDK_DAILY_AZC_CAP: '500',
+      SDK_NATIVE_LOGIN_ENABLED: mode === 'active-native' ? 'true' : 'false',
     }
     const runtime = await createBuilderRuntime((key) => env[key], {
       localTest: true,
@@ -396,7 +399,13 @@ Deno.test('SDK bootstrap activates routes only with complete configuration', asy
           method: 'POST',
         }),
       )
-      assert(response.status === (mode === 'active' ? 401 : 503))
+      assert(response.status === (mode.startsWith('active') ? 401 : 503))
+      const native = await runtime.fetch(
+        new Request(
+          'http://localhost/api/v1/sdk/android-registration/20000000-0000-4000-8000-000000000372',
+        ),
+      )
+      assert(native.status === (mode === 'active-native' ? 401 : 503))
       const me = await runtime.fetch(new Request('http://localhost/api/v1/me'))
       assert(me.status === 401, 'SDK configuration must preserve player auth')
     } finally {
