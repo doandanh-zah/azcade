@@ -83,8 +83,13 @@ namespace AzcadeSdk
                 throw new AzcadeTransportException();
             }
             if (response.Status != expected)
-                throw new AzcadeApiException(response.Status, body["error"]?["code"]?.Value<string>() ?? "INVALID_RESPONSE");
+                throw new AzcadeApiException(response.Status, ErrorCode(body));
             return body;
+        }
+        internal static string ErrorCode(JObject body)
+        {
+            var code = (body["error"] as JObject)?["code"];
+            return code?.Type == JTokenType.String && !string.IsNullOrWhiteSpace(code.Value<string>()) ? code.Value<string>() : "INVALID_RESPONSE";
         }
         internal static string Text(JObject body, string key)
         {
