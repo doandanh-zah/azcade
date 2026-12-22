@@ -116,6 +116,275 @@ Anti-cheat and anti-Sybil rules for `POST /v1/sdk/rounds/submit`:
    - Non-SGT wallets (`sgtMint: null`) can play and complete rounds (`200 {status: "confirmed", ...}`), earn `0 $AZC` (`requested: 0, awarded: 0, capReached: false, seekerVerified: false`), and write zero rows to `azcade_sdk.azc_ledger`.
    - Verified SGT wallets (`sgtMint !== null`) lock `azcade_sdk.azc_daily_totals (sgt_mint, utc_day)` `FOR UPDATE`, clamp `awarded = min(azcReward, max(0, dailyCap - earnedToday))`, append positive awards to `azcade_sdk.azc_ledger`, and return `200 {status: "confirmed", sessionId, grant: {requested, awarded, capReached, seekerVerified, azc: {balance, earnedToday, dailyCap}}}` or `429 {error: {code: "AZC_CAP_REACHED", message}, sessionId, azc: {balance, earnedToday, dailyCap}}` when remaining daily allowance is `0`.
 
+### Unity SDK v1 public contract (#390 / #398)
+
+This client contract becomes normative when #398 merges. It does not establish
+reverse-login implementation, commerce, Unity compilation or device acceptance.
+The reverse-login design has frontend agreement; its implementation gates remain.
+Existing Phase 2 HTTP routes above remain implemented; Lobby/native behavior below remains
+unimplemented. Resolve `needs-spec` only for the merged exchange/rounds contract;
+track reverse-login trust/delivery and commerce dependencies separately. Scaffold
+#391 does not satisfy runtime acceptance.
+
+#### Public C# surface and availability
+
+All asynchronous methods return `Task<T>` and accept a final optional
+`CancellationToken cancellationToken = default`. Names below are normative for
+this contract upon merge. No method accepts a private key, seed phrase or player signing secret.
+
+| Public method/model | Contract upon merge | Availability/dependency |
+|---|---|---|
+| `Task<SdkIdentity> AcceptHandoffAsync(string code, CancellationToken)` | Exchange a Lobby-issued auth code using configured `X-Game-Key`; validate purpose and game context before installing credentials. | Implement against existing exchange route after spec merge and SDK scaffold dependency. |
+| `Task<SdkIdentity> LoginAsync(CancellationToken)` | Reverse game -> Lobby -> game flow below. | Blocked on FE/native routing and registered return binding. Until delivered, fault with `AzcadeNotSupportedException` (`LOGIN_HANDOFF_UNAVAILABLE`), never fake login. |
+| `Task<RoundSession> StartRoundAsync(CancellationToken)` | Configured game; authenticated start; retain nonce privately. | Implement independently of reverse login and commerce using accepted handoff identity. |
+| `Task<RoundResult> SubmitRoundAsync(string roundId, RoundSubmission submission, CancellationToken)` | Explicit submission model; SDK attaches frozen nonce/duration. | Replaces ambiguous `(roundId, object evidence)` signature. |
+| `RoundSubmission` | Required `RoundOutcome Outcome`, `long Score`, `object Evidence` (explicit null allowed). No defaults for outcome/score. | Serialize evidence as JSON as specified below. |
+| `RoundOutcome` | `Win`, `Loss`, `Complete`, serialized `win`, `loss`, `complete`. | Supplied by game from actual gameplay, never inferred from evidence. |
+| `RoundSession` | Read-only `string RoundId` (wire sessionId), `string GameId`, `DateTimeOffset StartedAt`, `DateTimeOffset ExpiresAt`. | Never expose nonce or bearer token. |
+| `SdkIdentity` | Read-only `string Wallet`, nullable `string SgtMint`, `bool SeekerVerified`. | SDK token remains internal memory only. |
+| `RoundResult` | `RoundStatus Status` (`Confirmed`, `Rejected`, `CapReached`), `string RoundId`, nullable `AzcGrant Grant`, nullable `AzcSummary Azc`. | Grant only on confirmed; summary on cap response; no transaction signature or pending-onchain status in Phase 2. |
+| `AzcSummary`, `AzcGrant` | Summary: integer `Balance`, `EarnedToday`, `DailyCap`; grant: integer `Requested`, `Awarded`, booleans `CapReached`, `SeekerVerified`, `AzcSummary Azc`. | Use `long` for integer amounts and validate nonnegative JS-safe integers; do not infer missing values. |
+| `Task<PurchaseResult> PurchaseAsync(string itemId, CancellationToken)` | Reserved compatibility surface; always fault with `AzcadeNotSupportedException` (`SKU_PURCHASE_UNAVAILABLE`). | Deferred pending a separately approved SKU and receipt contract. No call to game quote using itemId. |
+| `Task<bool> HasOwnedAsync(string itemId, CancellationToken)` | Reserved compatibility surface; always fault with `AzcadeNotSupportedException` (`SKU_OWNERSHIP_UNAVAILABLE`). | Deferred; never return false on unsupported/query failure. |
+
+`PurchaseResult` is reserved, with no constructible success value until a future
+receipt contract is approved. Unsupported calls perform no network request or
+wallet launch. Check cancellation first and surface `OperationCanceledException`
+when already cancelled. `AzcadeApiException` carries HTTP status and server error
+code for other failures; `AzcadeTransportException` means result unknown after a
+request may have been sent. Neither is an entitlement or a terminal rejection.
+
+#### Login and handoff lifecycle
+
+Current generated default URI is `azcade://handoff?code=...&game=...&purpose=...`,
+while scaffold #391 registers `azcade-game://<slug>`. This mismatch is an explicit
+BE/FE/native delivery dependency; neither default alone establishes working
+Lobby-to-game launch. Resolve delivery in a separately tested implementation.
+
+**Existing HTTP direction, native delivery pending:** Lobby authenticates with MWA/SIWS, calls
+`POST /v1/handoff/create` with its Player bearer and configured game identifier,
+and receives a code for delivery to that game. Actual trusted native delivery is
+not implemented by these HTTP routes. Exchange uses only the public game
+key. The code TTL defaults to 120 seconds; SDK bearer lifetime defaults to 3600
+seconds. These are server configuration defaults, not a client renewal promise.
+There is no refresh endpoint. Never persist SDK credentials or place bearer tokens
+in URLs, PlayerPrefs, logs or analytics; expiration requires a new handoff.
+
+`AcceptHandoffAsync` accepts only `purpose:"auth"`. Configure a single game ID/slug
+and use its `X-Game-Key` on exchange and every round request; server binding is
+authoritative. A caller supplying an auth code is explicitly accepting Lobby login
+initiation; do not auto-install a token from an arbitrary URI or checkout handoff.
+Concurrent duplicate deliveries of the same code share one in-flight exchange;
+after success ignore repeated delivery in that process. A lost exchange response
+is **not** safely retryable as a successful login: the one-use code may already be
+consumed. Request a new handoff; do not return an old identity as this attempt's success.
+
+**Proposed reverse route, not implemented:** `azcade://sdk/login?gameId=<uuid>&state=<state>`.
+The game generates 32 random bytes encoded as 64 lowercase hex characters for
+`state`, retains one pending request in memory and rejects a second concurrent
+`LoginAsync` with `LOGIN_IN_PROGRESS`. Route contains no arbitrary callback URL,
+wallet, bearer or client-selected account. Lobby resolves game ID to an approved
+registered package/return intent, not caller input. A server-owned registration
+of package, signing-certificate identity and allowed return destination must be
+specified/implemented before enabling this route; current game lookup/public key
+alone does not prove the calling Android app identity.
+
+Lobby must present the game identity and obtain user confirmation, authenticate
+or revalidate its Player session, then call existing create with
+`{gameId,purpose:"auth",payload:{loginState:state}}`. Return is an explicit Android
+intent addressed to the registered game package, carrying the returned code,
+game slug and purpose. Existing generated `deepLinkUri` is not proof of safe
+routing and must not be blindly launched as an arbitrary custom-scheme callback.
+No return is sent to a caller-provided URI. FE/native integration must verify the
+Lobby package/signing identity and Android intent delivery binding; if that trust
+cannot be established, leave reverse login unavailable pending an approved app-link
+or native protocol. Custom schemes alone do not prevent interception.
+
+The game handles both cold-start initial URI and warm-start callbacks through one
+handler. A live pending state is required for reverse login. Exchange only once,
+then require `purpose == "auth"` and `payload.loginState` equal to the pending
+state before installing the token or resolving success. A mismatch discards the
+response and fails `LOGIN_CALLBACK_MISMATCH`. A process restart loses the pending
+state/token and requires a fresh attempt; a cold-start unsolicited callback does
+not silently sign in. The separate explicit `AcceptHandoffAsync` path remains
+available for a deliberate Lobby-initiated launch.
+
+Proposed local login timeout: 120 seconds from launch on a monotonic clock,
+including background time, bounded also by server code expiry once known. This
+is a UX deadline, not an extension of server TTL. Cancellation/timeout clears
+pending state and ignores later callbacks (`OperationCanceledException` or
+`AzcadeLoginTimeoutException`). Cancellation cannot revoke an already-consumed
+server code. Duplicate/wrong-game/expired/replayed exchange returns `401 UNAUTHORIZED`;
+stop and start fresh. An invalid callback cannot produce a successful identity.
+The route, confirmation UI, Android trust registration and cold/warm device tests
+are FE/native prerequisites; they are not unlocked by this docs PR alone.
+
+#### Submission timing, evidence and retry policy
+
+Start succeeds only after `201`. SDK keeps `(sessionId, nonce, identity, gameId)`
+in private memory; nonce is exactly the returned 32-hex string. Measure active
+elapsed gameplay with a monotonic clock starting when successful start is delivered
+to the game, never with wall-clock timestamps. Accumulate only while the application
+is focused and not paused; a unified active/inactive state prevents double subtraction
+when pause and focus callbacks overlap. Stop timing at the first submit attempt,
+floor milliseconds, require `0 <= durationMs <= 2147483647`. No caller-supplied or
+fabricated duration. Backend still checks its own elapsed time, minimum and expiry;
+the SDK timing is a claim and is not anti-cheat proof. Process death loses the round;
+no restart recovery or fabricated continuation. A game that needs play after terminal
+submit must start a new round.
+
+Score must be an explicit nonnegative integer <= 9007199254740991, not a C# long
+outside the JS-safe range. Evidence may be any finite JSON value (including null),
+with no undefined, NaN, Infinity, circular references or implicit Unity-object
+serialization. Require caller-owned DTOs/JSON values; reject ambiguous serialization
+locally. Evidence is not an envelope for outcome/score. The server checks
+`UTF8(JSON.stringify(parsedEvidence)).Length <= 4096` for non-null evidence;
+this includes JSON quotes, keys, escapes and multibyte text, **not** the entire
+submission object. Null is allowed. SDK must emit compact, finite JSON and apply
+an equivalent conservative preflight byte check; server parsing/reserialization
+is authoritative at the boundary. In addition, the current SQL function checks
+`octet_length(evidence::text) <= 4096` after JSONB normalization, which can add
+spaces/escaping; both checks must pass. The total HTTP body limit is separately 16,384 UTF-8 bytes
+(`MAX_REQUEST_BODY_BYTES`); larger bodies return `413 PAYLOAD_TOO_LARGE`.
+A compact 4096-byte value is therefore not guaranteed accepted. Until a separate
+backend normalization change is agreed, the SDK must report `BAD_REQUEST` from
+either boundary without claiming an exact usable payload capacity.
+Do not claim arbitrary evidence is independently
+verified gameplay: current Phase 2 checks are shape/size, duration, replay and cap.
+
+On first submit, snapshot outcome, score, evidence JSON, private nonce and measured
+duration into an immutable internal envelope. Mutating the caller's evidence later
+must not alter retries. A subsequent call for that round with different supplied
+submission data fails locally with `InvalidOperationException`; never silently
+ignore new arguments. An identical retry reuses the frozen envelope.
+Retry the same session and frozen envelope, never recompute
+duration, invent a nonce, start a replacement round or award locally after uncertainty.
+Backend compares parsed JSONB evidence (object order is not significant), outcome,
+score and duration; a conflicting retry returns `422 SESSION_REJECTED`.
+Identical replay retains the original terminal status and award; its AZC summary
+is a current query at replay time, not a guaranteed original balance snapshot.
+
+| Response | SDK result/action |
+|---|---|
+| `200 status:"confirmed"` | `Confirmed`, copy server grant; non-SGT may legitimately receive zero. No automatic retry. |
+| `422 SESSION_REJECTED` | `Rejected`, terminal, no automatic retry or award. |
+| `429 AZC_CAP_REACHED` | `CapReached` with server AZC summary, terminal for this submitted round; do not retry after midnight to seek another award. |
+| `429 RATE_LIMITED` on start | API exception, no automatic start retry; caller waits and makes a deliberate new attempt. No fixed hourly reset timestamp is promised. |
+| `400`, `401`, `403`, `404`, `413 PAYLOAD_TOO_LARGE`, `503` | `AzcadeApiException`, no automatic retry. Fix payload/config, obtain fresh auth or report missing session; do not turn into rejection/false/success. |
+| Network failure, timeout, `500` after submit | Unknown outcome. Keep frozen envelope in memory and permit explicit identical retry. Proposed optional retry: at most two retries with 1s then 2s exponential delays plus random jitter up to 250ms, respecting cancellation. No infinite retries. |
+
+Start/exchange are non-idempotent and must not be automatically retried after an
+uncertain transport response. No Phase 2 round-result GET exists. Cancellation
+stops waiting/retrying locally but cannot roll back server acceptance; retain a
+possibly-sent submit envelope for explicit reconciliation while the process lives.
+After process death, surface unknown rather than claim success. Refresh Lobby
+`GET /v1/me` for current AZC; replay balances can change with later rounds/day rollover.
+
+Synthetic wire examples below illustrate implemented shapes, not a real identity,
+game, award, device or deployment acceptance. Identifiers are placeholders.
+
+```http
+POST /v1/handoff/create
+Authorization: Bearer <playerToken>
+Content-Type: application/json
+
+{"gameId":"<game UUID>","purpose":"auth","payload":{"loginState":"<64-hex state>"}}
+```
+
+```json
+{"code":"<64-hex code>","deepLinkUri":"<server generated URI>","expiresAt":"<ISO timestamp>"}
+```
+
+```http
+POST /v1/handoff/exchange
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{"code":"<64-hex code>"}
+```
+
+```json
+{"purpose":"auth","wallet":"<wallet>","sgtMint":null,"seekerVerified":false,"payload":{"loginState":"<64-hex state>"},"sdkToken":"<memory-only bearer>"}
+```
+
+```http
+POST /v1/sdk/rounds/start
+Authorization: Bearer <sdkToken>
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{}
+```
+
+```json
+{"sessionId":"<round UUID>","gameId":"<game UUID>","startedAt":"<ISO timestamp>","expiresAt":"<ISO timestamp>","nonce":"<32-hex nonce>"}
+```
+
+```http
+POST /v1/sdk/rounds/submit
+Authorization: Bearer <sdkToken>
+X-Game-Key: <configured game slug or UUID>
+Content-Type: application/json
+
+{"sessionId":"<round UUID>","nonce":"<32-hex nonce>","outcome":"complete","score":12,"durationMs":30000,"evidence":{"checkpoints":[1,2]}}
+```
+
+```json
+{"status":"confirmed","sessionId":"<round UUID>","grant":{"requested":0,"awarded":0,"capReached":false,"seekerVerified":false,"azc":{"balance":0,"earnedToday":0,"dailyCap":500}}}
+```
+
+```json
+{"error":{"code":"SESSION_REJECTED","message":"Round submission rejected"},"sessionId":"<round UUID>"}
+```
+
+```json
+{"error":{"code":"AZC_CAP_REACHED","message":"Daily $AZC cap reached"},"sessionId":"<round UUID>","azc":{"balance":500,"earnedToday":500,"dailyCap":500}}
+```
+
+Other envelopes include `401 {"error":{"code":"UNAUTHORIZED","message":"Unauthorized"}}`
+and `429 {"error":{"code":"RATE_LIMITED","message":"<server message>"}}`.
+The example score/duration/checkpoints are sample claims only, not approved game rules;
+500 is an illustrative cap, never hardcoded by the SDK.
+
+#### Commerce boundary and implementation handoff
+
+Phase 2 Checkout currently sells **games**, identified by exactly one `gameSlug`
+or `gameId`, using a Lobby **Player bearer**. `sdkToken` is not accepted by checkout.
+Lobby creates the quote, builds the unsigned transaction, obtains the player's
+MWA signature on devnet and confirms through backend receipt verification. SDK
+must never sign, select price, substitute a game identifier for a SKU or hardcode
+fee percentages. Quote/server publishing-tier configuration determines the split.
+
+There is no approved SKU registry, item price source, SDK item authorization,
+SDK-authenticated receipt lookup or authoritative SDK ownership endpoint. The
+legacy proposed `GET /v1/me/library` must not be treated as an implemented SDK
+entitlement service. `purpose:"checkout"` and arbitrary handoff payload support
+do not create those missing contracts. `PurchaseAsync` and `HasOwnedAsync` are
+therefore deferred to a separately approved commerce spec (tracked as future SDK
+payments in `M3-SDK-01`); this does not authorize Phase 3 implementation now.
+No ownership cache is authoritative, including offline or after a callback.
+
+A future purchase contract must bind SKU, player, game, quote and receipt on the
+server; specify authoritative receipt/entitlement query and distinguish confirmed
+owned, confirmed not-owned and unknown. A deep-link status or txSignature alone
+is only a wake-up hint and can never resolve `PurchaseResult` success. Cancel,
+error, timeout or process death must remain non-success/unknown until authenticated
+server reconciliation; recovery must use a persisted non-secret operation ID,
+not a stored SDK token. Cache requires explicit expiry/refresh after confirmation;
+offline returns unavailable/unknown, never grants entitlement or converts an error
+to false. These are requirements for that future spec, not new endpoints in this PR.
+
+After merge, M2-SDK-02 may implement AcceptHandoff, typed rounds, lifecycle
+guard, errors and memory-only auth independently. Reverse LoginAsync remains gated
+by FE/native delivery/trust tests. M2-SDK-03 may build simulator fixtures and
+pre-flight checks around the approved available subset, labeling mock results as
+simulation and unavailable commerce as unsupported. Manager/prefab integration
+must not claim reverse login or payment acceptance; real Unity compilation,
+EditMode, Android IL2CPP ARM64, merged-manifest inspection and Seeker cold/warm
+acceptance remain separate evidence gates. Keep scaffold #391 draft under its
+own validation/approval requirements. Do not remove any `needs-spec` blocker for
+future SKU/ownership or unimplemented reverse-login merely because rounds are specified.
+
 ### Round sessions (Phase 3 on-chain proposal)
 
 | Client method | Route | Request and adapter |
