@@ -141,6 +141,17 @@ public final class LoginBridgeActivity extends Activity {
                 !manager.getActivityInfo(new ComponentName(pkg, component), 0).exported)
             throw new SecurityException("LOGIN_HANDOFF_UNAVAILABLE");
     }
+    public static boolean ownRegistrationMatches(Activity game, String pkg, String certificate) {
+        try {
+            if (!game.getPackageName().equals(pkg) || !certificate.matches("[0-9a-f]{64}")) return false;
+            PackageManager manager = game.getPackageManager();
+            PackageInfo info = manager.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES);
+            Signature[] signers = info.signingInfo == null ? null : info.signingInfo.getApkContentsSigners();
+            String[] packages = manager.getPackagesForUid(info.applicationInfo.uid);
+            return signers != null && signers.length == 1 && packages != null && packages.length == 1 &&
+                certificate.equals(hex(MessageDigest.getInstance("SHA-256").digest(signers[0].toByteArray())));
+        } catch (Exception error) { return false; }
+    }
     private static String hex(byte[] bytes) {
         StringBuilder value = new StringBuilder();
         for (byte item : bytes) value.append(String.format(java.util.Locale.ROOT, "%02x", item & 255));

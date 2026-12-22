@@ -12,12 +12,13 @@ namespace AzcadeSdk
     {
         private readonly ISdkTransport transport;
         private readonly string gameId;
+        private readonly string gameSlug;
         private readonly Dictionary<string, Task<SdkIdentity>> exchanges = new Dictionary<string, Task<SdkIdentity>>();
         private readonly HashSet<string> attemptedCodes = new HashSet<string>();
         private string bearer;
         private SdkIdentity identity;
         public Azcade(AzcadeConfig config, ISdkTransport transport = null)
-        { config.Validate(); gameId = config.GameID; this.transport = transport ?? new UnitySdkTransport(config); }
+        { config.Validate(); gameId = config.GameID; gameSlug = config.GameSlug; this.transport = transport ?? new UnitySdkTransport(config); }
 
         public Task<SdkIdentity> AcceptHandoffAsync(string code, CancellationToken cancellationToken = default)
         {
