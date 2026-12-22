@@ -80,6 +80,33 @@ it('routes from Categories through filtered Search into the selected game', asyn
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
 })
 
+it('uses real catalog titles in Search and returns to browse after clearing the query', async () => {
+  const catalog = [
+    makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+    makeCatalogGame('ember-run', 'Ember Run', 'action'),
+  ]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 })),
+    }),
+  )
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Search />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Suggested')).toBeTruthy()
+  expect(await screen.findByText('Browse Categories')).toBeTruthy()
+  await fireEvent.changeText(screen.getByLabelText('Search games'), 'ember')
+  expect(await screen.findByLabelText(/^Ember Run,/)).toBeTruthy()
+  expect(screen.queryByLabelText(/^Block Bloom,/)).toBeNull()
+  expect(screen.queryByText('Suggested')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }))
+  expect(await screen.findByLabelText(/^Block Bloom,/)).toBeTruthy()
+  expect(screen.getByText('Suggested')).toBeTruthy()
+})
+
 it('shows clean empty states in Library when no games are installed yet', async () => {
   const fetchMock = vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 }))
   const client = createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock })
