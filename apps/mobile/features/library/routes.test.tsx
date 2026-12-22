@@ -10,6 +10,7 @@ import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
 import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/features/store/browse-ui'
 import { colors } from '@/theme'
+import { LibraryScreen, type LibraryItem } from './library-screen'
 import { categoryIcons, deviceIcon } from './shared'
 
 const HASH_A = 'a'.repeat(64)
@@ -172,8 +173,8 @@ it('shows clean empty states in Library when no games are installed yet', async 
       <Library />
     </QueryClientProvider>,
   )
-  expect(await screen.findByText('No games installed yet')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Browse Store' })).toBeTruthy()
+  expect(await screen.findByText('More games')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Browse Store' })).toBeNull()
 })
 
 it('shows and opens an SDK-visible game when the public catalog is empty', async () => {
@@ -195,12 +196,88 @@ it('shows and opens an SDK-visible game when the public catalog is empty', async
       </QueryClientProvider>,
     )
     expect(await screen.findByText('Local game')).toBeTruthy()
+    expect(screen.queryByText('Recently played')).toBeNull()
+    expect(screen.queryByText(/^Updates/)).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: 'List' }))
+    expect(screen.getByText('All games')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
     expect(launch).toHaveBeenCalledWith('com.azcade.local')
   } finally {
     query.mockRestore()
     launch.mockRestore()
   }
+})
+
+it('retains an art and title destination when Android has no package name yet', async () => {
+  const client = createApiClient({
+    apiBaseUrl: DEFAULT_API_BASE,
+    fetch: vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify([
+            {
+              ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+              launch: undefined,
+              price: { kind: 'free' },
+              owned: true,
+            },
+          ]),
+          { status: 200 },
+        ),
+    ),
+  })
+  setClient(client)
+  const installed = vi
+    .spyOn(getApkInstaller(), 'queryAzcadeGames')
+    .mockResolvedValue([{ gameId: 'block-bloom', source: 'packageInstaller' }])
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Library />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull()
+    await fireEvent.press(await screen.findByRole('link', { name: 'Block Bloom' }))
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'block-bloom' } })
+  } finally {
+    installed.mockRestore()
+  }
+})
+
+it('renders the update and recent variants only from supplied verified presentation data', async () => {
+  const open = vi.fn()
+  const update = vi.fn()
+  const selectLayout = vi.fn()
+  const game: LibraryItem = {
+    id: 'local',
+    name: 'Local game',
+    meta: '41 min · 1/6',
+    action: { label: 'Open', run: open },
+  }
+  const updateRow: LibraryItem = { ...game, hasUpdate: true, action: { label: 'Update', run: update } }
+  const props = {
+    tab: 'azcade' as const,
+    rows: [game],
+    recent: [game],
+    updates: [updateRow],
+    selectLayout,
+    selectTab: vi.fn(),
+    goTo: vi.fn(),
+    goToProfile: vi.fn(),
+  }
+  const screen = await render(<LibraryScreen layout="grid" {...props} />)
+  expect(screen.getByText('Recently played')).toBeTruthy()
+  expect(screen.getByText('41 min · 1/6')).toBeTruthy()
+  expect(screen.getByText('1')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Updates · 1'))
+  expect(selectLayout).toHaveBeenCalledWith('updates')
+  await screen.rerender(<LibraryScreen layout="updates" {...props} />)
+  expect(screen.getByText('Update ready')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Update' }))
+  expect(update).toHaveBeenCalledOnce()
+  await screen.rerender(<LibraryScreen layout="grid" {...props} tab="device" rows={[]} />)
+  expect(screen.getByText('Not from AZCADE')).toBeTruthy()
+  expect(screen.queryByText('Update ready')).toBeNull()
 })
 
 it('never triggers remote art requests for device games and keeps empty category tints distinct', async () => {
