@@ -465,7 +465,14 @@ export function installSdkRoutes(
         ) return failure(c, 'FORBIDDEN', 'Game mismatch', 403)
       } else {
         const part = base64UrlDecode(token.split('.')[1] ?? '')
-        if (part && JSON.parse(DECODER.decode(part))?.aud === SDK_TOKEN_AUD) {
+        let sdkAudience = false
+        try {
+          sdkAudience = !!part &&
+            JSON.parse(DECODER.decode(part))?.aud === SDK_TOKEN_AUD
+        } catch {
+          return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
+        }
+        if (sdkAudience) {
           return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
         }
         try {
@@ -474,7 +481,10 @@ export function installSdkRoutes(
           return failure(c, 'UNAUTHORIZED', 'Unauthorized', 401)
         }
       }
-      const record = await options.repository.getAndroidRegistration(gameId)
+      const record = await options.repository.getAndroidRegistration(
+        gameId,
+        claims?.registrationVersion,
+      )
       return record
         ? c.json(record, 200)
         : failure(c, 'NOT_FOUND', 'Registration not found', 404)

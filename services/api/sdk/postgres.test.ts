@@ -1,3 +1,4 @@
+import type { BuilderRuntime } from '../builder/auth/routes.ts'
 import { createSdkPostgresRepository, SdkRepositoryError } from './postgres.ts'
 
 // Only an explicitly supplied disposable SSD database is used by this suite.
@@ -122,6 +123,114 @@ Deno.test({
       assert(
         (await repo.submitRound(legacySubmission)).status === 'confirmed',
         'Legacy JSON evidence replay remains identical',
+      )
+    } finally {
+      await repo.close()
+    }
+  },
+})
+
+Deno.test({
+  name:
+    'disposable PostgreSQL native HTTP flow issues version-bound token and reconciles round replay',
+  ignore: !connection || !gameId,
+  async fn() {
+    const { Hono } = await import('hono')
+    const { installSdkRoutes } = await import('./routes.ts')
+    const repo = createSdkPostgresRepository(connection!, {
+      localTest: true,
+      defaultMinDurationMs: 0,
+      defaultAzcPerRound: 0,
+      defaultMaxRoundsPerHour: 1000,
+    })
+    const app = new Hono<BuilderRuntime>().basePath('/api')
+    installSdkRoutes(app, {
+      enabled: true,
+      nativeLoginEnabled: true,
+      repository: repo,
+      sdkTokenSecret: 'synthetic-native-http-integration-secret-32',
+      verifyPlayerToken(token) {
+        if (token !== 'synthetic-player') throw Error('unauthorized')
+        return Promise.resolve({ wallet: '1'.repeat(32), sgtMint: null })
+      },
+    })
+    async function request(
+      path: string,
+      body: unknown,
+      bearer: string,
+      gameKey = false,
+    ) {
+      return await app.request('/api/v1/' + path, {
+        method: body === undefined ? 'GET' : 'POST',
+        headers: {
+          Authorization: 'Bearer ' + bearer,
+          'Content-Type': 'application/json',
+          ...(gameKey ? { 'X-Game-Key': gameId! } : {}),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+      })
+    }
+    try {
+      const registration = await request(
+        'sdk/android-registration/' + gameId,
+        undefined,
+        'synthetic-player',
+      )
+      assert(registration.status === 200, 'Registration HTTP read')
+      const version = (await registration.json()).registrationVersion
+      const created = await request('handoff/create', {
+        gameId,
+        purpose: 'auth',
+        payload: { loginState: 'a'.repeat(64) },
+        androidLogin: { protocolVersion: 1, registrationVersion: version },
+      }, 'synthetic-player')
+      assert(created.status === 201, 'Native HTTP create')
+      const handoff = await created.json()
+      const exchange = await request(
+        'handoff/exchange',
+        { code: handoff.code },
+        'unused',
+        true,
+      )
+      assert(exchange.status === 200, 'Native HTTP exchange')
+      const session = await exchange.json()
+      assert(
+        session.androidLogin.registrationVersion === version,
+        'Native response version',
+      )
+      const started = await request(
+        'sdk/rounds/start',
+        {},
+        session.sdkToken,
+        true,
+      )
+      assert(started.status === 201, 'Native HTTP round start')
+      const round = await started.json()
+      const payload = {
+        sessionId: round.sessionId,
+        nonce: round.nonce,
+        outcome: 'complete',
+        score: 1,
+        durationMs: 5000,
+        evidence: { checkpoint: true },
+      }
+      const first = await request(
+        'sdk/rounds/submit',
+        payload,
+        session.sdkToken,
+        true,
+      )
+      assert(first.status === 200, 'Native HTTP submit')
+      const replay = await request(
+        'sdk/rounds/submit',
+        payload,
+        session.sdkToken,
+        true,
+      )
+      assert(replay.status === 200, 'Native HTTP identical replay')
+      assert(
+        (await replay.json()).grant.awarded === 0,
+        'Non-SGT fixture never awards AZC',
       )
     } finally {
       await repo.close()

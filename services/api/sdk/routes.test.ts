@@ -968,3 +968,73 @@ Deno.test('malformed signed native claim cannot downgrade to Player authenticati
   )
   assert(h.playerChecks() === before)
 })
+
+Deno.test('registration response remains version-guarded across revoke and reprovision', async () => {
+  const h = nativeHarness()
+  const token = await issueSdkToken(SDK_SECRET, {
+    ...SGT_PLAYER,
+    gameId: GAME_1.id,
+    registrationVersion: 1,
+  }, h.now)
+  let reads = 0
+  h.repo.getAndroidRegistration = (_gameId, expectedVersion) => {
+    assert(
+      expectedVersion === 1,
+      'Every native-authorized read must retain expected version',
+    )
+    if (++reads === 1) {
+      return Promise.resolve({ gameId: GAME_1.id, registrationVersion: 1 })
+    }
+    throw new SdkRepositoryError('LOGIN_REGISTRATION_CHANGED')
+  }
+  const response = await h.app.request(
+    '/api/v1/sdk/android-registration/' + GAME_1.id,
+    {
+      headers: { Authorization: 'Bearer ' + token, 'X-Game-Key': 'game-key-1' },
+    },
+  )
+  assert(response.status === 401)
+  assert(reads === 2)
+})
+Deno.test('malformed JWT JSON payload on registration read returns unauthorized, not internal', async () => {
+  const h = nativeHarness()
+  for (const token of ['a.ew.c', 'a.Ww.c']) {
+    const response = await h.app.request(
+      '/api/v1/sdk/android-registration/' + GAME_1.id,
+      {
+        headers: {
+          Authorization: 'Bearer ' + token,
+          'X-Game-Key': 'game-key-1',
+        },
+      },
+    )
+    assert(response.status === 401)
+  }
+})
+
+Deno.test('exchange resolves stable game identity after unpublish and preserves native401 versus legacy403', async () => {
+  const h = nativeHarness()
+  h.repo.resolveGameByKey = () => Promise.resolve(null)
+  h.repo.resolveExchangeGameByKey = () => Promise.resolve(GAME_1)
+  h.repo.exchangeHandoff = (code) => {
+    throw new SdkRepositoryError(
+      code.startsWith('a') ? 'LOGIN_REGISTRATION_CHANGED' : 'FORBIDDEN',
+    )
+  }
+  for (
+    const [code, status] of [['a'.repeat(64), 401], [
+      'b'.repeat(64),
+      403,
+    ]] as const
+  ) {
+    const response = await h.app.request('/api/v1/handoff/exchange', {
+      method: 'POST',
+      headers: {
+        'X-Game-Key': 'game-key-1',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ code }),
+    })
+    assert(response.status === status)
+  }
+})

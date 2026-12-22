@@ -388,7 +388,7 @@ Deno.test('SDK bootstrap activates routes only with complete configuration', asy
       SDK_ENABLED: mode === 'disabled' ? 'false' : 'true',
       SDK_TOKEN_SECRET: mode === 'invalid-secret' ? 'short' : 's'.repeat(48),
       SDK_DAILY_AZC_CAP: '500',
-      SDK_NATIVE_LOGIN_ENABLED: mode === 'active-native' ? 'true' : 'false',
+      ...(mode === 'active-native' ? { SDK_NATIVE_LOGIN_ENABLED: 'true' } : {}),
     }
     const runtime = await createBuilderRuntime((key) => env[key], {
       localTest: true,
