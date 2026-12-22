@@ -9,13 +9,12 @@ namespace AzcadeSdk
 {
     public sealed partial class Azcade
     {
-        private bool nativeLoginInProgress;
+        private static int nativeLoginInProgress;
         internal async Task<SdkIdentity> LoginNativeIntegrationAsync(AzcadeConfig config, string lobbyPackage,
             string lobbyActivity, string certificate, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (nativeLoginInProgress) throw new InvalidOperationException("LOGIN_IN_PROGRESS");
-            nativeLoginInProgress = true;
+            if (Interlocked.CompareExchange(ref nativeLoginInProgress, 1, 0) != 0) throw new InvalidOperationException("LOGIN_IN_PROGRESS");
             try
             {
             if (config.GameID != gameId || config.GameSlug != gameSlug) Mismatch();
@@ -24,7 +23,7 @@ namespace AzcadeSdk
             return await CompleteNativeCandidateAsync(candidate, AndroidLoginBridge.VerifyOwnRegistration,
                 () => AndroidLoginBridge.ElapsedMilliseconds() < deadline, cancellationToken);
             }
-            finally { nativeLoginInProgress = false; }
+            finally { Volatile.Write(ref nativeLoginInProgress, 0); }
         }
         // Internal integration seam only. Public LoginAsync remains hard-gated.
         internal async Task<SdkIdentity> CompleteNativeCandidateAsync(JObject candidate,
@@ -32,6 +31,7 @@ namespace AzcadeSdk
         {
             cancellationToken.ThrowIfCancellationRequested();
             CheckDeadline(beforeDeadline);
+            RejectNativeError(candidate);
             if (!(transport is ISdkRegistrationTransport registry)) throw new AzcadeNotSupportedException("LOGIN_HANDOFF_UNAVAILABLE");
             if (candidate == null || Text(candidate, "gameId") != gameId || Text(candidate, "purpose") != "auth" ||
                 Number(candidate, "protocolVersion") != 1 ||
@@ -66,6 +66,21 @@ namespace AzcadeSdk
             cancellationToken.ThrowIfCancellationRequested(); CheckDeadline(beforeDeadline);
             bearer = tentative; identity = accepted;
             return accepted;
+        }
+        private static void RejectNativeError(JObject candidate)
+        {
+            if (candidate?.Property("errorCode") == null) return;
+            if (candidate.Count != 1) Mismatch();
+            var error = Text(candidate, "errorCode");
+            switch (error)
+            {
+                case "LOGIN_CANCELLED": throw new OperationCanceledException("Login cancelled in Lobby.");
+                case "LOGIN_UNAVAILABLE": throw new AzcadeNotSupportedException("LOGIN_HANDOFF_UNAVAILABLE");
+                case "LOGIN_REGISTRATION_CHANGED":
+                case "LOGIN_AUTH_FAILED":
+                case "LOGIN_CALLBACK_MISMATCH": throw new InvalidOperationException(error);
+                default: Mismatch(); break;
+            }
         }
         private static long Number(JObject body, string key)
         {

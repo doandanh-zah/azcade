@@ -46,6 +46,27 @@ namespace AzcadeSdk
             var result = await sdk.CompleteNativeCandidateAsync(Candidate(), registration => { checkedOwn = true; return true; }, () => true);
             Assert.That(result.SeekerVerified, Is.False); Assert.That(transport.Reads, Is.EqualTo(1)); Assert.That(checkedOwn, Is.True);
         }
+        [Test] public async Task LobbyCancellationNeverExchangesCode()
+        {
+            var transport = new Transport(); var sdk = new Azcade(config, transport);
+            try
+            {
+                await sdk.CompleteNativeCandidateAsync(new JObject { ["errorCode"] = "LOGIN_CANCELLED" }, registration => true, () => true);
+                Assert.Fail("Cancellation was accepted.");
+            }
+            catch (OperationCanceledException) { }
+            Assert.That(transport.Reads, Is.Zero);
+        }
+        [Test] public async Task LobbyUnavailableRemainsUnsupported()
+        {
+            var sdk = new Azcade(config, new Transport());
+            try
+            {
+                await sdk.CompleteNativeCandidateAsync(new JObject { ["errorCode"] = "LOGIN_UNAVAILABLE" }, registration => true, () => true);
+                Assert.Fail("Unavailable login was accepted.");
+            }
+            catch (AzcadeNotSupportedException error) { Assert.That(error.Code, Is.EqualTo("LOGIN_HANDOFF_UNAVAILABLE")); }
+        }
         [TestCase("state")]
         [TestCase("version")]
         [TestCase("revoked")]
