@@ -219,6 +219,189 @@ stop and start fresh. An invalid callback cannot produce a successful identity.
 The route, confirmation UI, Android trust registration and cold/warm device tests
 are FE/native prerequisites; they are not unlocked by this docs PR alone.
 
+#### Android login registration and result transport v1 (#422, proposal)
+
+This addendum is **not implemented** and needs FE/SDK agreement before merge.
+It selects an Android Activity Result transport for reverse login, rather than
+an exported URI callback. It does not enable `LoginAsync`, change the existing
+HTTP surface, or block the accepted explicit AcceptHandoff/typed-round subset.
+The entry URI remains `azcade://sdk/login?gameId=<uuid>&state=<64-lowercase-hex>`;
+opening that URI with ordinary `Linking.openURL` is intentionally insufficient.
+
+**Authoritative registration.** Proposed server-private registration record:
+`{gameId, registrationVersion, status, displayName, androidPackageName,
+androidSigningCertificateSha256, callerActivityClass, callbackTransport,
+callbackDataUri, evidenceRevisionId, evidenceApkSha256, verifiedAt}`.
+Version is a positive safe integer, status is `active|revoked`, certificate and
+APK digests are lowercase 64-hex strings; the game must be currently published.
+For v1 `callerActivityClass` is `com.azcade.sdk.LoginBridgeActivity`,
+`callbackTransport` is `activity-result-v1`, and `callbackDataUri` is exactly
+`azcade-game://<registered game slug>/login-result`. Package/component names,
+slug and display name are read from registration, never from caller overrides.
+No wildcard package, certificate, host or redirect destination is permitted.
+
+An operator using a separately authorized service-role provisioning procedure
+creates or revokes registrations; no Builder/self-service write endpoint is
+introduced. Operator evidence must identify the exact immutable approved APK,
+its package, and the current certificate independently extracted and verified
+with the approved Android signing toolchain. Declared R2 metadata, an uploaded
+SHA claim, or Admin review alone is not certificate verification. The provisioning
+implementation, audit retention and least-privilege role remain delivery tasks;
+no activation is allowed until they exist. Every change increments version,
+retains audit history and invalidates older pending login attempts. Certificate
+rotation, multiple simultaneous signers, shared-UID apps and package migration
+are unsupported in v1: revoke and require a newly reviewed registration and SDK
+trust configuration instead of accepting old/new signers implicitly.
+
+The SDK release also needs a reviewed, environment-specific **Lobby trust bundle**
+`{protocolVersion:1, packageName, activityClass, signingCertificateSha256}`.
+No real Lobby certificate digest is established by this spec. Native builds
+without a provisioned bundle fail `LOGIN_HANDOFF_UNAVAILABLE`; never learn pins
+from a callback, query parameter or an unverified installed app. Debug and release
+certificates require separate reviewed bundles; there is no debug bypass.
+
+**Proposed authenticated read, not an existing endpoint:**
+`GET /v1/sdk/android-registration/:gameId`, no request body/query. Lobby uses
+Player Bearer; game uses SDK Bearer plus `X-Game-Key`, and may read only its bound
+game. Player caller receives only the named published game's active registration,
+not an enumeration. Response `200` is the registration object above with
+`status:"active"`; omit internal operator identity and audit material. Set
+`Cache-Control: no-store`. `401 UNAUTHORIZED` for invalid/missing credentials,
+`403 FORBIDDEN` for cross-game SDK access, `404 NOT_FOUND` for absent, revoked or
+unpublished registration, `503 SDK_NOT_CONFIGURED` while disabled/unprovisioned,
+and sanitized `500 INTERNAL` for lookup uncertainty. Never fall back to catalog
+metadata, a cached active record or the current custom-scheme URI after a failure.
+
+**Native request.** The game launches its own non-exported bridge Activity;
+Unity and bridge keep pending state/deadline in process memory only. The bridge
+verifies the installed Lobby package and exact explicit Activity against its
+pinned trust bundle using `PackageManager.GET_SIGNING_CERTIFICATES` and
+`SigningInfo.apkContentsSigners`: require exactly one current signer whose
+SHA-256 digest equals the pin. Signing history alone is insufficient. Package
+visibility configuration must use named packages/components, not broad queries;
+visibility/lookup failure fails closed. Recheck pins before dispatch and result
+acceptance. The SDK starts that **explicit ComponentName**, for a result, with:
+
+| Field | Exact v1 request |
+|---|---|
+| action | `com.azcade.lobby.action.SDK_LOGIN_V1` |
+| component | Provisioned Lobby package/activity from the SDK trust bundle |
+| data | Agreed `azcade://sdk/login?gameId=<uuid>&state=<64hex>` URI |
+| extras | None; reject routing/identity/returnUrl overrides |
+| flags | No NEW_TASK, CLEAR_TOP, FORWARD_RESULT or task-reuse flags |
+
+Lobby login Activity is a dedicated exported `standard` launch-mode Activity,
+not a generic JS deep-link handler or singleTask re-entry path. Its native bridge
+captures `getCallingActivity()` and `getCallingPackage()` before any asynchronous
+UI work; both must be non-null and mutually consistent. No result-expecting
+caller means reject without authenticating or creating a handoff. Caller activity
+must exactly match the registered package plus bridge class. Fetch registration
+using the revalidated Player session, compare the installed caller's **current**
+single certificate to the registered digest, and reject shared UID, ambiguity,
+missing package or any mismatch. Do not trust extras, referrer, URI claims or
+`getLaunchedFromPackage` as substitutes for this result-caller relationship.
+
+The Lobby shows the registered display name and package for user confirmation
+before creating a handoff. It re-reads active registration and rechecks caller
+identity immediately before creating/returning the code. This authenticates the
+installed caller locally; it is not remote APK attestation or server proof that
+an arbitrary bearer holder ran these checks. A compromised Lobby/device is outside
+this native trust guarantee. Do not add a client `packageVerified:true` claim.
+
+**Required future HTTP change.** Existing `POST /v1/handoff/create` remains
+unchanged for legacy explicit handoffs. Reverse login requires an additional
+optional `androidLogin` request object `{protocolVersion:1,registrationVersion}`,
+allowed only with `purpose:"auth"`, plus `payload:{loginState:<state>}` and one
+game selector. Server requires exact object keys, active matching registration
+version and a valid state, then stores registration version with that handoff.
+No package, certificate or callback URL override is accepted. A stale/revoked
+registration returns `409 LOGIN_REGISTRATION_CHANGED` and creates no code.
+The corresponding exchange must atomically recheck the same active registration
+version before consuming, return `401 UNAUTHORIZED` if invalidated, and include
+`androidLogin:{protocolVersion:1,registrationVersion}` only for these bound codes.
+Legacy exchange shape/behavior is unchanged when the optional object is absent.
+Native-flow SDK tokens additionally carry internal registration version binding.
+Every future SDK-token-authenticated operation, including registration reads and
+round start/submit, must re-read active matching registration before proceeding;
+revocation/version change invalidates these tokens with `401 UNAUTHORIZED`. DB
+uncertainty returns sanitized `500 INTERNAL`. Never silently downgrade a native
+token to legacy validation. Tokens already issued by legacy/manual exchange have
+no registration binding and retain existing semantics; registry revocation does
+not retrospectively revoke them. Enabling native login requires this distinction
+and enforcement across all SDK-token consumers, not only at exchange.
+This needs a separate reviewed migration/runtime PR; current arbitrary handoff
+payload does not implement the server version binding. Lobby cannot enable the
+new transport using the old create/exchange behavior.
+
+**Result and canonical return.** Lobby does not launch a separate game Activity.
+It uses `setResult(RESULT_OK, resultIntent)` and finishes, returning through the
+OS-held original result-caller channel. The result Intent carries the registered
+package/component as consistency fields, action
+`com.azcade.sdk.action.LOGIN_RESULT_V1`, data equal to registered
+`azcade-game://<slug>/login-result` with **no query/fragment**, and exactly these
+extras: `protocolVersion` (int 1), `gameId` (UUID string), `state` (64-hex string),
+`purpose` (string `auth`), `registrationVersion` (positive long), `code` (64-hex),
+`expiresAt` (ISO timestamp). These strings are protocol claims, not authentication.
+Source trust comes from the result of the explicitly launched, pinned Lobby
+Activity tied to this live request, not from result Intent package/extras alone.
+No bearer, player wallet, signing material or evidence is placed in the result.
+No permission grants, ClipData, file URI or nested Intent is allowed.
+
+This is an explicit result Intent delivered to the original registered caller,
+not `startActivity(callbackUri)` or a second explicit launch. It intentionally
+refines #398's generic return-Intent wording and requires FE/SDK agreement.
+The `azcade-game` URI is canonical **result data**, not a new exported callback
+filter; scaffold's existing discovery filter is not a login receiver. Ignore
+`azcade://handoff` generated by legacy HTTP create for this transport. Never
+rewrite and launch that legacy URI, use an implicit scheme resolver, or fall
+back to an unsolicited deep link when a result channel is absent. Existing
+Lobby-initiated explicit AcceptHandoff delivery remains a separate unimplemented
+native path; this spec does not silently claim that direction works.
+
+On result, SDK verifies pending request identity, pinned Lobby again, result code,
+action/data/exact extras, state/game/purpose and monotonic deadline before exchange.
+Keep the returned SDK token tentative and private until exchange's purpose/state
+and androidLogin version match; use that tentative bearer for the authenticated
+registration read, compare current active registration/version/package and own
+current certificate, then install the session. Any error discards credentials.
+No successful result from either URI fields or an exchange alone may bypass this
+final registration check. No arbitrary caller-supplied code auto-signs in.
+
+Cancel/back in Lobby returns `RESULT_CANCELED` without data/code. Failure returns
+`RESULT_FIRST_USER` with action `com.azcade.sdk.action.LOGIN_RESULT_V1` and only
+`protocolVersion`, `gameId`, `state`, `errorCode` (one of
+`LOGIN_UNAVAILABLE|LOGIN_REGISTRATION_CHANGED|LOGIN_AUTH_FAILED`). The SDK treats
+errors as local protocol failures, never identity success. Untrusted/malformed
+results fail `LOGIN_CALLBACK_MISMATCH`; do not exchange their code. Generic URI
+entry without a valid caller must not disclose a code or send an error to an
+arbitrary destination.
+
+The #398 120-second monotonic local deadline includes background time. Cancellation
+or timeout invalidates local pending state immediately; it does not revoke a code
+already issued. Late/duplicate results are ignored, codes are exchanged at most
+once, and an uncertain exchange needs a fresh login. Activity recreation must
+register the result callback consistently; process death loses pending state and
+requires restart, even if Android restores/delivers a result. Cold Lobby launch
+is supported only from a live game request; a cold unsolicited game callback
+cannot sign in. Do not persist state/token/nonce to simulate process recovery.
+
+Before enabling, split delivery into BE registration/provisioning + read/versioned
+handoff, FE dedicated native login Activity/consent/result bridge, and SDK bridge,
+trust configuration and typed result validation. FE and SDK must explicitly agree
+this result-channel refinement. Require independent review and a Seeker matrix:
+cold/warm Lobby, game Activity recreation/process death, wrong state/game/package/
+certificate/component, null caller, forged URI/referrer/result, duplicate/expired/
+replayed code, revoked/version-changed registration, cancellation/timeout and late
+callback. Compile/EditMode/IL2CPP ARM64/merged-manifest checks remain required.
+No test result, certificate pin or native support is asserted by this proposal.
+
+Android basis: [Activity caller/result APIs](https://developer.android.com/reference/android/app/Activity#getCallingPackage()),
+[Activity Result lifecycle](https://developer.android.com/training/basics/intents/result),
+[PackageManager signing checks](https://developer.android.com/reference/android/content/pm/PackageManager#hasSigningCertificate(java.lang.String,%20byte[],%20int))
+and [SigningInfo current signers](https://developer.android.com/reference/android/content/pm/SigningInfo#getApkContentsSigners()).
+`getReferrer()` is explicitly not a security feature; `hasSigningCertificate`
+includes signing history, so v1 uses current signer inspection instead.
+
 #### Submission timing, evidence and retry policy
 
 Start succeeds only after `201`. SDK keeps `(sessionId, nonce, identity, gameId)`
