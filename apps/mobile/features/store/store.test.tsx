@@ -9,6 +9,7 @@ import { createApiClient, DEFAULT_API_BASE, setClient } from '../data/client'
 import type { CatalogGame } from '../data/stage1-catalog'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { imageSource } from './catalog'
+import { LobbyScreen } from './lobby-screen'
 import { RoundNotice } from './round'
 
 const HASH_A = 'a'.repeat(64)
@@ -70,6 +71,9 @@ it('renders published catalog games on Home and hides Canvas and Purchase entry 
     </QueryClientProvider>,
   )
   await screen.findByText('Comet Courier')
+  expect(screen.queryByText('Weekend picks')).toBeNull()
+  expect(screen.queryByText('See the game')).toBeNull()
+  expect(screen.queryByRole('button', { name: /Watch/ })).toBeNull()
   expect(screen.queryByText('Canvas live')).toBeNull()
   expect(screen.queryByText('Open canvas')).toBeNull()
   expect(screen.queryByText('Top paid')).toBeNull()
@@ -122,6 +126,52 @@ it('opens a locally tracked game when the live catalog is offline', async () => 
     read.mockRestore()
     launch.mockRestore()
   }
+})
+
+it('renders editorial and Watch controls only when the Lobby receives those slots', async () => {
+  const reviewGame = makeCatalogGame('weekend-pick', 'Weekend pick')
+  const client = createApiClient({
+    apiBaseUrl: DEFAULT_API_BASE,
+    fetch: async () => new Response(JSON.stringify([reviewGame]), { status: 200 }),
+  })
+  const [game] = await client.getGames()
+  const watch = vi.fn()
+  const open = vi.fn()
+  const screen = await render(
+    <LobbyScreen
+      offline={false}
+      loading={false}
+      failed={false}
+      launchError={false}
+      refreshing={false}
+      local={[]}
+      recentlyPlayed={[]}
+      profileInitial="S"
+      browse={[game]}
+      launch={vi.fn()}
+      refresh={vi.fn()}
+      navigate={vi.fn()}
+      navigateTab={vi.fn()}
+      presentation={{
+        featured: { preview: { label: 'Watch 15s', watch } },
+        weekendPicks: [{ game, quote: 'A focused test fixture.' }],
+        story: {
+          eyebrow: 'Made by Two Lanes',
+          title: 'A racetrack made of prints',
+          description: 'Test-only editorial copy.',
+          artwork: { uri: 'https://cdn.azcade.zahdoan.space/test.jpg' },
+          open,
+        },
+      }}
+    />,
+  )
+  expect(screen.getByText('S')).toBeTruthy()
+  expect(screen.getByText('Weekend picks')).toBeTruthy()
+  expect(screen.getByText('A racetrack made of prints')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Watch 15s'))
+  await fireEvent.press(screen.getByText('See the game'))
+  expect(watch).toHaveBeenCalledOnce()
+  expect(open).toHaveBeenCalledOnce()
 })
 
 it('renders Game detail from stage1 catalog with no Buy or mock price controls', async () => {

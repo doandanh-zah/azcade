@@ -4,7 +4,7 @@
 
 This file describes **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them.
 
-## Mobile Lobby refresh (#440)
+## Mobile Lobby refresh (#440, #445)
 
 The approved [mobile prototype](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3298-2)
 is the source for Lobby on Android: [Returning](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-277),
@@ -14,9 +14,16 @@ The `mobileLobby` tokens capture frame-only layout and typography alongside the 
 `mobileLean` palette. They are not part of the historical v4.1 variable checksum.
 
 - The AZCADE wordmark and navigation artwork are bundled exports from the frame. The device renders status and gesture chrome.
-- The top bar keeps Rewards accessible. The three Lobby tabs use the existing Catalog categories and Library routes, whose screens retain their current appearance.
-- The new-player hero and list use live published catalog data. Returning and offline cards use the installed-game tracker and any catalog data available in the current app session. A cold offline start can still open tracked packages but does not invent missing names or artwork.
-- Prototype game artwork, trailers, play-time counters, editorial cards and update badges require corresponding product data or controls. This slice leaves those slots empty rather than copying placeholder content.
+- The Lobby uses Search and Profile in the header and three tabs: Lobby, Discover, and Library. Rewards is hidden in the redesigned Lobby by direction from the maintainer.
+- The revised returning/offline frames put art, a fade, title and the compact Play/Open control on one card. The header shows a real cached profile initial when available, or a guest initial.
+- The new-player hero uses live published titles. Returning and offline cards use the installed-game tracker and any catalog data available in the current app session. A cold offline start can still open tracked packages without invented names or artwork.
+- Weekend picks, Watch, guest instant play, and studio story are optional rendering slots. The live route does not provide unsupported product data or callbacks. Test fixtures exercise the slots without entering the runtime catalog.
+
+Foundation tokens in the `mobileLobby` namespace also capture verified measurements and colors
+from [foundations](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3349-3),
+[actions](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3350-11),
+[Discover](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-619)
+and [Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3305-3559).
 
 ## Figma
 
