@@ -12,6 +12,7 @@ import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { displayAmount } from '@/features/profile/purchase'
+import { GameMedia } from '@/features/store/game-detail-media'
 import { RelatedGameRow } from '@/features/store/game-detail-actions'
 import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
@@ -85,29 +86,12 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
   return (
     <>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={[styles.navigation, !portrait && styles.overlayNavigation]}>
-          <BackButton />
-        </View>
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.gallery, portrait && styles.portraitGallery]}
-          accessibilityLabel="Game images"
-        >
-          {media.map((image, index) => (
-            <Image
-              key={index}
-              source={imageSource(image)}
-              contentFit="cover"
-              accessibilityLabel={`${game.name} image ${index + 1}`}
-              style={
-                portrait
-                  ? styles.portrait
-                  : [styles.cover, { width, height: width / spacing.mobileLobby.gameLandscapeRatio }]
-              }
-            />
-          ))}
-        </ScrollView>
+        <GameMedia
+          items={presentation?.media ?? media.map((image) => ({ image }))}
+          portrait={portrait}
+          width={width}
+          onBack={() => (router.canGoBack() ? router.back() : router.replace('/home'))}
+        />
         <View style={styles.content}>
           <View style={styles.identity}>
             <Image source={imageSource(game.icon)} style={styles.icon} contentFit="cover" />
@@ -122,7 +106,7 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               )}
             </View>
           </View>
-          <Text variant="mobileLobby.gameBody" color={lean.muted}>
+          <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
           {presentation && <GameExtras data={presentation} installed={installer.installed} />}
@@ -206,17 +190,6 @@ function Information({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: lean.background },
   scroll: { paddingBottom: spacing[6] },
-  navigation: { paddingHorizontal: spacing[6], paddingBottom: spacing[3] },
-  gallery: { gap: spacing.mobileLobby.categoryGap },
-  portraitGallery: { paddingHorizontal: spacing[6] },
-  overlayNavigation: { position: 'absolute', top: spacing[2], left: 0, zIndex: 1 },
-  cover: { backgroundColor: lean.panel },
-  portrait: {
-    width: spacing.mobileLobby.gameMediaWidth,
-    height: spacing.mobileLobby.gameMediaHeight,
-    borderRadius: radius.mobileLobby.card,
-    backgroundColor: lean.panel,
-  },
   content: { padding: spacing[6], gap: spacing[5] },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing[4] },
   icon: {

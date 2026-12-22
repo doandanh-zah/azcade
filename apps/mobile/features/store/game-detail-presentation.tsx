@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import { colors, radius, spacing } from '@/theme'
 import type { ImageRef } from '@/features/data/types'
+import type { GameMediaItem } from './game-detail-media'
 import type { RelatedGamePresentation } from './game-detail-actions'
 import { imageSource } from './catalog'
 
@@ -19,6 +20,7 @@ export interface GameReview {
 /** Optional verified presentation data, separate from the catalog wire contract. */
 export interface GamePresentation {
   layout: 'landscape' | 'portrait'
+  media?: GameMediaItem[]
   tagline?: string
   about?: string
   tags?: string[]

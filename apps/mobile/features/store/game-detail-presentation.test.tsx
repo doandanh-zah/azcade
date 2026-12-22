@@ -1,5 +1,7 @@
 import { cleanup, fireEvent, render } from '@testing-library/react-native'
 import { afterEach, expect, it, vi } from 'vitest'
+import { GameMedia } from './game-detail-media'
+import { GameActionBar } from './game-detail-actions'
 import { GameExtras, GameReviews, type GamePresentation } from './game-detail-presentation'
 vi.mock('expo-router', () => ({ router: {}, useSitemap: () => undefined }))
 vi.mock('expo-image', () => ({ Image: () => null }))
@@ -82,4 +84,37 @@ it('keeps review sorting and writing delegated to the verified provider', async 
   expect(onSort).toHaveBeenCalledWith('Most Recent')
   await fireEvent.press(screen.getByText('Write'))
   expect(onWrite).toHaveBeenCalledOnce()
+})
+
+it('keeps preview media inert without a verified trailer callback', async () => {
+  const screen = await render(
+    <GameMedia
+      items={[{ image: { kind: 'url', url: 'https://example.invalid/art.png' } }]}
+      portrait={false}
+      width={412}
+      onBack={vi.fn()}
+    />,
+  )
+  expect(screen.queryByRole('button', { name: 'Watch preview' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Share' })).toBeNull()
+})
+it('renders depicted media and Play action only through explicit preview providers', async () => {
+  const watch = vi.fn(),
+    play = vi.fn()
+  const screen = await render(
+    <>
+      <GameMedia
+        items={[{ image: { kind: 'url', url: 'https://example.invalid/art.png' }, duration: '0:15', onWatch: watch }]}
+        portrait
+        width={412}
+        onBack={vi.fn()}
+      />
+      <GameActionBar caption="Free. Nothing to install." action={{ label: 'Play', onPress: play }} />
+    </>,
+  )
+  await fireEvent.press(screen.getByRole('button', { name: 'Watch preview' }))
+  expect(watch).toHaveBeenCalledOnce()
+  expect(screen.getByText('0:15')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Play' }))
+  expect(play).toHaveBeenCalledOnce()
 })
