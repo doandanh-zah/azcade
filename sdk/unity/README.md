@@ -28,13 +28,8 @@ Build Android with IL2CPP and ARM64, inspect the merged manifest, then test cold
 
 Async APIs return Task. Never block Unity's main thread. Tokens and server nonces stay in memory, never in PlayerPrefs or logs. SDK never signs transactions. Server verifies gameplay and determines rewards; client claims are untrusted.
 
-## Contract gaps (status:needs-spec)
+## Runtime contract
 
-- LoginAsync cannot initiate Lobby login: no Lobby sign-in entry route, callback correlation or cancellation contract is documented. Existing handoff/create is player-authenticated and runs in Lobby; Unity cannot call it before authentication.
-- PurchaseAsync(itemId): checkout quote accepts a game identity with a player token, not SKU itemId or sdkToken. A callback alone cannot prove payment; SDK needs a receipt verification contract.
-- HasOwnedAsync(itemId): no SDK-authenticated item entitlement endpoint exists.
-- SubmitRoundAsync(roundId, object evidence): wire format also requires outcome, score and durationMs. Define the public submission object before implementing this signature; do not fabricate a score or result.
+The approved contract is docs/API.md (#398, #423). `Azcade(config)` supports explicit `AcceptHandoffAsync(code)` with an injected ISdkTransport for tests. LoginAsync, PurchaseAsync and HasOwnedAsync return typed unsupported errors with cancellation checked first. Native login remains disabled until full BE/FE/native/device acceptance. No automatic URI sign-in exists.
 
-Dependent runtime work must wait for backend specification. Editor mock outcomes will be explicitly simulated and must not establish live readiness. No real integration time has been measured.
-
-Unity references: [Newtonsoft package changelog](https://docs.unity3d.com/Packages/com.unity.nuget.newtonsoft-json@3.2/changelog/CHANGELOG.html), [Gradle callback](https://docs.unity.com/en-us/engine/6000.6/script-reference/unityeditor/android/ipostgenerategradleandroidproject/onpostgenerategradleandroidproject).
+Invoke from Unity's main thread. UnitySdkTransport disables redirects, sends the public game header, keeps bearer only in memory and does not retry exchange/start. Concurrent same-code calls share one exchange; uncertain/used codes require a fresh handoff. Current source includes runtime tests but they have not been executed in Unity.
