@@ -1,5 +1,4 @@
 using System;
-using System.Diagnostics;
 using System.Threading;
 using System.Threading.Tasks;
 using Newtonsoft.Json.Linq;
@@ -19,15 +18,16 @@ namespace AzcadeSdk
             cancellationToken.ThrowIfCancellationRequested();
 #if UNITY_ANDROID && !UNITY_EDITOR
             config.Validate();
+            using (var clock = new AndroidJavaClass("android.os.SystemClock"))
             using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
             using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
             using (var bridge = new AndroidJavaClass("com.azcade.sdk.LoginBridgeActivity"))
             {
+                long startedAt = clock.CallStatic<long>("elapsedRealtime");
                 string id = bridge.CallStatic<string>("begin", activity, config.GameID, config.GameSlug, lobbyPackage, lobbyActivity, certificate);
-                var deadline = Stopwatch.StartNew();
                 try
                 {
-                    while (deadline.Elapsed.TotalSeconds < 120)
+                    while (clock.CallStatic<long>("elapsedRealtime") - startedAt < 120000L)
                     {
                         cancellationToken.ThrowIfCancellationRequested();
                         var candidate = bridge.CallStatic<string>("takeResult", id);

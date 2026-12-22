@@ -49,3 +49,5 @@ The Android library and internal C# candidate-channel adapter implement the #423
 Pending requests live in a process coordinator. A recreated Activity retains the same attempt ID and OS result channel. A fresh process has no pending request; cancel/expiry invalidates it; late or duplicate results cannot replace the candidate. These are source behaviors, not measured Android lifecycle results. Android API 26+ is required by the bridge's java.time parsing.
 
 Executed: javac compilation against Android API 36 plus pure PendingLogin assertions, see Tests~/Native/README.md. Not executed: Unity import/compilation, EditMode, Gradle/IL2CPP ARM64, actual Activity lifecycle or Seeker tests. Public LoginAsync remains LOGIN_HANDOFF_UNAVAILABLE.
+
+Native bridge minification is currently unsupported: preflight rejects minifyDebug/minifyRelease until JNI keep rules are integrated and validated. C# and Java deadlines both use Android elapsedRealtime, including device sleep. No public LoginAsync enablement is added.

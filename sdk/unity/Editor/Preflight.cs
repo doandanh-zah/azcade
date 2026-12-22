@@ -33,6 +33,9 @@ namespace AzcadeSdk
             var issues = new List<string>();
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) issues.Add("Select Android build target.");
             if (PlayerSettings.GetScriptingBackend(BuildTargetGroup.Android) != ScriptingImplementation.IL2CPP) issues.Add("Select IL2CPP scripting backend.");
+            if (PlayerSettings.Android.minifyDebug || PlayerSettings.Android.minifyRelease)
+                issues.Add("Disable Android minification until JNI shrinker keep rules are integrated and validated.");
+            if ((int)PlayerSettings.Android.minSdkVersion < 26) issues.Add("Native candidate bridge requires Android API 26 or later.");
             if ((PlayerSettings.Android.targetArchitectures & AndroidArchitecture.ARM64) == 0) issues.Add("Enable ARM64.");
             if (ConfigurationAssets().Length > 1) issues.Add("Remove duplicate Resources/AzcadeConfig assets.");
             var config = Resources.Load<AzcadeConfig>("AzcadeConfig");
