@@ -666,8 +666,12 @@ export function installSdkRoutes(
 
     let game: SdkGameInfo | null
     try {
-      game = await options.repository.resolveGameByKey(gameKey)
+      game = await (options.repository.resolveExchangeGameByKey?.(gameKey) ??
+        options.repository.resolveGameByKey(gameKey))
     } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
       if (
         error instanceof SdkRepositoryError &&
         error.code === 'SDK_NOT_CONFIGURED'
@@ -686,6 +690,9 @@ export function installSdkRoutes(
     try {
       body = await readJsonObject(c.req.raw)
     } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
       if (error instanceof RangeError) {
         return failure(c, 'PAYLOAD_TOO_LARGE', 'Request body too large', 413)
       }
@@ -743,6 +750,9 @@ export function installSdkRoutes(
         200,
       )
     } catch (error) {
+      if (error instanceof SdkRepositoryError && error.code === 'FORBIDDEN') {
+        return failure(c, 'FORBIDDEN', 'Unapproved game key', 403)
+      }
       if (
         error instanceof SdkRepositoryError &&
         error.code === 'SDK_NOT_CONFIGURED'

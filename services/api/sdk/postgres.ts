@@ -93,6 +93,7 @@ export type SdkRepositoryErrorCode =
   | 'ROUND_NOT_FOUND'
   | 'CONFLICT'
   | 'EVIDENCE_TOO_LARGE'
+  | 'FORBIDDEN'
   | 'LOGIN_REGISTRATION_CHANGED'
   | 'SDK_NOT_CONFIGURED'
   | 'INTERNAL'
@@ -108,6 +109,7 @@ export class SdkRepositoryError extends Error {
 }
 
 export interface SdkRepository {
+  resolveExchangeGameByKey?(gameKey: string): Promise<SdkGameInfo | null>
   getAndroidRegistration?(
     gameId: string,
     version?: number,
@@ -279,6 +281,7 @@ function mapPgError(error: unknown): SdkRepositoryError {
         const nativeCode of [
           'LOGIN_REGISTRATION_CHANGED',
           'SDK_NOT_CONFIGURED',
+          'FORBIDDEN',
         ] as const
       ) {
         if (message.includes(nativeCode)) {
@@ -372,6 +375,24 @@ export function createSdkPostgresRepository(
     return row?.result == null ? null : toRecord(row.result)
   }
   return {
+    async resolveExchangeGameByKey(gameKey: string) {
+      const mapped = options.gameKeys?.[gameKey]
+      if (options.gameKeys && !mapped) return null
+      const [row] = await query(
+        'select * from azcade_sdk.resolve_sdk_exchange_game($1)',
+        [mapped ?? gameKey],
+      )
+      return row
+        ? {
+          id: requiredText(row, 'game_id'),
+          slug: requiredText(row, 'slug'),
+          minDurationMs: defaultMinDurationMs,
+          azcPerRound: defaultAzcPerRound,
+          dailyCap: defaultDailyCap,
+          maxRoundsPerHour: defaultMaxRoundsPerHour,
+        }
+        : null
+    },
     async getAndroidRegistration(gameId: string, version?: number) {
       return await jsonQuery(
         'select azcade_sdk.read_android_registration($1::uuid,$2::bigint) as result',
@@ -395,7 +416,7 @@ export function createSdkPostgresRepository(
     async createHandoff(input: CreateHandoffInput): Promise<HandoffRecord> {
       if (input.registrationVersion !== undefined) {
         const row = await jsonQuery(
-          'select azcade_sdk.create_native_handoff($1,$2::uuid,$3,$4,$5::jsonb,$6::bigint,$7) as result',
+          'select azcade_sdk.create_native_handoff($1,$2::uuid,$3,$4,$5::text::jsonb,$6::bigint,$7) as result',
           [
             input.code,
             input.gameId,
@@ -410,7 +431,7 @@ export function createSdkPostgresRepository(
         return toHandoff(row)
       }
       const [row] = await query(
-        'select * from azcade_sdk.create_handoff($1, $2, $3::uuid, $4, $5, $6::jsonb, $7)',
+        'select * from azcade_sdk.create_handoff($1, $2, $3::uuid, $4, $5, $6::text::jsonb, $7)',
         [
           input.code,
           input.purpose,
@@ -474,7 +495,7 @@ export function createSdkPostgresRepository(
         : JSON.stringify(input.evidence)
       if (input.registrationVersion !== undefined) {
         const row = await jsonQuery(
-          'select azcade_sdk.submit_native_round($1::uuid,$2::uuid,$3,$4,$5,$6::bigint,$7,$8::jsonb,$9,$10,$11,$12::bigint) as result',
+          'select azcade_sdk.submit_native_round($1::uuid,$2::uuid,$3,$4,$5,$6::bigint,$7,$8::text::jsonb,$9,$10,$11,$12::bigint) as result',
           [
             input.roundId,
             input.gameId,
@@ -494,7 +515,7 @@ export function createSdkPostgresRepository(
         return toSubmittedRound(row)
       }
       const [row] = await query(
-        'select * from azcade_sdk.submit_round($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, $7, $8::jsonb, $9, $10, $11)',
+        'select * from azcade_sdk.submit_round($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, $7, $8::text::jsonb, $9, $10, $11)',
         [
           input.roundId,
           input.gameId,
