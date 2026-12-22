@@ -95,16 +95,14 @@ it('shows an honest error state on Home when the catalog API returns 404', async
 
 it('opens a locally tracked game when the live catalog is offline', async () => {
   const installer = getApkInstaller()
-  const read = vi
-    .spyOn(installer, 'queryAzcadeGames')
-    .mockResolvedValueOnce([
-      {
-        gameId: 'comet-courier',
-        packageName: 'com.azcade.cometcourier',
-        name: 'Comet Courier',
-        source: 'packageInstaller',
-      },
-    ])
+  const read = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValueOnce([
+    {
+      gameId: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      name: 'Comet Courier',
+      source: 'packageInstaller',
+    },
+  ])
   const launch = vi.spyOn(installer, 'launchGame').mockResolvedValueOnce(true)
   const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network request failed'))
   setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
