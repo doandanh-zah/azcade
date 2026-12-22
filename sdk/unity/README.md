@@ -14,7 +14,7 @@ The Android Gradle callback adds `com.azcade.GAME` discovery and `azcade-game://
 
 ## Validation
 
-In the host project's Packages/manifest.json, add `com.azcade.sdk` to `testables`, and install the host's approved Unity Test Framework. Open Window > General > Test Runner and run EditMode tests in Azcade.Editor.Tests. Tests cover idempotent intent injection, changed slug, forbidden permissions, malformed slug, missing launcher and missing identity.
+In the host project's Packages/manifest.json, add `com.azcade.sdk` to `testables`, and install the host's approved Unity Test Framework version 1.3.8 or newer (required for async Task tests). Open Window > General > Test Runner and run EditMode tests in Azcade.Editor.Tests. Tests cover idempotent intent injection, changed slug, forbidden permissions, malformed slug, missing launcher and missing identity.
 
 Batch command from the host project (keep logs and results on SSD):
 

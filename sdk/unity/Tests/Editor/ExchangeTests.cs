@@ -46,20 +46,21 @@ namespace AzcadeSdk
         }
         [TestCase(401)]
         [TestCase(503)]
-        public void NonJsonHttpErrorsKeepStatus(int status)
+        public async Task NonJsonHttpErrorsKeepStatus(int status)
         {
             var transport = new Transport(); var sdk = new Azcade(config, transport);
             var attempt = sdk.AcceptHandoffAsync(new string('c', 64));
             transport.Reply.SetResult(new SdkResponse(status, "upstream unavailable"));
-            var error = Assert.ThrowsAsync<AzcadeApiException>(async () => await attempt);
-            Assert.That(error.HttpStatus, Is.EqualTo(status));
+            try { await attempt; Assert.Fail(); }
+            catch (AzcadeApiException error) { Assert.That(error.HttpStatus, Is.EqualTo(status)); }
         }
-        [Test] public void UncertainExchangeIsNotRetried()
+        [Test] public async Task UncertainExchangeIsNotRetried()
         {
             var transport = new Transport(); var sdk = new Azcade(config, transport); var code = new string('b', 64);
             var attempt = sdk.AcceptHandoffAsync(code);
             transport.Reply.SetException(new AzcadeTransportException());
-            Assert.ThrowsAsync<AzcadeTransportException>(async () => await attempt);
+            try { await attempt; Assert.Fail(); }
+            catch (AzcadeTransportException) { }
             Assert.Throws<InvalidOperationException>(() => sdk.AcceptHandoffAsync(code));
             Assert.That(transport.Calls, Is.EqualTo(1));
         }
