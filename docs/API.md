@@ -332,6 +332,17 @@ token to legacy validation. Tokens already issued by legacy/manual exchange have
 no registration binding and retain existing semantics; registry revocation does
 not retrospectively revoke them. Enabling native login requires this distinction
 and enforcement across all SDK-token consumers, not only at exchange.
+Future runtime must serialize registration revoke/version updates with native
+create/exchange and round start/submit plus award (including stored-result replay)
+using the same registration-row lock and transaction ordering. If revocation
+commits first, the operation rejects. An operation that acquires and validates
+registration first may commit as ordered before revocation; revocation does not
+cancel an already committed award. Read-only checks use the current statement or
+transaction snapshot and do not promise revocation of bytes already returned.
+For authenticated reads, a native-bound token invalidated by registration change
+returns `401 UNAUTHORIZED` before target lookup; a valid Player token querying an
+absent/revoked target receives `404 NOT_FOUND`. Global disable remains
+`503 SDK_NOT_CONFIGURED`, and database uncertainty remains sanitized `500 INTERNAL`.
 This needs a separate reviewed migration/runtime PR; current arbitrary handoff
 payload does not implement the server version binding. Lobby cannot enable the
 new transport using the old create/exchange behavior.
