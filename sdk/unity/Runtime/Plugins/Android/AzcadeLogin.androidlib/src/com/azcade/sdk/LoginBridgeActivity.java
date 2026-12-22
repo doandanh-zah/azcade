@@ -25,7 +25,7 @@ public final class LoginBridgeActivity extends Activity {
     private static final PendingLogin PENDING = new PendingLogin();
     private static final int REQUEST = 7143;
     private static final String ACTION = "com.azcade.sdk.action.LOGIN_RESULT_V1";
-    private static Attempt attempt;
+    private static volatile Attempt attempt;
     private String id;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private static final class Attempt {
@@ -45,9 +45,13 @@ public final class LoginBridgeActivity extends Activity {
         next.lobbyActivity = lobbyActivity; next.certificate = certificate;
         byte[] random = new byte[32]; new SecureRandom().nextBytes(random); next.state = hex(random);
         attempt = next;
-        try {
-            game.startActivity(new Intent(game, LoginBridgeActivity.class).putExtra("attemptId", next.id));
-        } catch (RuntimeException error) { PENDING.cancel(next.id); attempt = null; throw error; }
+        game.runOnUiThread(() -> {
+            if (!PENDING.active(next.id, SystemClock.elapsedRealtime())) return;
+            try { game.startActivity(new Intent(game, LoginBridgeActivity.class).putExtra("attemptId", next.id)); }
+            catch (RuntimeException error) {
+                PENDING.deliver(next.id, SystemClock.elapsedRealtime(), "{\"errorCode\":\"LOGIN_UNAVAILABLE\"}");
+            }
+        });
         return next.id;
     }
     public static synchronized void cancel(String id) {
