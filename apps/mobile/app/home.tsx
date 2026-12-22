@@ -49,11 +49,7 @@ export default function Home() {
       launch={(packageName) => void launch(packageName)}
       refresh={() => void catalog.refetch()}
       navigate={router.push}
-      navigateTab={(route) => {
-        // Categories is still a drill-down screen and needs a Lobby entry to go back to.
-        if (route === '/categories') router.push(route)
-        else router.replace(route)
-      }}
+      navigateTab={router.replace}
     />
   )
 }

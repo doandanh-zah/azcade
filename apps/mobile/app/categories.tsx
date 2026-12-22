@@ -7,7 +7,7 @@ import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { Status, useCategories } from '@/features/library/shared'
 import { BrowseGame, BrowseGlyph, browseStyles, browseTone } from '@/features/store/browse-ui'
-import { cardMetrics, colors, metrics, radius, spacing } from '@/theme'
+import { colors, metrics, radius, spacing } from '@/theme'
 
 const browseCategories = ['gameFi', 'action', 'puzzle', 'adventure', 'casual', 'strategy'] as const
 
@@ -56,7 +56,7 @@ export default function Categories() {
           <Status />
         ) : feature ? (
           <View style={browseStyles.section}>
-            <Text variant="display.hero" accessibilityRole="header" color={browseTone.text}>
+            <Text variant="mobileLobby.title" accessibilityRole="header" color={browseTone.text}>
               Explore games
             </Text>
             <BrowseGame game={feature} feature />
@@ -121,7 +121,7 @@ export default function Categories() {
               <View style={styles.tabGlyph}>
                 <BrowseGlyph name={tab.icon} />
               </View>
-              <Text variant="ui.caption" color={active ? browseTone.text : browseTone.muted}>
+              <Text variant="mobileLobby.tab" color={active ? browseTone.text : browseTone.muted}>
                 {tab.label}
               </Text>
             </Pressable>
@@ -135,7 +135,17 @@ export default function Categories() {
 const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: spacing[0] },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
-  profile: { borderRadius: radius.full, backgroundColor: browseTone.selection },
+  profile: {
+    borderRadius: radius.full,
+    backgroundColor: browseTone.selection,
+    backgroundImage: [
+      {
+        type: 'linear-gradient',
+        direction: 'to bottom right',
+        colorStops: [{ color: browseTone.accent }, { color: colors.mobileLobby.profileEnd }],
+      },
+    ],
+  },
   categoryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[3], minHeight: spacing.touchTargetMin },
   categoryIcon: {
     width: metrics.icon.xl + spacing[3],
@@ -147,7 +157,7 @@ const styles = StyleSheet.create({
   tabs: { flexDirection: 'row', backgroundColor: browseTone.panel },
   tab: {
     flex: 1,
-    minHeight: cardMetrics.tabItemHeight,
+    minHeight: spacing.mobileLobby.navHeight,
     alignItems: 'center',
     justifyContent: 'center',
     gap: spacing[1],
@@ -155,9 +165,9 @@ const styles = StyleSheet.create({
   tabGlyph: { height: metrics.icon.xl, justifyContent: 'center' },
   indicator: {
     position: 'absolute',
-    top: 0,
-    width: spacing[10],
-    height: spacing[1],
+    top: spacing[0],
+    width: spacing.mobileLobby.navIndicator,
+    height: spacing.mobileLobby.navBar,
     backgroundColor: browseTone.accent,
   },
 })

@@ -7,7 +7,7 @@ export const browseIcons = {
   back: { source: require('../../assets/browse/back.svg'), width: 9.075, height: 15.95 },
   chevron: { source: require('../../assets/browse/chevron.svg'), width: 6.13333, height: 10.8 },
   clear: { source: require('../../assets/browse/clear.svg'), width: 8.28333, height: 8.28333 },
-  'discover-search': { source: require('../../assets/browse/discover-search.svg'), width: 18.1, height: 18.1 },
+  'discover-search': { source: require('../../assets/brand/lobby-search.svg'), width: 18.1, height: 18.1 },
   'grid-action': { source: require('../../assets/browse/grid-action.svg'), width: 39.2, height: 48.5336 },
   'grid-adventure': { source: require('../../assets/browse/grid-adventure.svg'), width: 46.2, height: 46.2 },
   'grid-board': { source: require('../../assets/browse/grid-board.svg'), width: 41.5333, height: 41.5333 },
@@ -28,6 +28,6 @@ export const browseIcons = {
   'row-strategy': { source: require('../../assets/browse/row-strategy.svg'), width: 9.6, height: 14.1 },
   search: { source: require('../../assets/browse/search.svg'), width: 12.0667, height: 12.0667 },
   'tab-discover': { source: require('../../assets/browse/tab-discover.svg'), width: 24, height: 24 },
-  'tab-library': { source: require('../../assets/browse/tab-library.svg'), width: 17.8, height: 20 },
+  'tab-library': { source: require('../../assets/brand/library-tab.svg'), width: 17.8, height: 20 },
   'tab-lobby': { source: require('../../assets/browse/tab-lobby.svg'), width: 17.8, height: 19.8 },
 } satisfies Record<string, ArtGlyph>

@@ -83,7 +83,7 @@ export default function Search() {
           <>
             {activeCategories.length > 0 && (
               <View>
-                <Text variant="display.md" accessibilityRole="header" color={browseTone.text}>
+                <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
                   Discover
                 </Text>
                 {activeCategories.map((category) => (
@@ -103,7 +103,7 @@ export default function Search() {
             )}
             {games.length > 0 && (
               <View style={browseStyles.section}>
-                <Text variant="display.md" accessibilityRole="header" color={browseTone.text}>
+                <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
                   Suggested
                 </Text>
                 {games.map((game) => (
@@ -112,7 +112,7 @@ export default function Search() {
               </View>
             )}
             <View style={browseStyles.section}>
-              <Text variant="display.md" accessibilityRole="header" color={browseTone.text}>
+              <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
                 Browse Categories
               </Text>
               {CATEGORY_IDS.map((id, index) => {
@@ -132,7 +132,12 @@ export default function Search() {
                           <View pointerEvents="none" style={styles.watermark}>
                             <BrowseGlyph name={`grid-${key}`} />
                           </View>
-                          <Text variant="display.md" color={browseTone.text} adjustsFontSizeToFit numberOfLines={1}>
+                          <Text
+                            variant="mobileLobby.heading"
+                            color={browseTone.text}
+                            adjustsFontSizeToFit
+                            numberOfLines={1}
+                          >
                             {category.name}
                           </Text>
                         </Pressable>
@@ -169,27 +174,27 @@ const styles = StyleSheet.create({
     borderRadius: radius.button,
   },
   input: {
-    ...typography['ui.body'],
+    ...typography['mobileLobby.search'],
     color: browseTone.text,
     minHeight: spacing.touchTargetMin,
     paddingVertical: spacing[1],
     flex: 1,
   },
   suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], minHeight: spacing.touchTargetMin },
-  tileRow: { flexDirection: 'row', gap: spacing[3] },
+  tileRow: { flexDirection: 'row', gap: spacing.mobileLobby.categoryGap },
   tile: {
     flex: 1,
     overflow: 'hidden',
-    minHeight: spacing[9] + spacing[10],
+    minHeight: spacing.mobileLobby.categoryTile,
     padding: spacing[4],
     justifyContent: 'flex-end',
-    borderRadius: radius.card,
+    borderRadius: radius.mobileLobby.categoryTile,
   },
   watermark: {
     position: 'absolute',
     right: spacing[1],
     top: spacing[0],
-    opacity: 0.5,
+    opacity: spacing.mobileLobby.categoryGlyphOpacity,
     transform: [{ rotate: '-12deg' }],
   },
 })

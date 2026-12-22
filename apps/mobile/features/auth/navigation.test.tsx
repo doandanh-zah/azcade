@@ -145,7 +145,7 @@ it('opens Lobby directly with prototype navigation and never calls /v1/me for a 
   const calledUrls = fetchSpy.mock.calls.map(([url]) => String(url))
   expect(calledUrls.some((url) => url.includes('/v1/me'))).toBe(false)
   await fireEvent.press(screen.getByRole('tab', { name: 'Discover' }))
-  expect(push).toHaveBeenLastCalledWith('/categories')
+  expect(replace).toHaveBeenLastCalledWith('/categories')
   await fireEvent.press(screen.getByRole('tab', { name: 'Library' }))
   expect(replace).toHaveBeenLastCalledWith('/library')
   expect(push).not.toHaveBeenCalledWith('/library')

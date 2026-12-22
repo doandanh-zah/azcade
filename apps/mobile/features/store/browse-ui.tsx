@@ -90,17 +90,22 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: spacing[5],
   },
-  card: { backgroundColor: browseTone.panel, borderRadius: radius.card, overflow: 'hidden' },
+  card: { backgroundColor: browseTone.panel, borderRadius: radius.mobileLobby.card, overflow: 'hidden' },
   cover: { width: '100%', aspectRatio: 16 / 9, backgroundColor: browseTone.raised },
   caption: { gap: spacing[1], padding: spacing[4] },
-  preview: { width: '100%', aspectRatio: 16 / 9, borderRadius: radius.card, backgroundColor: browseTone.panel },
+  preview: {
+    width: '100%',
+    aspectRatio: 16 / 9,
+    borderRadius: radius.mobileLobby.card,
+    backgroundColor: browseTone.panel,
+  },
 })
 
 export const browseStyles = StyleSheet.create({
   page: { flex: 1, backgroundColor: browseTone.background },
   content: { paddingHorizontal: spacing[6], paddingBottom: spacing[7], gap: spacing[5] },
   section: { gap: spacing[4] },
-  divider: { borderBottomWidth: metrics.borderWidth, borderBottomColor: colors.mobileLean.border },
+  divider: { borderBottomWidth: metrics.borderWidth, borderBottomColor: colors.mobileLobby.line },
   hit: {
     minWidth: spacing.touchTargetMin,
     minHeight: spacing.touchTargetMin,
