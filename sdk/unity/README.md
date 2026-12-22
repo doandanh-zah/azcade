@@ -14,7 +14,7 @@ The Android Gradle callback adds `com.azcade.GAME` discovery and `azcade-game://
 
 ## Validation
 
-In the host project's Packages/manifest.json, add `com.azcade.sdk` to `testables`, and install the host's approved Unity Test Framework. Open Window > General > Test Runner and run EditMode tests in Azcade.Editor.Tests. Tests cover idempotent intent injection, changed slug, forbidden permissions, malformed slug, missing launcher and missing identity.
+In the host project's Packages/manifest.json, add `com.azcade.sdk` to `testables`, and install the host's approved Unity Test Framework version 1.3.8 or newer (required for async Task tests). Open Window > General > Test Runner and run EditMode tests in Azcade.Editor.Tests. Tests cover idempotent intent injection, changed slug, forbidden permissions, malformed slug, missing launcher and missing identity.
 
 Batch command from the host project (keep logs and results on SSD):
 
@@ -22,7 +22,7 @@ Batch command from the host project (keep logs and results on SSD):
 "$UNITY_EDITOR" -batchmode -projectPath "$UNITY_PROJECT" -runTests -testPlatform EditMode -testResults "$UNITY_PROJECT/TestResults.xml" -logFile "$UNITY_PROJECT/TestRun.log"
 ```
 
-Build Android with IL2CPP and ARM64, inspect the merged manifest, then test cold/warm deep links on a Seeker. No Unity Editor is available in the current worker environment, so compilation, EditMode tests and IL2CPP/device acceptance are pending. This package does not yet provide login, rewards or purchases.
+Build Android with IL2CPP and ARM64, inspect the merged manifest, then test cold/warm deep links on a Seeker. No Unity Editor is available in the current worker environment, so compilation, EditMode tests and IL2CPP/device acceptance are pending. Manual exchange and rounds are implemented in source; native login and SKU commerce remain unavailable.
 
 ## Runtime rules
 
@@ -33,3 +33,11 @@ Async APIs return Task. Never block Unity's main thread. Tokens and server nonce
 The approved contract is docs/API.md (#398, #423). `Azcade(config)` supports explicit `AcceptHandoffAsync(code)` with an injected ISdkTransport for tests. LoginAsync, PurchaseAsync and HasOwnedAsync return typed unsupported errors with cancellation checked first. Native login remains disabled until full BE/FE/native/device acceptance. No automatic URI sign-in exists.
 
 Invoke from Unity's main thread. UnitySdkTransport disables redirects, sends the public game header, keeps bearer only in memory and does not retry exchange/start. Concurrent same-code calls share one exchange; uncertain/used codes require a fresh handoff. Current source includes runtime tests but they have not been executed in Unity.
+
+## Editor tools
+
+AZCADE > Seeker Preflight checks target, IL2CPP/ARM64, config, linker registration and custom manifests before build. Credential-like asset filename detection is heuristic. The Gradle callback validates discovery/deep-link injection; inspect the final merged APK manifest as a separate acceptance step.
+
+AZCADE > Mock Simulator exercises synthetic manual exchange and SGT/non-SGT/cap/rejected round results. It does not simulate a working native LoginAsync or SKU purchase and never contacts the API. Sample amounts are illustrative fixtures.
+
+AZCADE > Create Manager Prefab and Sample creates one integration kit without overwriting existing assets. Configure its Resources/AzcadeConfig then add its manager prefab to the starting scene. Export Integration Kit exports only an unconfigured kit into the host Assets folder. The recipient must install the same reviewed UPM package separately. See llms-sdk.txt for the concise integration guide. Chill Night integration and timing remain unverified.

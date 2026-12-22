@@ -1,0 +1,36 @@
+AZCADE SDK 0.1.0, Phase 2 devnet integration
+Source of truth: docs/API.md, merged #398 and #423.
+
+1. Install com.azcade.sdk through UPM, pinned to the reviewed SDK commit.
+2. AZCADE > Create Manager Prefab and Sample creates Assets/AzcadeIntegration.
+   Configure Resources/AzcadeConfig: registered GameID UUID, lowercase GameSlug,
+   approved HTTPS ApiBaseUrl. Never add a private key, wallet secret or server key.
+3. Keep one AzcadeManager in the first scene. Access AzcadeManager.Instance.Client.
+   Call SDK methods on Unity's main thread and await Task results.
+4. Explicitly accept a deliberately delivered auth code:
+   await client.AcceptHandoffAsync(code, cancellationToken);
+   No URI is automatically trusted. Native delivery is NOT provided by this subset.
+5. var round = await client.StartRoundAsync(cancellationToken);
+   Play actual gameplay. Outcome and score are explicit claims, not proof.
+   await client.SubmitRoundAsync(round.RoundId,
+     new RoundSubmission(RoundOutcome.Complete, realScore, callerOwnedEvidence), cancellationToken);
+6. Nonce/bearer remain private memory only. Pause/focus affects measured active duration.
+   First submit freezes evidence, nonce, token and duration. After uncertain submit,
+   explicitly retry identical arguments in the same process. No automatic retries.
+   Changed arguments fail locally. Process death loses pending round and credentials.
+7. Confirmed may award zero. Rejected and CapReached are terminal. Network/500 is
+   unknown, not rejection or success. Other HTTP errors are surfaced with status/code.
+   Evidence preflight: <=4096 UTF-8 compact JSON bytes; server JSONB normalization can
+   impose a smaller practical capacity. Total body <=16384 bytes. Reject NaN/Infinity,
+   circular references and UnityEngine.Object evidence. Use DTOs, not GameObjects.
+8. LoginAsync faults LOGIN_HANDOFF_UNAVAILABLE. SKU PurchaseAsync and HasOwnedAsync
+   fault SKU_PURCHASE_UNAVAILABLE / SKU_OWNERSHIP_UNAVAILABLE. Never convert to false.
+9. AZCADE > Mock Simulator is synthetic handoff/round output, never a wallet or reward.
+   AZCADE > Seeker Preflight checks Android/IL2CPP/ARM64/config/linker/manifest basics.
+   Credential filename scan is heuristic. Inspect final merged APK manifest separately.
+10. Export Integration Kit exports unconfigured sample assets; receiver installs UPM.
+
+Tests: host Unity Test Framework 1.3.8 or newer is required for async Task tests;
+use the host's approved version. Add com.azcade.sdk to manifest testables. See README.
+No Unity compilation, EditMode, IL2CPP or Seeker acceptance is claimed by this guide.
+Chill Night reference integration has NOT been performed; integration time unmeasured.
