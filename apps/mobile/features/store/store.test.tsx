@@ -7,6 +7,7 @@ import Home from '@/app/home'
 import { AchievementToast } from '@/components/ui/toast'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '../data/client'
 import type { CatalogGame } from '../data/stage1-catalog'
+import { getApkInstaller } from '@/features/install/apk-installer'
 import { imageSource } from './catalog'
 import { RoundNotice } from './round'
 
@@ -90,6 +91,37 @@ it('shows an honest error state on Home when the catalog API returns 404', async
   )
   expect(await screen.findByText('Could not load the Store')).toBeTruthy()
   expect(screen.queryByText('Comet Courier')).toBeNull()
+})
+
+it('opens a locally tracked game when the live catalog is offline', async () => {
+  const installer = getApkInstaller()
+  const read = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValueOnce([
+    {
+      gameId: 'comet-courier',
+      packageName: 'com.azcade.cometcourier',
+      name: 'Comet Courier',
+      source: 'packageInstaller',
+    },
+  ])
+  const launch = vi.spyOn(installer, 'launchGame').mockResolvedValueOnce(true)
+  const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network request failed'))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Home />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Available offline')).toBeTruthy()
+    expect(screen.getByText('Comet Courier')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'View game' })).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+    expect(launch).toHaveBeenCalledWith('com.azcade.cometcourier')
+  } finally {
+    read.mockRestore()
+    launch.mockRestore()
+  }
 })
 
 it('renders Game detail from stage1 catalog with no Buy or mock price controls', async () => {

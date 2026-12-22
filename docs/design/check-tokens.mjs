@@ -27,7 +27,11 @@ const CATEGORIES = ["gameFi", "action", "racing", "casual", "sports", "puzzle", 
 // [label, foreground, background, minimum]. A background is one token or a list painted bottom to top.
 // 4.5 = AA text, 3.0 = AA non-text (icons, glyphs, control edges).
 const SURFACES = ["color.base.bg", "color.surface.default", "color.surface.raised", "color.surface.elevated", "color.surface.overlay"];
-const PAIRS = [];
+const PAIRS = [
+  ["Lobby featured caption", "color.mobileLobby.ink", "color.mobileLobby.paper", 4.5],
+  ["Lobby featured CTA", "color.mobileLobby.ink", "color.mobileLean.accent", 4.5],
+  ["Lobby offline notice", "color.mobileLobby.warning", "color.mobileLobby.warningBg", 4.5],
+];
 for (const bg of SURFACES) {
   const name = bg.split(".").pop();
   PAIRS.push(
@@ -131,7 +135,8 @@ function figmaMirror(tokens) {
   const styles = [];
   for (const [path, node] of leaves(tokens)) {
     const group = path.split(".")[0];
-    if (group === "web" || LEAN_PATHS.has(path)) continue;
+    // Lobby frame values are separate from the historical v4.1 variable export.
+    if (group === "web" || LEAN_PATHS.has(path) || path.split(".")[1] === "mobileLobby") continue;
     if (group === "color" || group === "spacing" || group === "radius") {
       const v = isAlias(node.$value) ? `{${node.$value.slice(1, -1).replaceAll(".", "/")}}` : String(node.$value).toUpperCase();
       vars.push(`${path.replaceAll(".", "/")}=${v}`);

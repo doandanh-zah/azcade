@@ -129,7 +129,7 @@ async function renderProfile() {
   return screen
 }
 
-it('opens Home directly with Lean v1 tabs when signed out and never calls /v1/me', async () => {
+it('opens Lobby directly with prototype navigation and never calls /v1/me for a signed-out guest', async () => {
   const screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionProvider>
@@ -140,15 +140,19 @@ it('opens Home directly with Lean v1 tabs when signed out and never calls /v1/me
   await screen.findByText('No games published yet')
   expect(screen.queryByRole('button', { name: 'Login' })).toBeNull()
   expect(screen.queryByText('Canvas')).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(4)
-  expect(screen.getByRole('tab', { name: 'Home' })).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Rewards' })).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Library' })).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Profile' })).toBeTruthy()
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.getByRole('tab', { name: 'Lobby', selected: true })).toBeTruthy()
   const calledUrls = fetchSpy.mock.calls.map(([url]) => String(url))
   expect(calledUrls.some((url) => url.includes('/v1/me'))).toBe(false)
-  await fireEvent.press(screen.getByText('Library'))
+  await fireEvent.press(screen.getByRole('tab', { name: 'Discover' }))
+  expect(push).toHaveBeenLastCalledWith('/categories')
+  await fireEvent.press(screen.getByRole('tab', { name: 'Library' }))
   expect(replace).toHaveBeenLastCalledWith('/library')
+  expect(push).not.toHaveBeenCalledWith('/library')
+  await fireEvent.press(screen.getByRole('button', { name: 'Rewards' }))
+  expect(push).toHaveBeenLastCalledWith('/rewards')
+  await fireEvent.press(screen.getByRole('button', { name: 'Profile' }))
+  expect(push).toHaveBeenLastCalledWith('/profile')
 })
 
 it.each(['Allow', 'Not now'])(

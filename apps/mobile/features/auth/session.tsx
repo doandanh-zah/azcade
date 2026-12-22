@@ -69,14 +69,15 @@ function LobbyTabs() {
   const routes = useSitemap()?.children
   const { bottom } = useSafeAreaInsets()
   const active = LOBBY_TABS.find((key) => '/' + key === pathname)
-  if (!active && pathname !== '/') return null
+  // The Lobby renders its own prototype navigation; other root routes retain their tabs.
+  if (pathname === '/' || pathname === '/home' || !active) return null
   function select(tab: TabKey) {
     const path = '/' + tab
     if (tab !== active && routes?.some((route) => route.href === path)) router.replace(path as Href)
   }
   return (
     <View style={{ position: 'absolute', left: spacing[5], right: spacing[5], bottom: bottom + spacing[4] }}>
-      <TabBar active={active ?? 'home'} onSelect={select} />
+      <TabBar active={active} onSelect={select} />
     </View>
   )
 }
