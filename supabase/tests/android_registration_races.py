@@ -23,8 +23,15 @@ assert seed.returncode == 0, seed.stderr
 game = '10000000-0000-4000-8000-000000000425'
 revision = '20000000-0000-4000-8000-000000000425'
 provision = f"select azcade_sdk.provision_android_registration('{game}','{revision}',repeat('a',64),'com.example.synthetic',repeat('b',64),'Synthetic','synthetic race evidence')"
+replacement = '20000000-0000-4000-8000-000000000427'
+checked(f"insert into azcade_builder.revisions(id,game_id,metadata) values('{replacement}','{game}', '{{\"name\":\"Synthetic replacement\"}}')")
+checked(f"update azcade_builder.games set draft_revision_id='{replacement}' where id='{game}'")
+checked(f"select azcade_builder.create_r2_upload('00000000-0000-4000-8000-000000000425','{game}','{replacement}','apks/{game}/{replacement}/" + 'b'*64 + ".apk',11,repeat('b',64))")
+checked(f"select azcade_builder.confirm_r2_upload('00000000-0000-4000-8000-000000000425',id) from azcade_builder.r2_artifacts where revision_id='{replacement}'")
+checked(f"update azcade_builder.revisions set review_state='inReview',submitted_at=clock_timestamp() where id='{replacement}'")
+checked(f"select azcade_admin.approve_and_publish_revision('00000000-0000-4000-8000-000000000426','{game}','{replacement}')")
 passed = 0
-for mutation in ['revoke', 'unpublish']:
+for mutation in ['revoke', 'unpublish', 'replacement']:
     for operation in ['create', 'exchange', 'start', 'submit', 'replay']:
         for mutation_first in [False, True]:
             checked(f"update azcade_builder.games set published_revision_id='{revision}' where id='{game}'")
@@ -45,7 +52,7 @@ for mutation in ['revoke', 'unpublish']:
                 'submit': submit, 'replay': submit,
             }
             change = (f"select azcade_sdk.invalidate_android_registration('{game}','synthetic race')" if mutation == 'revoke'
-                      else f"update azcade_builder.games set published_revision_id=null where id='{game}'")
+                      else f"update azcade_builder.games set published_revision_id={'null' if mutation == 'unpublish' else chr(39)+replacement+chr(39)} where id='{game}'")
             first, second = (change, commands[operation]) if mutation_first else (commands[operation], change)
             # Wait until the first transaction is actually holding its locks in pg_sleep.
             app = f'azcade425race{passed}'

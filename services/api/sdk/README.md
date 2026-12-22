@@ -4,6 +4,11 @@ The native flow is separate from legacy/manual SDK handoff. HTTP support and the
 native feature flag must remain disabled until their own integration and device
 gates pass. A migration does not establish APK verification or a Lobby trust pin.
 
+`SDK_NATIVE_LOGIN_ENABLED` defaults OFF. Shared create checks SDK configuration,
+Player authentication and bounded JSON parsing before native presence/flag gating,
+then schema and transactional registration validation. Native-only registration
+read checks its feature flag first. Never enable the flag merely after migration.
+
 ## Operator provisioning
 
 Only the database operator (`postgres`), never browser roles or `service_role`,

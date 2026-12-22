@@ -125,6 +125,14 @@ begin
 end $$;
 revoke all on function azcade_sdk.exchange_handoff(text,uuid) from public,anon,authenticated;
 grant execute on function azcade_sdk.exchange_handoff(text,uuid) to service_role;
+create function azcade_sdk.resolve_sdk_exchange_game(p_identifier text)
+returns table(game_id uuid,slug text,metadata jsonb)
+language sql stable security definer set search_path='' as $$
+ select g.id,g.slug,'{}'::jsonb from azcade_builder.games g
+ where g.id::text=p_identifier or g.slug=p_identifier limit 1;
+$$;
+revoke all on function azcade_sdk.resolve_sdk_exchange_game(text) from public,anon,authenticated;
+grant execute on function azcade_sdk.resolve_sdk_exchange_game(text) to service_role;
 create function azcade_sdk.exchange_handoff_for_sdk(p_code text,p_game_id uuid,p_native_enabled boolean default false)
 returns jsonb language plpgsql security definer set search_path='' as $$
 declare h azcade_sdk.handoffs;
@@ -135,6 +143,8 @@ begin
  if h.registration_version is not null then
   if not p_native_enabled then raise exception 'SDK_NOT_CONFIGURED'; end if;
   perform azcade_sdk.read_android_registration(p_game_id,h.registration_version);
+ elsif not exists(select 1 from azcade_builder.games where id=p_game_id and published_revision_id is not null) then
+  raise exception 'FORBIDDEN';
  end if;
  select * into h from azcade_sdk.exchange_handoff_legacy_impl(p_code,p_game_id);
  if not found then return null; end if;

@@ -48,4 +48,19 @@ begin
  if has_table_privilege('service_role','azcade_sdk.android_registrations','UPDATE') then raise exception 'direct registry write'; end if;
  if has_function_privilege('anon','azcade_sdk.read_android_registration(uuid,bigint)','EXECUTE') then raise exception 'anonymous registry'; end if;
 end $$;
+set local role service_role;
+do $$
+declare g uuid:='10000000-0000-4000-8000-000000000425'; v bigint; x jsonb; h record; r record;
+begin
+ v:=(azcade_sdk.read_android_registration(g)->>'registrationVersion')::bigint;
+ perform azcade_sdk.create_native_handoff(repeat('7',64),g,repeat('4',32),null,'{}',v);
+ if azcade_sdk.exchange_handoff_for_sdk(repeat('7',64),g,true) is null then raise exception 'service native exchange'; end if;
+ x:=azcade_sdk.start_native_round(g,repeat('4',32),null,repeat('7',32),v);
+ perform azcade_sdk.submit_native_round((x->>'round_id')::uuid,g,repeat('4',32),repeat('7',32),'complete',0,0,null,0,25,500,v);
+ select * into h from azcade_sdk.create_handoff(repeat('8',64),'auth',g,repeat('4',32),null);
+ if not exists(select 1 from azcade_sdk.exchange_handoff(repeat('8',64),g)) then raise exception 'service legacy exchange'; end if;
+ select * into r from azcade_sdk.start_round(g,repeat('4',32),null,repeat('8',32));
+ perform * from azcade_sdk.submit_round(r.round_id,g,repeat('4',32),repeat('8',32),'complete',0,0,null,0,25,500);
+end $$;
+reset role;
 rollback;
