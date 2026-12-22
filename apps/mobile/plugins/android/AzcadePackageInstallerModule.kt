@@ -266,13 +266,21 @@ class AzcadePackageInstallerModule(
         }
 
         try {
-            val launchIntent = reactApplicationContext.packageManager.getLaunchIntentForPackage(target)
-            if (launchIntent == null) {
-                promise.resolve(false)
-                return
+            val packageManager = reactApplicationContext.packageManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                // Open the known catalog/tracked package without broadening package visibility.
+                packageManager.getLaunchIntentSenderForPackage(target).sendIntent(
+                    reactApplicationContext, 0, null, null, null,
+                )
+            } else {
+                val launchIntent = packageManager.getLaunchIntentForPackage(target)
+                if (launchIntent == null) {
+                    promise.resolve(false)
+                    return
+                }
+                launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                reactApplicationContext.startActivity(launchIntent)
             }
-            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            reactApplicationContext.startActivity(launchIntent)
             promise.resolve(true)
         } catch (_: Exception) {
             promise.resolve(false)
