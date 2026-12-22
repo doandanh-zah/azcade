@@ -12,7 +12,8 @@ import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { displayAmount } from '@/features/profile/purchase'
-import { GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
+import { RelatedGameRow } from '@/features/store/game-detail-actions'
+import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { colors, radius, spacing } from '@/theme'
@@ -137,6 +138,13 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
             ))}
             <Information label="Price" value={price} />
           </View>
+          {!!presentation?.related?.length && (
+            <DetailSection title="You Might Also Like" action={{ label: 'See All', onPress: presentation.onRelated }}>
+              {presentation.related.map((item) => (
+                <RelatedGameRow key={item.id} game={item} />
+              ))}
+            </DetailSection>
+          )}
           {presentation?.copyright && (
             <Text variant="ui.caption" color={lean.muted}>
               {presentation.copyright}

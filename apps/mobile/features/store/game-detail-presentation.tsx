@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import { colors, radius, spacing } from '@/theme'
 import type { ImageRef } from '@/features/data/types'
+import type { RelatedGamePresentation } from './game-detail-actions'
 import { imageSource } from './catalog'
 
 export interface GameReview {
@@ -35,6 +36,8 @@ export interface GamePresentation {
   }
   awards?: { id: string; image: ImageRef; title: string; description: string }[]
   information?: { label: string; value: string }[]
+  related?: RelatedGamePresentation[]
+  onRelated?: () => void
   copyright?: string
   onSupport?: () => void
 }
