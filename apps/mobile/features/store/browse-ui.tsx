@@ -2,7 +2,7 @@ import { Image } from 'expo-image'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
-import type { Category, Game } from '@/features/data/types'
+import { TBD, type Category, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { openGame } from '@/features/library/shared'
@@ -161,7 +161,7 @@ export function DiscoverGame({ game, feature = false }: { game: Game; feature?: 
         <Text variant="ui.title" color={browseTone.text}>
           {game.name}
         </Text>
-        {!!game.maker && (
+        {!!game.maker && game.maker !== TBD && (
           <Text variant="ui.caption" color={browseTone.muted}>
             by {game.maker}
           </Text>
@@ -171,6 +171,40 @@ export function DiscoverGame({ game, feature = false }: { game: Game; feature?: 
         </Text>
       </View>
     </Pressable>
+  )
+}
+
+const prototypeQueries = [
+  'play in AZCADE, no install',
+  'one hand games',
+  'cozy puzzle',
+  'landscape racing',
+  'offline play',
+] as const
+
+/** The Figma query block stays out of live Search until supported by catalog metadata. */
+export function SearchQuickSuggestions({ select }: { select?: (query: string) => void }) {
+  return (
+    <View>
+      <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
+        Discover
+      </Text>
+      {prototypeQueries.map((query) => (
+        <Pressable
+          accessibilityRole="link"
+          accessibilityState={{ disabled: !select }}
+          disabled={!select}
+          key={query}
+          onPress={() => select?.(query)}
+          style={[styles.suggestion, browseStyles.divider]}
+        >
+          <BrowseGlyph name="search" />
+          <Text variant="ui.body" color={browseTone.primary}>
+            {query}
+          </Text>
+        </Pressable>
+      ))}
+    </View>
   )
 }
 
@@ -340,6 +374,7 @@ export function BrowseGame({
 }
 
 const styles = StyleSheet.create({
+  suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], minHeight: spacing.touchTargetMin },
   tiles: { gap: lobbySpacing.categoryGap },
   tileRow: { flexDirection: 'row', gap: lobbySpacing.categoryGap },
   tile: {

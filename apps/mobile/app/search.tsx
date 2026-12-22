@@ -31,7 +31,6 @@ export default function Search() {
     void categories.refetch()
     void results.refetch()
   }
-  const activeCategories = categories.data?.filter((category) => category.gameCount > 0) ?? []
 
   return (
     <SafeAreaView style={browseStyles.page}>
@@ -77,26 +76,6 @@ export default function Search() {
           <Status retry={failed ? retry : undefined} />
         ) : browse ? (
           <>
-            {activeCategories.length > 0 && (
-              <View>
-                <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
-                  Discover
-                </Text>
-                {activeCategories.map((category) => (
-                  <Pressable
-                    accessibilityRole="link"
-                    key={category.id}
-                    onPress={() => select(category.id)}
-                    style={[styles.suggestion, browseStyles.divider]}
-                  >
-                    <BrowseGlyph name="search" />
-                    <Text variant="ui.body" color={browseTone.primary}>
-                      {category.name}
-                    </Text>
-                  </Pressable>
-                ))}
-              </View>
-            )}
             {games.length > 0 && (
               <View style={browseStyles.section}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
@@ -146,5 +125,4 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[1],
     flex: 1,
   },
-  suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], minHeight: spacing.touchTargetMin },
 })

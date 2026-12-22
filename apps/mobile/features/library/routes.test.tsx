@@ -8,7 +8,7 @@ import Search from '@/app/search'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
-import { BrowseGame, SearchOtherFormat } from '@/features/store/browse-ui'
+import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/features/store/browse-ui'
 import { colors } from '@/theme'
 import { categoryIcons, deviceIcon } from './shared'
 
@@ -81,6 +81,23 @@ it('routes from Categories through filtered Search into the selected game', asyn
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
 })
 
+it('does not render a byline for a null maker in Discover', async () => {
+  const catalog = { ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'), maker: null }
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify([catalog]), { status: 200 })),
+    }),
+  )
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Block Bloom')).toBeTruthy()
+  expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
+})
+
 it('uses real catalog titles in Search and returns to browse after clearing the query', async () => {
   const catalog = [
     makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
@@ -99,6 +116,7 @@ it('uses real catalog titles in Search and returns to browse after clearing the 
   )
   expect(await screen.findByText('Suggested')).toBeTruthy()
   expect(await screen.findByText('Browse Categories')).toBeTruthy()
+  expect(screen.queryByText('Discover')).toBeNull()
   await fireEvent.changeText(screen.getByLabelText('Search games'), 'ember')
   expect(await screen.findByLabelText(/^Ember Run,/)).toBeTruthy()
   expect(screen.queryByLabelText(/^Block Bloom,/)).toBeNull()
@@ -133,9 +151,11 @@ it('renders supplied result and other-format states separately from live search 
         }}
       />
       <SearchOtherFormat game={game} showAll={showAll} />
+      <SearchQuickSuggestions />
     </QueryClientProvider>,
   )
   expect(screen.getByText('Plays offline')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'cozy puzzle', disabled: true })).toBeTruthy()
   expect(screen.getByText('2 of 5')).toBeTruthy()
   await fireEvent.press(screen.getByText('Your progress'))
   expect(openProgress).toHaveBeenCalledOnce()
