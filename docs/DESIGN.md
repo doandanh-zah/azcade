@@ -4,6 +4,20 @@
 
 This file describes **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them.
 
+## Mobile Lobby refresh (#440)
+
+The approved [mobile prototype](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3298-2)
+is the source for Lobby on Android: [Returning](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-277),
+[New player](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-462) and
+[Offline](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3324-626).
+The `mobileLobby` tokens capture frame-only layout and typography alongside the existing
+`mobileLean` palette. They are not part of the historical v4.1 variable checksum.
+
+- The AZCADE wordmark and navigation artwork are bundled exports from the frame. The device renders status and gesture chrome.
+- The top bar keeps Rewards accessible. The three Lobby tabs use the existing Catalog categories and Library routes, whose screens retain their current appearance.
+- The new-player hero and list use live published catalog data. Returning and offline cards use the installed-game tracker and any catalog data available in the current app session. A cold offline start can still open tracked packages but does not invent missing names or artwork.
+- Prototype game artwork, trailers, play-time counters, editorial cards and update badges require corresponding product data or controls. This slice leaves those slots empty rather than copying placeholder content.
+
 ## Figma
 
 - File: [AZCADE on Figma](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE)

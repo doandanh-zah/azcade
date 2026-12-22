@@ -54,8 +54,16 @@ describe('typography', () => {
     expect(typography['ui.body']).toMatchObject({ fontSize: 15, lineHeight: 22, textTransform: 'none' })
   })
 
-  it('has every Figma text style', () => {
-    expect(Object.keys(typography)).toHaveLength(raw.$extensions.azcade.figma.textStyles)
+  it('keeps the v4.1 mirror and resolves the new Lobby frame styles separately', () => {
+    const variants = Object.keys(typography)
+    expect(variants.filter((name) => !name.startsWith('mobileLobby.'))).toHaveLength(
+      raw.$extensions.azcade.figma.textStyles,
+    )
+    expect(typography['mobileLobby.heading']).toMatchObject({
+      fontFamily: 'Unbounded-Bold',
+      fontSize: 22,
+      lineHeight: 28,
+    })
   })
 
   it('has a font file for every family and weight in use', () => {
