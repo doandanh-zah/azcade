@@ -31,6 +31,17 @@ namespace AzcadeSdk
             transport.Replies.Enqueue(new SdkResponse(201, "{\"sessionId\":\"" + Id + "\",\"gameId\":\"" + Id + "\",\"nonce\":\"00000000000000000000000000000000\",\"startedAt\":\"2026-12-22T00:00:00Z\",\"expiresAt\":\"2026-12-22T01:00:00Z\"}"));
             var sdk = new Azcade(config, transport); await sdk.AcceptHandoffAsync(new string('a', 64)); await sdk.StartRoundAsync(); return sdk;
         }
+        [Test] public async Task StartDatesAreIndependentOfVietnameseCulture()
+        {
+            var previous = System.Globalization.CultureInfo.CurrentCulture;
+            try
+            {
+                System.Globalization.CultureInfo.CurrentCulture = new System.Globalization.CultureInfo("vi-VN");
+                var sdk = await Started(new Transport());
+                Assert.That(sdk, Is.Not.Null);
+            }
+            finally { System.Globalization.CultureInfo.CurrentCulture = previous; }
+        }
         [Test] public void FocusAndPauseOverlapDoesNotDoubleCount()
         {
             double seconds = 0; var clock = new LifecycleGuard(() => seconds);

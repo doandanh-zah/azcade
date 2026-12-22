@@ -97,7 +97,12 @@ namespace AzcadeSdk
         private static DateTimeOffset Timestamp(JObject body, string key)
         {
             var value = body[key];
-            if (value == null || (value.Type != JTokenType.Date && value.Type != JTokenType.String) ||
+            if (value is JValue date && date.Type == JTokenType.Date)
+            {
+                if (date.Value is DateTimeOffset offset) return offset;
+                if (date.Value is DateTime timestamp) return new DateTimeOffset(timestamp);
+            }
+            if (value == null || value.Type != JTokenType.String ||
                 !DateTimeOffset.TryParse(value.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var result))
                 throw new InvalidOperationException("Malformed timestamp.");
             return result;
