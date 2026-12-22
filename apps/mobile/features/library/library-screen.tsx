@@ -1,6 +1,7 @@
 import { Image, type ImageSource } from 'expo-image'
 import type { Href } from 'expo-router'
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
+import { useEffect } from 'react'
+import { AccessibilityInfo, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
@@ -38,7 +39,8 @@ export interface LibraryItem {
   removed?: boolean
   hasUpdate?: boolean
   orientation?: 'portrait' | 'landscape'
-  action?: { label: 'Open' | 'Play' | 'View' | 'Update'; run: () => void }
+  detail?: () => void
+  action?: { label: 'Open' | 'Play' | 'Update'; run: () => void }
 }
 
 export interface LibraryProps {
@@ -51,6 +53,8 @@ export interface LibraryProps {
   error?: string
   launchError?: boolean
   refresh?: () => void
+  refreshing?: boolean
+  profileInitial?: string
   manage?: () => void
   selectTab: (tab: Tab) => void
   selectLayout: (layout: LibraryLayout) => void
@@ -103,6 +107,16 @@ function ItemCopy({ item }: { item: LibraryItem }) {
   )
 }
 
+function ItemArt({ item, recent = false }: { item: LibraryItem; recent?: boolean }) {
+  return item.image ? (
+    <Image source={item.image} contentFit="cover" style={[styles.icon, recent && styles.recentIcon]} />
+  ) : (
+    <View style={styles.iconPlaceholder}>
+      {item.orientation ? <Glyph name={item.orientation === 'portrait' ? 'phone' : 'landscape'} /> : null}
+    </View>
+  )
+}
+
 function LibraryRow({
   item,
   recent = false,
@@ -112,22 +126,35 @@ function LibraryRow({
   recent?: boolean
   device?: boolean
 }) {
+  const content = (
+    <>
+      <ItemArt item={item} recent={recent} />
+      <ItemCopy item={item} />
+    </>
+  )
   return (
-    <View style={[styles.row, recent && styles.recent]}>
-      {item.image ? (
-        <Image source={item.image} contentFit="cover" style={[styles.icon, recent && styles.recentIcon]} />
+    <View style={[styles.row, recent ? styles.recent : styles.rowBorder]}>
+      {item.detail ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={item.name} onPress={item.detail} style={styles.rowBody}>
+          {content}
+        </Pressable>
       ) : (
-        <View style={styles.iconPlaceholder}>
-          {item.orientation ? <Glyph name={item.orientation === 'portrait' ? 'phone' : 'landscape'} /> : null}
-        </View>
+        <View style={styles.rowBody}>{content}</View>
       )}
-      <View style={[styles.rowBody, recent ? styles.recentBody : styles.rowBorder]}>
-        <ItemCopy item={item} />
-        {item.action && (
-          <Action label={item.action.label} action={item.action.run} quiet={device || item.action.label === 'Update'} />
-        )}
-      </View>
+      {item.action && (
+        <Action label={item.action.label} action={item.action.run} quiet={device || item.action.label === 'Update'} />
+      )}
     </View>
+  )
+}
+
+function TileContent({ item }: { item: LibraryItem }) {
+  const art = item.cover ?? item.image
+  return (
+    <>
+      {art && <Image source={art} contentFit="cover" style={styles.cover} />}
+      <ItemCopy item={item} />
+    </>
   )
 }
 
@@ -139,10 +166,18 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
           <View key={row.id} style={styles.gridRow}>
             {rows.slice(index, index + 2).map((item) => (
               <View key={item.id} style={styles.tile}>
-                {(item.cover ?? item.image) && (
-                  <Image source={item.cover ?? item.image} contentFit="cover" style={styles.cover} />
+                {item.detail ? (
+                  <Pressable
+                    accessibilityRole="link"
+                    accessibilityLabel={item.name}
+                    onPress={item.detail}
+                    style={styles.stack}
+                  >
+                    <TileContent item={item} />
+                  </Pressable>
+                ) : (
+                  <TileContent item={item} />
                 )}
-                <ItemCopy item={item} />
                 {item.action && (
                   <View style={styles.alignStart}>
                     <Action label={item.action.label} action={item.action.run} />
@@ -168,12 +203,19 @@ export function LibraryScreen({
   error,
   launchError,
   refresh,
+  refreshing = false,
+  profileInitial,
   manage,
   selectTab,
   selectLayout,
   goTo,
   goToProfile,
 }: LibraryProps) {
+  useEffect(() => {
+    if (launchError) AccessibilityInfo.announceForAccessibility('Could not open this game.')
+    else if (error) AccessibilityInfo.announceForAccessibility(error)
+  }, [launchError, error])
+
   const isDevice = tab === 'device'
   const showingUpdates = !isDevice && layout === 'updates' && updates.length > 0
   const more = rows.filter((item) => recent.every((entry) => entry.id !== item.id))
@@ -181,8 +223,12 @@ export function LibraryScreen({
   const hasUpdates = !isDevice && updates.length > 0
   const list = layout === 'list'
   return (
-    <SafeAreaView style={styles.page}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={styles.page}>
+      <ScrollView
+        keyboardShouldPersistTaps="handled"
+        contentContainerStyle={styles.content}
+        refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}
+      >
         <View style={styles.header}>
           <Text variant="mobileLobby.libraryTitle" color={tone.text} accessibilityRole="header">
             Library
@@ -193,7 +239,13 @@ export function LibraryScreen({
             style={styles.profile}
             onPress={goToProfile}
           >
-            <Icon name="me" color={tone.text} size={metrics.icon.lg} />
+            {profileInitial ? (
+              <Text variant="ui.eyebrow" color={tone.text}>
+                {profileInitial}
+              </Text>
+            ) : (
+              <Icon name="me" color={tone.text} size={metrics.icon.lg} />
+            )}
           </Pressable>
         </View>
         <View accessibilityRole="tablist" style={styles.source}>
@@ -211,11 +263,6 @@ export function LibraryScreen({
             </Pressable>
           ))}
         </View>
-        {launchError && (
-          <Text variant="ui.body" accessibilityRole="alert" color={colors.status.error}>
-            Could not open this game.
-          </Text>
-        )}
         {!showingUpdates && hasUpdates && (
           <Pressable accessibilityRole="button" onPress={() => selectLayout('updates')} style={styles.notice}>
             <Glyph name="notice" />
@@ -225,22 +272,7 @@ export function LibraryScreen({
             <Glyph name="next" />
           </Pressable>
         )}
-        {pending ? (
-          <Text variant="ui.body" accessibilityLiveRegion="polite" color={tone.muted}>
-            Loading installed games…
-          </Text>
-        ) : error ? (
-          <View style={styles.stack}>
-            <Text variant="ui.body" accessibilityRole="alert" color={tone.text}>
-              {error}
-            </Text>
-            {refresh && (
-              <View style={styles.alignStart}>
-                <Action label="Try again" action={refresh} />
-              </View>
-            )}
-          </View>
-        ) : showingUpdates ? (
+        {pending || error ? null : showingUpdates ? (
           <View style={styles.stack}>
             <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
               Updates
@@ -278,18 +310,6 @@ export function LibraryScreen({
               <LibraryRow key={item.id} item={item} device />
             ))}
           </View>
-        ) : rows.length === 0 && recent.length === 0 ? (
-          <View style={styles.stack}>
-            <Text variant="mobileLobby.heading" color={tone.text}>
-              No games installed yet
-            </Text>
-            <Text variant="ui.body" color={tone.muted}>
-              Install a game from the Store to find it here.
-            </Text>
-            <View style={styles.alignStart}>
-              <Action label="Browse Store" action={() => goTo('/home')} />
-            </View>
-          </View>
         ) : (
           <>
             {!list && recent.length > 0 && (
@@ -322,33 +342,37 @@ export function LibraryScreen({
           </>
         )}
       </ScrollView>
-      <View accessibilityRole="tablist" style={styles.tabs}>
-        {tabs.map((entry) => {
-          const active = entry.href === '/library'
-          return (
-            <Pressable
-              key={entry.href}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={styles.tab}
-              onPress={() => (active ? selectLayout('grid') : goTo(entry.href))}
-            >
-              {active && <View style={styles.indicator} />}
-              <View style={styles.tabGlyph}>
-                <Glyph name={entry.icon} />
+      <SafeAreaView edges={['bottom']} style={styles.navSurface}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {tabs.map((entry) => {
+            const active = entry.href === '/library'
+            return (
+              <Pressable
+                key={entry.href}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={styles.tab}
+                onPress={() => (active ? selectLayout('grid') : goTo(entry.href))}
+              >
+                {active && <View style={styles.indicator} />}
+                <View style={styles.tabGlyph}>
+                  <Glyph name={entry.icon} />
+                </View>
                 {active && updates.length > 0 && (
-                  <Text variant="mobileLobby.tab" color={tone.text} style={styles.badge}>
-                    {updates.length}
-                  </Text>
+                  <View style={styles.badge}>
+                    <Text variant="mobileLobby.libraryBadge" color={tone.text}>
+                      {updates.length}
+                    </Text>
+                  </View>
                 )}
-              </View>
-              <Text variant="mobileLobby.tab" color={active ? tone.text : tone.muted}>
-                {entry.title}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
+                <Text variant="mobileLobby.tab" color={active ? tone.text : tone.muted}>
+                  {entry.title}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </SafeAreaView>
     </SafeAreaView>
   )
 }
@@ -400,7 +424,12 @@ const styles = StyleSheet.create({
   updateTag: { backgroundColor: tone.selection, borderRadius: radius.full, paddingHorizontal: spacing[3] },
   updateCover: { width: '100%', height: size.libraryUpdateCoverHeight, borderRadius: radius.mobileLobby.categoryTile },
   row: { flexDirection: 'row', alignItems: 'center', gap: spacing[4] },
-  recent: { borderRadius: radius.button, overflow: 'hidden', backgroundColor: lobby.libraryRecent },
+  recent: {
+    borderRadius: radius.button,
+    overflow: 'hidden',
+    backgroundColor: lobby.libraryRecent,
+    paddingEnd: spacing[4],
+  },
   icon: { width: size.resultIcon, height: size.resultIcon, borderRadius: radius.mobileLobby.resultIcon },
   recentIcon: { width: size.libraryRecentWidth, height: size.libraryRecentHeight, borderRadius: radius.none },
   iconPlaceholder: {
@@ -418,9 +447,8 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     minHeight: spacing[11] + spacing[5],
-    gap: spacing[3],
+    gap: spacing[4],
   },
-  recentBody: { minHeight: size.libraryRecentHeight, paddingEnd: spacing[4] },
   rowBorder: { borderBottomColor: lobby.line, borderBottomWidth: metrics.borderWidth },
   alignStart: { alignSelf: 'flex-start' },
   actionHit: { minHeight: size.actionHitArea, justifyContent: 'center', minWidth: size.featureActionWidth },
@@ -437,8 +465,8 @@ const styles = StyleSheet.create({
   gridRow: { flexDirection: 'row', gap: spacing[4] },
   tile: { flex: 1, gap: spacing[3] },
   cover: { width: '100%', aspectRatio: 4 / 3, borderRadius: radius.card },
-  tabs: {
-    flexDirection: 'row',
+  tabs: { flexDirection: 'row' },
+  navSurface: {
     backgroundColor: tone.panel,
     borderTopWidth: metrics.borderWidth,
     borderTopColor: lobby.line,
@@ -454,10 +482,15 @@ const styles = StyleSheet.create({
   },
   badge: {
     position: 'absolute',
-    top: -spacing[2],
-    right: -spacing[3],
+    top: size.libraryBadgeTop,
+    left: '50%',
+    transform: [{ translateX: size.libraryBadgeOffset }],
     borderRadius: radius.full,
+    minWidth: size.libraryBadgeSize,
+    height: size.libraryBadgeSize,
     backgroundColor: tone.accent,
     paddingHorizontal: spacing[2],
+    alignItems: 'center',
+    justifyContent: 'center',
   },
 })

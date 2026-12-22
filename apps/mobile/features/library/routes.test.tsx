@@ -173,8 +173,8 @@ it('shows clean empty states in Library when no games are installed yet', async 
       <Library />
     </QueryClientProvider>,
   )
-  expect(await screen.findByText('No games installed yet')).toBeTruthy()
-  expect(screen.getByRole('button', { name: 'Browse Store' })).toBeTruthy()
+  expect(await screen.findByText('More games')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Browse Store' })).toBeNull()
 })
 
 it('shows and opens an SDK-visible game when the public catalog is empty', async () => {
@@ -208,6 +208,42 @@ it('shows and opens an SDK-visible game when the public catalog is empty', async
   }
 })
 
+it('retains an art and title destination when Android has no package name yet', async () => {
+  const client = createApiClient({
+    apiBaseUrl: DEFAULT_API_BASE,
+    fetch: vi.fn<typeof fetch>(
+      async () =>
+        new Response(
+          JSON.stringify([
+            {
+              ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+              launch: undefined,
+              price: { kind: 'free' },
+              owned: true,
+            },
+          ]),
+          { status: 200 },
+        ),
+    ),
+  })
+  setClient(client)
+  const installed = vi
+    .spyOn(getApkInstaller(), 'queryAzcadeGames')
+    .mockResolvedValue([{ gameId: 'block-bloom', source: 'packageInstaller' }])
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Library />
+      </QueryClientProvider>,
+    )
+    expect(screen.queryByRole('button', { name: 'View' })).toBeNull()
+    await fireEvent.press(await screen.findByRole('link', { name: 'Block Bloom' }))
+    expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'block-bloom' } })
+  } finally {
+    installed.mockRestore()
+  }
+})
+
 it('renders the update and recent variants only from supplied verified presentation data', async () => {
   const open = vi.fn()
   const update = vi.fn()
@@ -232,6 +268,7 @@ it('renders the update and recent variants only from supplied verified presentat
   const screen = await render(<LibraryScreen layout="grid" {...props} />)
   expect(screen.getByText('Recently played')).toBeTruthy()
   expect(screen.getByText('41 min · 1/6')).toBeTruthy()
+  expect(screen.getByText('1')).toBeTruthy()
   await fireEvent.press(screen.getByText('Updates · 1'))
   expect(selectLayout).toHaveBeenCalledWith('updates')
   await screen.rerender(<LibraryScreen layout="updates" {...props} />)

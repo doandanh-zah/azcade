@@ -40,12 +40,8 @@ export default function Library() {
       name: game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game',
       image: imageSource(game?.icon),
       cover: imageSource(game?.keyArt ?? game?.icon),
-      meta: 'Installed',
-      action: packageName
-        ? { label: 'Open', run: () => void launch(packageName) }
-        : game
-          ? { label: 'View', run: openGame(game) }
-          : undefined,
+      detail: game ? openGame(game) : undefined,
+      action: packageName ? { label: 'Open', run: () => void launch(packageName) } : undefined,
     }
   })
 
@@ -71,6 +67,7 @@ export default function Library() {
             : undefined
       }
       launchError={!isDevice && launchError}
+      refreshing={isDevice ? device.isRefetching : library.isRefetching}
       refresh={isDevice ? () => void device.refetch() : () => void refetch()}
       manage={() => router.push('/settings')}
       selectTab={setTab}
