@@ -78,8 +78,11 @@ it('renders published catalog games on Home and hides Canvas and Purchase entry 
   expect(screen.queryByText('Open canvas')).toBeNull()
   expect(screen.queryByText('Top paid')).toBeNull()
   expect(screen.getByRole('button', { name: 'Search' })).toBeTruthy()
-  await fireEvent.press(screen.getByRole('button', { name: 'View game' }))
+  expect(screen.queryByRole('button', { name: 'View game' })).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Comet Courier' }))
   expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'comet-courier' } })
+  await fireEvent.press(screen.getByRole('link', { name: /Comet Courier/ }))
+  expect(router.push).toHaveBeenCalledTimes(2)
 })
 
 it('shows an honest error state on Home when the catalog API returns 404', async () => {
@@ -94,6 +97,7 @@ it('shows an honest error state on Home when the catalog API returns 404', async
     </QueryClientProvider>,
   )
   expect(await screen.findByText('Could not load the Store')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: /Try again|Retry|Refresh/ })).toBeNull()
   expect(screen.queryByText('Comet Courier')).toBeNull()
 })
 

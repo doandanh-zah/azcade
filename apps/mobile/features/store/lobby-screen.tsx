@@ -87,41 +87,36 @@ function Artwork({ source, square }: { source?: ImageSource; square?: boolean })
   return <Image source={source} contentFit="cover" style={[styles.art, square && styles.square]} />
 }
 
-function Action({ label, onPress, busy }: { label: string; onPress?: () => void; busy?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ disabled: !onPress || busy, busy }}
-      style={styles.action}
-      disabled={!onPress || busy}
-      onPress={onPress}
-    >
-      <Text variant="ui.pill" color={lobby.ink}>
-        {label}
-      </Text>
-    </Pressable>
-  )
-}
-
 function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolean; launch: LobbyProps['launch'] }) {
   const { game, entry, packageName } = row
-  const open = packageName ? () => launch(packageName) : online && game ? openGame(game) : undefined
-  const label = packageName ? (online ? 'Play' : 'Open') : 'View game'
+  const details = online && game ? openGame(game) : undefined
+  const label = online ? 'Play' : 'Open'
   return (
     <View style={styles.installedCard}>
-      <Artwork source={imageSource(game?.keyArt ?? game?.icon)} />
+      {details ? (
+        <Pressable accessibilityRole="link" accessibilityLabel={game?.name} onPress={details}>
+          <Artwork source={imageSource(game?.keyArt ?? game?.icon)} />
+        </Pressable>
+      ) : (
+        <Artwork source={imageSource(game?.keyArt ?? game?.icon)} />
+      )}
       <View pointerEvents="none" style={styles.heroFade} />
-      <View style={styles.heroOverlay}>
-        <View style={styles.heroText}>
+      <View pointerEvents="box-none" style={styles.heroOverlay}>
+        <Pressable
+          accessibilityRole={details ? 'link' : undefined}
+          disabled={!details}
+          onPress={details}
+          style={styles.heroText}
+        >
           <Text variant="mobileLobby.heroName" color={lobby.heroTitle} numberOfLines={1}>
             {game?.name ?? entry.name ?? 'Installed game'}
           </Text>
           <Text variant="mobileLobby.heroMeta" color={lobby.heroMeta}>
             Installed
           </Text>
-        </View>
-        {open && (
-          <Pressable accessibilityRole="button" onPress={open} style={styles.heroHit}>
+        </Pressable>
+        {packageName && (
+          <Pressable accessibilityRole="button" onPress={() => launch(packageName)} style={styles.heroHit}>
             <View style={styles.heroAction}>
               <Text variant="mobileLobby.cardAction" color={lobby.heroActionInk}>
                 {label}
@@ -205,34 +200,38 @@ function Featured({
           </View>
         )}
       </Pressable>
-      <View>
+      <Pressable accessibilityRole="link" onPress={openGame(game)}>
         <Text variant="mobileLobby.title">{game.name}</Text>
         {!!game.maker && (
           <Text variant="mobileLobby.featureSubhead" color={tone.primary}>
             by {game.maker}
           </Text>
         )}
-      </View>
+      </Pressable>
       <Text variant="mobileLobby.search" color={tone.muted}>
         {game.description}
       </Text>
-      <View style={styles.inline}>
-        <Pressable style={styles.heroHit} accessibilityRole="button" onPress={action?.run ?? openGame(game)}>
-          <View style={styles.featureAction}>
-            <Text variant="mobileLobby.cardAction" color={lobby.ink}>
-              {action?.label ?? 'View game'}
-            </Text>
-          </View>
-        </Pressable>
-        {preview && (
-          <Pressable style={styles.heroHit} accessibilityRole="button" onPress={preview.watch}>
-            <View style={styles.watch}>
-              <Image source={watchIcon} style={styles.watchIcon} contentFit="contain" />
-              <Text variant="mobileLobby.watch">{preview.label}</Text>
-            </View>
-          </Pressable>
-        )}
-      </View>
+      {(action || preview) && (
+        <View style={styles.inline}>
+          {action && (
+            <Pressable style={styles.heroHit} accessibilityRole="button" onPress={action.run}>
+              <View style={styles.featureAction}>
+                <Text variant="mobileLobby.cardAction" color={lobby.ink}>
+                  {action.label}
+                </Text>
+              </View>
+            </Pressable>
+          )}
+          {preview && (
+            <Pressable style={styles.heroHit} accessibilityRole="button" onPress={preview.watch}>
+              <View style={styles.watch}>
+                <Image source={watchIcon} style={styles.watchIcon} contentFit="contain" />
+                <Text variant="mobileLobby.watch">{preview.label}</Text>
+              </View>
+            </Pressable>
+          )}
+        </View>
+      )}
       <Text variant="ui.caption" color={tone.muted}>
         {detail ?? STAGE1_CATEGORY_LABELS[game.category]}
       </Text>
@@ -391,7 +390,6 @@ export function LobbyScreen({
               <Text variant="mobileLobby.heading" accessibilityRole="alert">
                 Could not load the Store
               </Text>
-              <Action label="Try again" onPress={refresh} busy={refreshing} />
             </View>
           ) : loading ? (
             <Text variant="ui.body" accessibilityLiveRegion="polite">
@@ -403,7 +401,6 @@ export function LobbyScreen({
             !primaryLocal && (
               <View style={styles.section}>
                 <Text variant="mobileLobby.heading">No games published yet</Text>
-                <Action label="Refresh" onPress={refresh} busy={refreshing} />
               </View>
             )
           ))}
@@ -524,14 +521,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.full,
     alignItems: 'center',
     justifyContent: 'center',
-  },
-  action: {
-    minHeight: spacing.touchTargetMin,
-    backgroundColor: tone.accent,
-    borderRadius: radius.full,
-    justifyContent: 'center',
-    alignItems: 'center',
-    paddingHorizontal: spacing[5],
   },
   inline: { flexDirection: 'row', gap: spacing[3], flexWrap: 'wrap' },
   featureAction: {
