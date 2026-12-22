@@ -44,6 +44,16 @@ namespace AzcadeSdk
             var sdk = new Azcade(config, new Transport()); var token = new CancellationToken(true);
             Assert.ThrowsAsync<TaskCanceledException>(async () => await sdk.LoginAsync(token));
         }
+        [TestCase(401)]
+        [TestCase(503)]
+        public void NonJsonHttpErrorsKeepStatus(int status)
+        {
+            var transport = new Transport(); var sdk = new Azcade(config, transport);
+            var attempt = sdk.AcceptHandoffAsync(new string('c', 64));
+            transport.Reply.SetResult(new SdkResponse(status, "upstream unavailable"));
+            var error = Assert.ThrowsAsync<AzcadeApiException>(async () => await attempt);
+            Assert.That(error.HttpStatus, Is.EqualTo(status));
+        }
         [Test] public void UncertainExchangeIsNotRetried()
         {
             var transport = new Transport(); var sdk = new Azcade(config, transport); var code = new string('b', 64);

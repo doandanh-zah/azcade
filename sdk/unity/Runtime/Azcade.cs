@@ -77,7 +77,11 @@ namespace AzcadeSdk
         {
             JObject body;
             try { body = JObject.Parse(response.Json); }
-            catch (Newtonsoft.Json.JsonException) { throw new AzcadeTransportException(); }
+            catch (Newtonsoft.Json.JsonException)
+            {
+                if (response.Status != expected) throw new AzcadeApiException(response.Status, "INVALID_RESPONSE");
+                throw new AzcadeTransportException();
+            }
             if (response.Status != expected)
                 throw new AzcadeApiException(response.Status, body["error"]?["code"]?.Value<string>() ?? "INVALID_RESPONSE");
             return body;
