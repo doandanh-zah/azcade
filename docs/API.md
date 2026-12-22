@@ -223,7 +223,8 @@ are FE/native prerequisites; they are not unlocked by this docs PR alone.
 
 This addendum is **not implemented** and needs FE/SDK agreement before merge.
 It selects an Android Activity Result transport for reverse login, rather than
-an exported URI callback. It does not enable `LoginAsync`, change the existing
+an exported URI callback. For native reverse login this transport replaces the
+generic initial-URI/warm-URI delivery wording above; state lifecycle rules remain. It does not enable `LoginAsync`, change the existing
 HTTP surface, or block the accepted explicit AcceptHandoff/typed-round subset.
 The entry URI remains `azcade://sdk/login?gameId=<uuid>&state=<64-lowercase-hex>`;
 opening that URI with ordinary `Linking.openURL` is intentionally insufficient.
@@ -272,7 +273,7 @@ unpublished registration, `503 SDK_NOT_CONFIGURED` while disabled/unprovisioned,
 and sanitized `500 INTERNAL` for lookup uncertainty. Never fall back to catalog
 metadata, a cached active record or the current custom-scheme URI after a failure.
 
-**Native request.** The game launches its own non-exported bridge Activity;
+**Native request.** The game launches its own non-exported, `standard` launch-mode bridge Activity;
 Unity and bridge keep pending state/deadline in process memory only. The bridge
 verifies the installed Lobby package and exact explicit Activity against its
 pinned trust bundle using `PackageManager.GET_SIGNING_CERTIFICATES` and
@@ -322,9 +323,11 @@ version before consuming, return `401 UNAUTHORIZED` if invalidated, and include
 Legacy exchange shape/behavior is unchanged when the optional object is absent.
 Native-flow SDK tokens additionally carry internal registration version binding.
 Every future SDK-token-authenticated operation, including registration reads and
-round start/submit, must re-read active matching registration before proceeding;
+round start/submit (including identical replay), must re-read active matching
+registration before proceeding;
 revocation/version change invalidates these tokens with `401 UNAUTHORIZED`. DB
-uncertainty returns sanitized `500 INTERNAL`. Never silently downgrade a native
+uncertainty returns sanitized `500 INTERNAL`; disabled native registration support
+returns `503 SDK_NOT_CONFIGURED`, not legacy-token acceptance. Never silently downgrade a native
 token to legacy validation. Tokens already issued by legacy/manual exchange have
 no registration binding and retain existing semantics; registry revocation does
 not retrospectively revoke them. Enabling native login requires this distinction
