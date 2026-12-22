@@ -55,6 +55,7 @@ interface LobbyProps {
   launch: (packageName: string) => void
   refresh: () => void
   navigate: (path: Href) => void
+  navigateTab: (path: '/categories' | '/library') => void
 }
 
 function Artwork({ source, square }: { source?: ImageSource; square?: boolean }) {
@@ -137,6 +138,7 @@ export function LobbyScreen({
   launch,
   refresh,
   navigate,
+  navigateTab,
 }: LobbyProps) {
   const [primaryLocal, ...otherLocal] = local
   const [featured, ...more] = browse
@@ -178,7 +180,7 @@ export function LobbyScreen({
               <Text variant="mobileLobby.heading" accessibilityRole="header">
                 {offline ? 'Available offline' : 'Jump back in'}
               </Text>
-              <Pressable accessibilityRole="link" onPress={() => navigate('/library')}>
+              <Pressable accessibilityRole="link" onPress={() => navigateTab('/library')}>
                 <Text variant="ui.body" color={tone.primary}>
                   Library
                 </Text>
@@ -291,7 +293,7 @@ export function LobbyScreen({
               accessibilityRole="tab"
               accessibilityState={{ selected: active }}
               onPress={() => {
-                if (!active) navigate(tab.route)
+                if (tab.route !== '/home') navigateTab(tab.route)
               }}
               style={styles.tab}
             >
