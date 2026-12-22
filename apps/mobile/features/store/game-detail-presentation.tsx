@@ -4,7 +4,7 @@ import { Text } from '@/components/ui/text'
 import { colors, radius, spacing } from '@/theme'
 import type { ImageRef } from '@/features/data/types'
 import type { GameMediaItem } from './game-detail-media'
-import type { RelatedGamePresentation } from './game-detail-actions'
+import type { DetailAction, RelatedGamePresentation } from './game-detail-actions'
 import { imageSource } from './catalog'
 
 export interface GameReview {
@@ -20,6 +20,9 @@ export interface GameReview {
 /** Optional verified presentation data, separate from the catalog wire contract. */
 export interface GamePresentation {
   layout: 'landscape' | 'portrait'
+  format?: 'Android game' | 'Play instantly in AZCADE'
+  action?: DetailAction
+  footerCaption?: string
   media?: GameMediaItem[]
   tagline?: string
   about?: string
@@ -204,7 +207,9 @@ export function GameExtras({ data, installed }: { data: GamePresentation; instal
           {!data.ratings.canRate && (
             <View style={styles.card}>
               <Text variant="ui.caption" color={tone.muted}>
-                {installed ? 'Play this game to rate it.' : 'Install this game to rate it.'}
+                {installed || data.format === 'Play instantly in AZCADE'
+                  ? 'Play this game to rate it.'
+                  : 'Install this game to rate it.'}
               </Text>
             </View>
           )}

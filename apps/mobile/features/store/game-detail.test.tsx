@@ -1,8 +1,9 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import GameScreen from '@/app/game'
-import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import GameScreen, { GameDetail } from '@/app/game'
+import type { GamePresentation } from './game-detail-presentation'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 
 const { installer } = vi.hoisted(() => ({
   installer: {
@@ -77,7 +78,7 @@ it('uses the installed Open action and reports native launch failure', async () 
   installer.launch.mockResolvedValue(false)
   const screen = await detail()
   await fireEvent.press(screen.getByRole('button', { name: 'Open game' }))
-  await screen.findByText('Could not open this game.')
+  await within(screen.getByTestId('game-action-region')).findByText('Could not open this game.')
   expect(installer.install).not.toHaveBeenCalled()
 })
 it('blocks repeated install while native installation is pending', async () => {
@@ -87,3 +88,36 @@ it('blocks repeated install while native installation is pending', async () => {
   await waitFor(() => expect(installer.install).not.toHaveBeenCalled())
   expect(screen.getByText('Review the Android prompt to finish installing.')).toBeTruthy()
 })
+
+it('keeps confirmation and errors in the sticky action region outside long detail content', async () => {
+  installer.stage = 'installing'
+  installer.errorMessage = 'Android installation needs attention.'
+  const screen = await detail()
+  const sticky = within(screen.getByTestId('game-action-region'))
+  expect(sticky.getByText('Review the Android prompt to finish installing.')).toBeTruthy()
+  expect(sticky.getByText('Android installation needs attention.')).toBeTruthy()
+  expect(sticky.getByRole('alert')).toBeTruthy()
+  expect(sticky.queryByText('Information')).toBeNull()
+  expect(sticky.getByRole('button', { name: 'Confirm in Android' })).toBeTruthy()
+})
+it.each(['Play', 'Update'] as const)(
+  'uses the supplied %s presentation action in the full detail fixture without native install',
+  async (label) => {
+    const onPress = vi.fn()
+    const presentation: GamePresentation = {
+      layout: 'portrait',
+      format: label === 'Play' ? 'Play instantly in AZCADE' : 'Android game',
+      action: { label, onPress },
+      footerCaption: label === 'Play' ? 'Free. Nothing to install.' : '41 min played',
+    }
+    const runtimeGame = await getClient().getGame('real-game')
+    const screen = await render(<GameDetail game={runtimeGame} presentation={presentation} />)
+    expect(screen.getByText(presentation.format!)).toBeTruthy()
+    expect(screen.getByText(presentation.footerCaption!)).toBeTruthy()
+    if (label === 'Play') expect(screen.queryByText('Android game')).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: label }))
+    expect(onPress).toHaveBeenCalledOnce()
+    expect(installer.install).not.toHaveBeenCalled()
+    expect(installer.launch).not.toHaveBeenCalled()
+  },
+)

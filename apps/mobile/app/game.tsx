@@ -73,6 +73,9 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
             : installer.stage === 'error'
               ? 'Try again'
               : 'Install'
+  const suppliedAction = presentation?.action
+  const visibleLabel = suppliedAction ? (suppliedAction.busyLabel ?? suppliedAction.label) : label
+  const actionPending = suppliedAction ? suppliedAction.busy : pending
   const price = game.price.kind === 'free' ? 'Free' : displayAmount(game.price.amount, game.price.currency)
   const media = portrait && game.screenshots.length ? game.screenshots : [game.keyArt, ...game.screenshots]
   async function launch() {
@@ -115,7 +118,7 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               Information
             </Text>
             {game.maker !== TBD && <Information label="Developer" value={game.maker} />}
-            <Information label="Format" value="Android game" />
+            <Information label="Format" value={presentation?.format ?? 'Android game'} />
             <Information label="Category" value={STAGE1_CATEGORY_LABELS[game.category]} />
             {presentation?.information?.map((row) => (
               <Information key={row.label} label={row.label} value={row.value} />
@@ -134,37 +137,48 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               {presentation.copyright}
             </Text>
           )}
-          {installer.stage === 'installing' && (
+        </View>
+      </ScrollView>
+      <View testID="game-action-region" style={styles.actionRegion}>
+        <View style={styles.feedback}>
+          {!suppliedAction && installer.stage === 'installing' && (
             <Text variant="ui.caption" accessibilityLiveRegion="polite">
               Review the Android prompt to finish installing.
             </Text>
           )}
-          {(installer.errorMessage || launchError) && (
+          {!suppliedAction && (installer.errorMessage || launchError) && (
             <Text variant="ui.body" accessibilityRole="alert" color={colors.status.error}>
               {launchError ? 'Could not open this game.' : installer.errorMessage}
             </Text>
           )}
         </View>
-      </ScrollView>
-      <View style={styles.footer}>
-        <Text variant="ui.caption" color={lean.muted}>
-          {presentation?.progress ? `${presentation.progress.played} played` : price}
-        </Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={installer.installed ? 'Open game' : label}
-          accessibilityState={{ disabled: pending, busy: pending }}
-          disabled={pending}
-          onPress={() => void (installer.installed ? launch() : installer.install())}
-          style={styles.primary}
-        >
-          <Text variant="mobileLobby.gameAction" color={lean.background}>
-            {label}
+        <View style={styles.footer}>
+          <Text variant="ui.caption" color={lean.muted}>
+            {presentation?.footerCaption ?? (presentation?.progress ? `${presentation.progress.played} played` : price)}
           </Text>
-        </Pressable>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel={suppliedAction ? visibleLabel : installer.installed ? 'Open game' : label}
+            accessibilityState={{
+              disabled: actionPending || (!!suppliedAction && !suppliedAction.onPress),
+              busy: actionPending,
+            }}
+            disabled={actionPending || (!!suppliedAction && !suppliedAction.onPress)}
+            onPress={
+              suppliedAction
+                ? suppliedAction.onPress
+                : () => void (installer.installed ? launch() : installer.install())
+            }
+            style={styles.primary}
+          >
+            <Text variant="mobileLobby.gameAction" color={lean.background}>
+              {visibleLabel}
+            </Text>
+          </Pressable>
+        </View>
       </View>
       <InstallPermissionSheet
-        visible={installer.stage === 'permissionRequired'}
+        visible={!suppliedAction && installer.stage === 'permissionRequired'}
         gameName={game.name}
         onOpenSettings={() => void installer.openInstallPermissionSettings()}
         onContinue={() => void installer.install()}
@@ -213,6 +227,8 @@ const styles = StyleSheet.create({
     borderBottomColor: colors.mobileLobby.line,
     paddingVertical: spacing[3],
   },
+  actionRegion: { backgroundColor: lean.panel },
+  feedback: { paddingHorizontal: spacing[6] },
   footer: {
     flexDirection: 'row',
     alignItems: 'center',
