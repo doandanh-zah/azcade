@@ -66,7 +66,7 @@ it('renders authoritative information without inventing unsupported design conte
   const screen = await detail()
   expect(screen.getByText(game.description)).toBeTruthy()
   expect(screen.getByText('Adventure')).toBeTruthy()
-  expect(screen.getByText('Android APK')).toBeTruthy()
+  expect(screen.getByText('Android game')).toBeTruthy()
   for (const unsupported of ['Developer', 'Ratings & Reviews', 'Awards & Badges', 'What’s New', 'Your progress'])
     expect(screen.queryByText(unsupported)).toBeNull()
   await fireEvent.press(screen.getByRole('button', { name: 'Install' }))

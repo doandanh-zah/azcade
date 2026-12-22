@@ -12,6 +12,7 @@ import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { displayAmount } from '@/features/profile/purchase'
+import { GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { colors, radius, spacing } from '@/theme'
@@ -51,7 +52,8 @@ function BackButton() {
   )
 }
 
-function GameDetail({ game }: { game: Game }) {
+export function GameDetail({ game, presentation }: { game: Game; presentation?: GamePresentation }) {
+  const portrait = presentation?.layout === 'portrait'
   const installer = useGameInstall(game)
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
@@ -65,12 +67,12 @@ function GameDetail({ game }: { game: Game }) {
         : installer.stage === 'installing'
           ? 'Confirm in Android'
           : installer.installed
-            ? 'Open game'
+            ? 'Open'
             : installer.stage === 'error'
               ? 'Try again'
               : 'Install'
   const price = game.price.kind === 'free' ? 'Free' : displayAmount(game.price.amount, game.price.currency)
-  const media = installer.installed && game.screenshots.length ? game.screenshots : [game.keyArt, ...game.screenshots]
+  const media = portrait && game.screenshots.length ? game.screenshots : [game.keyArt, ...game.screenshots]
   async function launch() {
     setLaunchError(false)
     try {
@@ -82,13 +84,13 @@ function GameDetail({ game }: { game: Game }) {
   return (
     <>
       <ScrollView contentContainerStyle={styles.scroll}>
-        <View style={styles.navigation}>
+        <View style={[styles.navigation, !portrait && styles.overlayNavigation]}>
           <BackButton />
         </View>
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.gallery}
+          contentContainerStyle={[styles.gallery, portrait && styles.portraitGallery]}
           accessibilityLabel="Game images"
         >
           {media.map((image, index) => (
@@ -97,7 +99,11 @@ function GameDetail({ game }: { game: Game }) {
               source={imageSource(image)}
               contentFit="cover"
               accessibilityLabel={`${game.name} image ${index + 1}`}
-              style={installer.installed ? styles.portrait : [styles.cover, { width: width - spacing[6] * 2 }]}
+              style={
+                portrait
+                  ? styles.portrait
+                  : [styles.cover, { width, height: width / spacing.mobileLobby.gameLandscapeRatio }]
+              }
             />
           ))}
         </ScrollView>
@@ -105,28 +111,37 @@ function GameDetail({ game }: { game: Game }) {
           <View style={styles.identity}>
             <Image source={imageSource(game.icon)} style={styles.icon} contentFit="cover" />
             <View style={styles.grow}>
-              <Text variant="ui.title" color={lean.text} accessibilityRole="header">
+              <Text variant="mobileLobby.gameTitle" color={lean.text} accessibilityRole="header">
                 {game.name}
               </Text>
               {game.maker !== TBD && (
-                <Text variant="ui.caption" color={lean.accent}>
+                <Text variant="ui.caption" color={lean.primary}>
                   by {game.maker}
                 </Text>
               )}
             </View>
           </View>
-          <Text variant="ui.body" color={lean.muted}>
-            {game.description}
+          <Text variant="mobileLobby.gameBody" color={lean.muted}>
+            {presentation?.tagline ?? game.description}
           </Text>
+          {presentation && <GameExtras data={presentation} installed={installer.installed} />}
           <View style={styles.section}>
-            <Text variant="ui.sectionTitle" color={lean.text} accessibilityRole="header">
+            <Text variant="mobileLobby.heading" color={lean.text} accessibilityRole="header">
               Information
             </Text>
             {game.maker !== TBD && <Information label="Developer" value={game.maker} />}
-            <Information label="Format" value="Android APK" />
+            <Information label="Format" value="Android game" />
             <Information label="Category" value={STAGE1_CATEGORY_LABELS[game.category]} />
+            {presentation?.information?.map((row) => (
+              <Information key={row.label} label={row.label} value={row.value} />
+            ))}
             <Information label="Price" value={price} />
           </View>
+          {presentation?.copyright && (
+            <Text variant="ui.caption" color={lean.muted}>
+              {presentation.copyright}
+            </Text>
+          )}
           {installer.stage === 'installing' && (
             <Text variant="ui.caption" accessibilityLiveRegion="polite">
               Review the Android prompt to finish installing.
@@ -141,16 +156,17 @@ function GameDetail({ game }: { game: Game }) {
       </ScrollView>
       <View style={styles.footer}>
         <Text variant="ui.caption" color={lean.muted}>
-          {price}
+          {presentation?.progress ? `${presentation.progress.played} played` : price}
         </Text>
         <Pressable
           accessibilityRole="button"
+          accessibilityLabel={installer.installed ? 'Open game' : label}
           accessibilityState={{ disabled: pending, busy: pending }}
           disabled={pending}
           onPress={() => void (installer.installed ? launch() : installer.install())}
           style={styles.primary}
         >
-          <Text variant="ui.bodyStrong" color={lean.onPrimary}>
+          <Text variant="mobileLobby.gameAction" color={lean.background}>
             {label}
           </Text>
         </Pressable>
@@ -169,10 +185,10 @@ function GameDetail({ game }: { game: Game }) {
 function Information({ label, value }: { label: string; value: string }) {
   return (
     <View style={styles.information}>
-      <Text variant="ui.caption" color={lean.muted}>
+      <Text variant="mobileLobby.gameInfo" color={lean.muted}>
         {label}
       </Text>
-      <Text variant="ui.caption" color={lean.text}>
+      <Text variant="mobileLobby.gameInfo" color={lean.text}>
         {value}
       </Text>
     </View>
@@ -183,27 +199,29 @@ const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: lean.background },
   scroll: { paddingBottom: spacing[6] },
   navigation: { paddingHorizontal: spacing[6], paddingBottom: spacing[3] },
-  gallery: { gap: spacing[3], paddingHorizontal: spacing[6] },
-  cover: {
-    width: spacing.leanFeature,
-    height: spacing.leanCover,
-    borderRadius: radius.card,
-    backgroundColor: lean.panel,
-  },
+  gallery: { gap: spacing.mobileLobby.categoryGap },
+  portraitGallery: { paddingHorizontal: spacing[6] },
+  overlayNavigation: { position: 'absolute', top: spacing[2], left: 0, zIndex: 1 },
+  cover: { backgroundColor: lean.panel },
   portrait: {
-    width: spacing.leanFeature,
-    height: spacing.leanCover,
-    borderRadius: radius.card,
+    width: spacing.mobileLobby.gameMediaWidth,
+    height: spacing.mobileLobby.gameMediaHeight,
+    borderRadius: radius.mobileLobby.card,
     backgroundColor: lean.panel,
   },
   content: { padding: spacing[6], gap: spacing[5] },
   identity: { flexDirection: 'row', alignItems: 'center', gap: spacing[4] },
-  icon: { width: spacing[10], height: spacing[10], borderRadius: radius.button, backgroundColor: lean.panel },
+  icon: {
+    width: spacing.mobileLobby.gameIcon,
+    height: spacing.mobileLobby.gameIcon,
+    borderRadius: radius.mobileLobby.gameIcon,
+    backgroundColor: lean.panel,
+  },
   grow: { flex: 1 },
   section: {
     gap: spacing[4],
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: lean.border,
+    borderTopColor: colors.mobileLobby.line,
     paddingTop: spacing[6],
   },
   information: {
@@ -211,7 +229,7 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: spacing[4],
     borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: lean.border,
+    borderBottomColor: colors.mobileLobby.line,
     paddingVertical: spacing[3],
   },
   footer: {
@@ -222,13 +240,15 @@ const styles = StyleSheet.create({
     paddingVertical: spacing[4],
     backgroundColor: lean.panel,
     borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: lean.border,
+    borderTopColor: colors.mobileLobby.line,
   },
   primary: {
-    minHeight: spacing.touchTargetMin,
-    paddingHorizontal: spacing[8],
+    minHeight: spacing.mobileLobby.gameActionHeight,
+    minWidth: spacing.mobileLobby.gameActionWidth,
+    alignItems: 'center',
+    paddingHorizontal: spacing.mobileLobby.artInset,
     justifyContent: 'center',
     borderRadius: radius.full,
-    backgroundColor: lean.primary,
+    backgroundColor: lean.accent,
   },
 })
