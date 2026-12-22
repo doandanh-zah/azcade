@@ -1,120 +1,88 @@
-import Clipboard from '@react-native-clipboard/clipboard'
 import { useQuery } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useRef, useState } from 'react'
-import { Alert, Image, Modal, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
-import { IconButton } from '@/components/ui/button'
-import { Icon } from '@/components/ui/icon'
-import { LeanAction, LeanPage, LeanPanel, lean } from '@/components/ui/lean'
+import { useRef } from 'react'
+import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import { useSession } from '@/features/auth/session'
 import { SignIn } from '@/features/auth/sign-in-screen'
 import { getClient } from '@/features/data/client'
+import { TBD } from '@/features/data/types'
+import { ProfileScreen } from '@/features/profile/profile-screen'
+import { ProfileSettings } from '@/features/profile/profile-settings'
 import { colors, radius, spacing } from '@/theme'
+
+function done() {
+  if (router.canGoBack?.()) router.back()
+  else router.replace('/home')
+}
 
 export default function Profile() {
   const { signedIn, enter, disconnect } = useSession()
-  const [connecting, setConnecting] = useState(false)
-  const [dismissBlocked, setDismissBlocked] = useState(false)
-  const dismissBlockedRef = useRef(false)
+  const dismissBlocked = useRef(false)
   const player = useQuery({ queryKey: ['player'], queryFn: getClient().getPlayer, enabled: signedIn, retry: false })
-  const wallet = player.data?.wallet
-  function updateDismissBlocked(blocked: boolean) {
-    dismissBlockedRef.current = blocked
-    setDismissBlocked(blocked)
-  }
+  const data = player.data
+  const name =
+    data?.displayName && data.displayName !== TBD ? data.displayName : data?.seekerVerified ? 'Seeker player' : 'Player'
 
-  function close() {
-    if (!dismissBlockedRef.current) setConnecting(false)
-  }
-
-  function browse() {
-    if (dismissBlockedRef.current) return
-    setConnecting(false)
-    router.replace('/home')
+  if (!signedIn) {
+    const close = () => {
+      if (!dismissBlocked.current) done()
+    }
+    return (
+      <View style={styles.guest}>
+        <Modal visible testID="profile-sign-in-modal" onRequestClose={close} animationType="slide">
+          <SignIn
+            enter={enter}
+            onBrowse={close}
+            onDismissBlockedChange={(blocked) => {
+              dismissBlocked.current = blocked
+            }}
+          />
+        </Modal>
+      </View>
+    )
   }
 
   return (
-    <LeanPage
-      title="Profile"
-      trailing={
-        <Image
-          accessibilityLabel="AZCADE"
-          source={require('../assets/images/icon.png')}
-          style={{ width: spacing[6], height: spacing[6], borderRadius: radius.button }}
-        />
-      }
+    <ProfileScreen
+      name={data ? name : undefined}
+      wallet={data && `${data.wallet.slice(0, 4)}…${data.wallet.slice(-4)}`}
+      verified={data?.seekerVerified}
+      done={done}
     >
-      <LeanPanel>
-        <Icon name="wallet" color={lean.accent} />
-        <Text variant="ui.title">{signedIn ? 'Wallet connected' : 'Wallet'}</Text>
-        {!signedIn ? (
-          <>
-            <Text variant="ui.caption" color={lean.muted}>
-              Connect to sign in and check your Seeker status.
-            </Text>
-            <LeanAction label="Connect wallet" onPress={() => setConnecting(true)} primary />
-          </>
-        ) : wallet ? (
-          <LeanAction
-            label={wallet.slice(0, 4) + '…' + wallet.slice(-4)}
-            icon="doc"
-            onPress={() => Clipboard.setString(wallet)}
-          />
-        ) : player.isError ? (
-          <>
-            <Text variant="ui.caption" accessibilityRole="alert">
-              Could not load your wallet profile.
-            </Text>
-            <LeanAction label="Try again" onPress={() => void player.refetch()} />
-          </>
-        ) : (
-          <Text variant="ui.caption" accessibilityLiveRegion="polite">
-            Loading wallet profile…
-          </Text>
-        )}
-      </LeanPanel>
-      {player.data && signedIn && (
-        <LeanPanel>
-          <Text variant="ui.title" color={player.data.seekerVerified ? colors.status.success : lean.text}>
-            {player.data.seekerVerified ? 'Seeker verified' : 'Seeker not verified'}
-          </Text>
-          {!player.data.seekerVerified && (
-            <Text variant="ui.caption" color={lean.muted}>
-              You can keep browsing, installing and opening games.
-            </Text>
-          )}
-        </LeanPanel>
+      {data ? (
+        <ProfileSettings accountVerified={data.seekerVerified} />
+      ) : (
+        <Text variant="ui.body" accessibilityLiveRegion="polite">
+          {player.isError ? 'Could not load your profile.' : 'Loading profile…'}
+        </Text>
       )}
-      {signedIn && (
-        <LeanAction
-          label="Disconnect wallet"
-          onPress={() =>
-            Alert.alert('Disconnect wallet?', undefined, [
-              { text: 'Cancel', style: 'cancel' },
-              { text: 'Disconnect', style: 'destructive', onPress: disconnect },
-            ])
-          }
-        />
-      )}
-      {connecting && !signedIn && (
-        <Modal testID="wallet-sign-in" visible onRequestClose={close} animationType="slide">
-          <View style={{ flex: 1, backgroundColor: lean.background }}>
-            <SafeAreaView edges={['top']}>
-              <IconButton icon="close" accessibilityLabel="Close" disabled={dismissBlocked} onPress={close} />
-            </SafeAreaView>
-            <SignIn
-              enter={async (mode) => {
-                await enter(mode)
-                setConnecting(false)
-              }}
-              onBrowse={browse}
-              onDismissBlockedChange={updateDismissBlocked}
-            />
-          </View>
-        </Modal>
-      )}
-    </LeanPage>
+      <Pressable
+        accessibilityRole="button"
+        style={styles.disconnect}
+        onPress={() =>
+          Alert.alert('Disconnect wallet?', undefined, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Disconnect', style: 'destructive', onPress: disconnect },
+          ])
+        }
+      >
+        <Text variant="ui.body" color={colors.mobileLobby.profileDisconnect}>
+          Disconnect Wallet
+        </Text>
+      </Pressable>
+    </ProfileScreen>
   )
 }
+
+const styles = StyleSheet.create({
+  guest: { flex: 1, backgroundColor: colors.mobileLean.background },
+  disconnect: {
+    minHeight: spacing.touchTargetMin,
+    paddingHorizontal: spacing[4],
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderRadius: radius.mobileLobby.profilePanel,
+    backgroundColor: colors.mobileLean.panel,
+  },
+})

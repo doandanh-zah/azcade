@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import CanvasScreen from '@/app/canvas'
 import Profile from '@/app/profile'
@@ -61,25 +61,18 @@ afterEach(async () => {
   redirected.mockReset()
 })
 
-it('revokes device access while a notification write is still pending', async () => {
+it('revokes device access from the redesigned Profile settings', async () => {
   await getClient().deviceGames.setEnabled(true)
-  const screen = await screenFor(Settings)
-  const pending = Promise.withResolvers<void>()
-  const save = vi.spyOn(AsyncStorage, 'setItem').mockReturnValueOnce(pending.promise)
-  await fireEvent.press(await screen.findByLabelText('$AZC reminders'))
-  await waitFor(() => expect(save).toHaveBeenCalled())
+  const screen = await screenFor(Profile)
   await fireEvent.press(await screen.findByLabelText('Show games on this device'))
   await waitFor(async () => expect(await getClient().deviceGames.list()).toEqual({ enabled: false, games: [] }))
-  await act(async () => pending.resolve())
 })
 
-it('requires a retry instead of showing Off after a failed initial read', async () => {
+it('does not show Off after a failed initial preference read', async () => {
   vi.spyOn(getClient().deviceGames, 'list').mockRejectedValueOnce(new Error('Failed'))
-  const screen = await screenFor(Settings)
-  const retry = await screen.findByText('Retry')
+  const screen = await screenFor(Profile)
+  expect(await screen.findByText('Could not load or save your device preference.')).toBeTruthy()
   expect(screen.queryByLabelText('Show games on this device')).toBeNull()
-  await fireEvent.press(retry)
-  expect(await screen.findByLabelText('Show games on this device')).toBeTruthy()
 })
 
 it('redirects hidden Lean v1 routes (/purchase and /canvas) safely back to /home', async () => {
@@ -95,7 +88,7 @@ it('skips player and wallet queries in Settings when signed out', async () => {
   const playerSpy = vi.mocked(client.getPlayer)
   const walletSpy = vi.mocked(client.getWalletBalance)
   const screen = await screenFor(Settings)
-  expect(await screen.findByText('Notifications')).toBeTruthy()
+  expect(redirected).toHaveBeenLastCalledWith('/profile')
   expect(screen.queryByText('Disconnect')).toBeNull()
   expect(playerSpy).not.toHaveBeenCalled()
   expect(walletSpy).not.toHaveBeenCalled()
@@ -113,7 +106,7 @@ it('renders Profile cleanly for non-SGT players without claiming Seeker verified
     hasSeasonPass: false,
   })
   const screen = await screenFor(Profile)
-  expect(await screen.findByText('Wallet connected')).toBeTruthy()
+  expect(await screen.findByText('Seeker wallet')).toBeTruthy()
   expect(await screen.findByText('Seeker not verified')).toBeTruthy()
   expect(screen.queryByText('Seeker verified')).toBeNull()
 })

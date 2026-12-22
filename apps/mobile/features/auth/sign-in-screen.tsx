@@ -1,19 +1,20 @@
-import Clipboard from '@react-native-clipboard/clipboard'
+import { Image } from 'expo-image'
 import { router } from 'expo-router'
 import { useState } from 'react'
-import { Image, ScrollView, StyleSheet, View } from 'react-native'
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
-import { Button, IconButton } from '@/components/ui/button'
-import { StatusChip } from '@/components/ui/chip'
-import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { setAuthToken } from '@/features/data/auth-token'
-import { cardMetrics, colors, metrics, radius, spacing as s } from '@/theme'
+import { colors, radius, spacing } from '@/theme'
 import { classifyWalletError, completeSiwsSignIn, type SignInStep } from './sign-in'
 
+const theme = colors.mobileLean
+const profile = colors.mobileLobby
+const size = spacing.mobileLobby
+
 const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> = {
-  idle: ['Login', 'You need a Seeker with its Seeker Genesis Token. One Seeker is one player.'],
+  idle: ['Connect wallet', 'Connect your wallet to sign in.'],
   connecting: ['Approve in wallet', 'Your wallet app is open. Come back here when you approve.'],
   cancelled: ['Try again', 'No problem. Connect again when you are ready.'],
   unavailable: [
@@ -34,82 +35,6 @@ const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> =
     'This wallet does not hold a Seeker Genesis Token. You can still browse and install games; SGT is only needed for $AZC rewards.',
     'Seeker required',
   ],
-}
-
-function Steps({ step, seekerVerified }: { step: Exclude<SignInStep, 'error'>; seekerVerified: boolean }) {
-  const active = ['idle', 'connecting', 'cancelled', 'unavailable'].includes(step)
-    ? 0
-    : ['connected', 'signing'].includes(step)
-      ? 1
-      : 2
-  const details = [
-    active > 0
-      ? 'Connected on Devnet.'
-      : step === 'connecting'
-        ? 'Approve AZCADE in your wallet app.'
-        : step === 'cancelled'
-          ? 'Wallet closed. Nothing was signed or sent.'
-          : step === 'unavailable'
-            ? 'No wallet app on this phone supports Mobile Wallet Adapter.'
-            : 'Opens your wallet app. AZCADE never sees your keys.',
-    active > 1
-      ? 'Signed. No fee was charged.'
-      : step === 'signing'
-        ? 'Sign the message in your wallet app. It is free.'
-        : 'A free message signature. No transaction, no fee.',
-    step === 'create'
-      ? seekerVerified
-        ? 'Seeker verified. One Seeker is one player.'
-        : 'Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.'
-      : step === 'noSeeker'
-        ? 'No Seeker Genesis Token in this wallet.'
-        : step === 'checking'
-          ? 'Checking this wallet for a Seeker Genesis Token.'
-          : 'We check that this wallet holds a Seeker Genesis Token.',
-  ]
-  return (
-    <View style={styles.card}>
-      <Text variant="ui.eyebrow">Login in 3 steps</Text>
-      {['Login', 'Confirm login', 'Verify Seeker'].map((label, index) => {
-        const done = index < active || step === 'create'
-        const failed = index === active && (step === 'unavailable' || step === 'noSeeker')
-        const loading = index === active && ['connecting', 'signing', 'checking'].includes(step)
-        const backgroundColor = done
-          ? colors.status.success
-          : failed
-            ? colors.status.error
-            : index === active && !loading
-              ? colors.action.primary
-              : colors.surface.raised
-        return (
-          <View key={label} style={styles.row}>
-            <View style={[styles.badge, { backgroundColor }]}>
-              {done || failed || loading ? (
-                <Icon
-                  name={done ? 'check' : failed ? 'alert' : 'spinner'}
-                  spin={loading}
-                  size={metrics.icon.lg}
-                  color={loading ? colors.text.primary : colors.text.onAccent}
-                />
-              ) : (
-                <Text variant="mono.numberMd" color={index === active ? colors.text.onAccent : colors.text.muted}>
-                  {index + 1}
-                </Text>
-              )}
-            </View>
-            <View style={{ flex: 1 }}>
-              <Text variant="ui.bodyStrong" color={index > active ? colors.text.muted : colors.text.primary}>
-                {label}
-              </Text>
-              <Text variant="ui.caption" color={colors.text.muted}>
-                {details[index]}
-              </Text>
-            </View>
-          </View>
-        )
-      })}
-    </View>
-  )
 }
 
 export function SignIn({
@@ -190,100 +115,108 @@ export function SignIn({
     }
   }
 
-  if (step === 'error')
-    return (
-      <SafeAreaView style={styles.error}>
-        <View style={[styles.card, { alignItems: 'center' }]}>
-          <Icon name="alert" color={colors.status.error} />
-          <Text variant="ui.title" accessibilityRole="alert">
-            Could not sign in
-          </Text>
-          <Text variant="ui.body" color={colors.text.muted}>
-            {errorMessage}
-          </Text>
-          <Button fullWidth label="Try again" onPress={() => void advance()} />
-          <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />
-        </View>
-      </SafeAreaView>
-    )
-
   const [label, hint, title] =
-    step === 'create' && !seekerVerified
-      ? ['Continue to lobby', 'Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.', 'Wallet connected']
-      : actions[step]
+    step === 'error'
+      ? ['Try again', errorMessage, 'Could not sign in']
+      : step === 'create' && !seekerVerified
+        ? ['Continue to lobby', 'Signed in without SGT. SGT is only needed for $AZC rewards.', 'Wallet connected']
+        : actions[step]
+
+  const dismissBlocked = busy || step === 'create'
+
   return (
-    <SafeAreaView style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={styles.page}>
-        <View style={styles.row}>
+    <View style={styles.page} testID="wallet-sign-in">
+      <View pointerEvents="none" style={styles.artwork}>
+        <Image source={require('../../assets/brand/profile-sign-in-art.png')} contentFit="cover" style={styles.hero} />
+        <View style={styles.fade} />
+      </View>
+      <SafeAreaView style={styles.safe}>
+        <ScrollView contentContainerStyle={styles.scroll}>
           <Image
             testID="azcade-logo"
-            source={require('../../assets/images/icon.png')}
+            source={require('../../assets/brand/profile-sign-in-logo.png')}
             style={styles.logo}
-            resizeMode="cover"
+            contentFit="contain"
+            accessibilityLabel="AZCADE"
           />
-          <Text variant="wordmark">AZCADE</Text>
-          <View style={{ flex: 1 }} />
-          <StatusChip kind="neutral" label="Devnet" />
-        </View>
-        <View style={{ gap: s[3] }}>
-          <Text variant="display.md">Seeker Game Hub</Text>
-          <Text variant="ui.body" color={colors.text.muted}>
-            Sign in with your Seeker wallet to sync your profile and future $AZC rewards.
+          <Text variant="mobileLobby.profileWelcome" accessibilityRole="header">
+            Welcome back
           </Text>
-        </View>
-        <Steps step={step} seekerVerified={seekerVerified} />
-        {!!wallet && (
-          <>
-            <View style={styles.row}>
-              <Icon name="wallet" color={colors.text.primary} />
-              <Text variant="ui.bodyStrong" style={{ flex: 1 }}>
-                Wallet
-              </Text>
-              <Text variant="mono.value">
-                {wallet.slice(0, 4)}...{wallet.slice(-4)}
-              </Text>
-              <IconButton
-                icon="doc"
-                accessibilityLabel="Copy wallet address"
-                onPress={() => Clipboard.setString(wallet)}
-              />
-            </View>
-            {step === 'create' && (
-              <View style={styles.row}>
-                {seekerVerified ? (
-                  <StatusChip kind="success" label="Seeker verified" />
-                ) : (
-                  <StatusChip kind="neutral" label="Wallet connected" />
-                )}
-              </View>
-            )}
-          </>
-        )}
-        <View style={{ flex: 1 }} />
-        <View style={{ gap: s[3] }}>
-          {title && <Text variant="ui.title">{title}</Text>}
-          <Text variant="ui.caption" color={colors.text.muted}>
+          {title && (
+            <Text variant="ui.title" accessibilityRole={step === 'error' ? 'alert' : undefined}>
+              {title}
+            </Text>
+          )}
+          {wallet && (
+            <Text variant="mono.value" color={profile.profileHint}>
+              {wallet.slice(0, 4)}...{wallet.slice(-4)}
+            </Text>
+          )}
+          <Text variant="mobileLobby.profileMeta" color={profile.profileHint} accessibilityLiveRegion="polite">
             {hint}
           </Text>
-        </View>
-        <Button
-          label={label}
-          fullWidth
-          loading={busy}
-          onPress={() => void advance()}
-          icon={['idle', 'cancelled', 'noSeeker'].includes(step) ? 'wallet' : undefined}
-        />
-        {step === 'noSeeker' && <Button fullWidth hierarchy="ghost" label="Browse games" onPress={browseGames} />}
-      </ScrollView>
-    </SafeAreaView>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityState={{ busy, disabled: busy }}
+            disabled={busy}
+            style={styles.primary}
+            onPress={() => void advance()}
+          >
+            <Text variant="ui.pill" color={theme.background}>
+              {label}
+            </Text>
+          </Pressable>
+          {(step !== 'create' || !dismissBlocked) && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityState={{ disabled: busy }}
+              disabled={busy}
+              style={[styles.primary, styles.secondary]}
+              onPress={browseGames}
+            >
+              <Text variant="ui.pill">Browse without a wallet</Text>
+            </Pressable>
+          )}
+        </ScrollView>
+      </SafeAreaView>
+    </View>
   )
 }
 
 const styles = StyleSheet.create({
-  error: { flex: 1, justifyContent: 'center', padding: s[5], paddingBottom: cardMetrics.tabItemHeight + s[10] },
-  page: { flexGrow: 1, padding: s[5], paddingBottom: cardMetrics.tabItemHeight + s[10], gap: s[6] },
-  row: { flexDirection: 'row', alignItems: 'center', gap: s[4] },
-  card: { padding: s[5], gap: s[5], backgroundColor: colors.surface.default, borderRadius: radius.cardLarge },
-  badge: { width: s[8], height: s[8], borderRadius: radius.full, alignItems: 'center', justifyContent: 'center' },
-  logo: { width: s[7] + s[2], height: s[7] + s[2], borderRadius: s[3] },
+  page: { flex: 1, backgroundColor: theme.background },
+  safe: { flex: 1 },
+  artwork: { position: 'absolute', top: 0, left: 0, right: 0, height: size.profileHeroHeight },
+  hero: { width: '100%', height: '100%' },
+  fade: {
+    ...StyleSheet.absoluteFill,
+    backgroundImage: [
+      {
+        type: 'linear-gradient',
+        direction: 'to bottom',
+        colorStops: [
+          { color: profile.profileBackdropClear, positions: ['35%'] },
+          { color: theme.background, positions: ['96%'] },
+        ],
+      },
+    ],
+  },
+  scroll: {
+    flexGrow: 1,
+    justifyContent: 'flex-end',
+    paddingHorizontal: spacing[6],
+    paddingTop: spacing[10],
+    paddingBottom: size.profileBottom,
+    gap: spacing[5],
+  },
+  logo: { width: size.profileWordmarkWidth, height: size.profileWordmarkHeight },
+  primary: {
+    minHeight: size.profileButton,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: spacing[5],
+    borderRadius: radius.full,
+    backgroundColor: theme.accent,
+  },
+  secondary: { backgroundColor: profile.profileGuestButton },
 })

@@ -124,9 +124,8 @@ async function renderProfile() {
       </SessionProvider>
     </QueryClientProvider>,
   )
-  expect(screen.getAllByRole('tab')).toHaveLength(4)
-  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
-  expect(screen.getByRole('button', { name: 'Login' })).toBeTruthy()
+  expect(screen.queryByRole('tab')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Connect wallet' })).toBeTruthy()
   return screen
 }
 
@@ -139,7 +138,7 @@ it('opens Lobby directly with prototype navigation and never calls /v1/me for a 
     </QueryClientProvider>,
   )
   await screen.findByText('No games published yet')
-  expect(screen.queryByRole('button', { name: 'Login' })).toBeNull()
+  expect(screen.queryByRole('button', { name: 'Connect wallet' })).toBeNull()
   expect(screen.queryByText('Canvas')).toBeNull()
   expect(screen.getAllByRole('tab')).toHaveLength(3)
   expect(screen.getByRole('tab', { name: 'Lobby', selected: true })).toBeTruthy()
@@ -177,13 +176,12 @@ it.each(['Allow', 'Not now'])(
   'completes optional SIWS + SGT sign-in in Profile after %s and unlocks player profile',
   async (choice) => {
     const screen = await renderProfile()
-    expect(screen.getByTestId('azcade-logo')).toBeTruthy()
     expect(screen.queryByTestId('signin-map')).toBeNull()
-    expect(screen.getByText('Seeker Game Hub')).toBeTruthy()
+    expect(screen.getByText('Welcome back')).toBeTruthy()
     const calledBeforeSignIn = fetchSpy.mock.calls.map(([url]) => String(url))
     expect(calledBeforeSignIn.some((url) => url.includes('/v1/me'))).toBe(false)
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+    await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
     await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
     await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
     expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
@@ -191,7 +189,7 @@ it.each(['Allow', 'Not now'])(
 
     expect(await screen.findByText('Seeker verified')).toBeTruthy()
     expect(screen.queryByText('Canvas')).toBeNull()
-    expect(screen.getAllByRole('tab')).toHaveLength(4)
+    expect(screen.queryByRole('tab')).toBeNull()
     expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')
   },
 )
@@ -202,7 +200,7 @@ it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', a
     .mockResolvedValueOnce({ address: WALLET_OK, label: 'Seeker' })
 
   const screen = await renderProfile()
-  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   expect(await screen.findByText('NoSg...1111')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
   expect(await screen.findByText('Seeker required')).toBeTruthy()
@@ -212,9 +210,9 @@ it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', a
     ),
   ).toBeTruthy()
   expect(getAuthToken()).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(4)
+  expect(screen.queryByRole('tab')).toBeNull()
 
-  expect(screen.getByRole('button', { name: 'Browse games' })).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Browse without a wallet' })).toBeTruthy()
 
   await fireEvent.press(screen.getByRole('button', { name: 'Try another wallet' }))
   expect(await screen.findByText('Seek...1111')).toBeTruthy()
@@ -232,14 +230,13 @@ it('fails closed when the auth API is unavailable and still allows browsing game
   })
   await setDeviceGamesEnabled(false)
   const screen = await renderProfile()
-  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
   expect(await screen.findByText('Could not sign in')).toBeTruthy()
   expect(getAuthToken()).toBeNull()
-  expect(screen.getAllByRole('tab')).toHaveLength(4)
-  await fireEvent.press(screen.getByRole('button', { name: 'Browse games' }))
+  expect(screen.queryByRole('tab')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Browse without a wallet' }))
   expect(replace).toHaveBeenLastCalledWith('/home')
-  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
 })
 
 it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session confirmation', async () => {
@@ -251,13 +248,11 @@ it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session 
 
   const screen = await renderProfile()
   const dismissWhileBlocked = async () => {
-    const closeButton = screen.getByRole('button', { name: 'Close' })
-    expect(closeButton.props.accessibilityState.disabled).toBe(true)
-    await fireEvent.press(closeButton)
-    await fireEvent(screen.getByTestId('wallet-sign-in'), 'requestClose')
+    await fireEvent(screen.getByTestId('profile-sign-in-modal'), 'requestClose')
+    expect(replace).not.toHaveBeenCalled()
     expect(screen.getByTestId('wallet-sign-in')).toBeTruthy()
   }
-  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   await dismissWhileBlocked()
   await act(async () => connection.resolve({ address: WALLET_OK, label: 'Seeker' }))
 
@@ -272,13 +267,13 @@ it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session 
   expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
 })
 
-it('allows idle wallet sign-in to close from the button and Android Back', async () => {
+it('allows guest browsing and Android Back from idle sign-in', async () => {
   const screen = await renderProfile()
-  await fireEvent.press(screen.getByRole('button', { name: 'Close' }))
-  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
-  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
-  await fireEvent(screen.getByTestId('wallet-sign-in'), 'requestClose')
-  expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Browse without a wallet' }))
+  expect(replace).toHaveBeenLastCalledWith('/home')
+  replace.mockClear()
+  await fireEvent(screen.getByTestId('profile-sign-in-modal'), 'requestClose')
+  expect(replace).toHaveBeenLastCalledWith('/home')
   expect(getAuthToken()).toBeNull()
 })
 
@@ -319,18 +314,16 @@ it('completes non-SGT SIWS sign-in in Profile and shows neutral Wallet connected
   setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchSpy }))
 
   const screen = await renderProfile()
-  await fireEvent.press(screen.getByRole('button', { name: 'Login' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
-  expect(await screen.findAllByText('Wallet connected')).toHaveLength(2)
-  expect(
-    screen.getAllByText('Signed in without SGT. SGT is only needed for Phase 2 $AZC rewards.').length,
-  ).toBeGreaterThanOrEqual(1)
+  expect(await screen.findByText('Wallet connected')).toBeTruthy()
+  expect(screen.getAllByText(/Signed in without SGT/).length).toBeGreaterThanOrEqual(1)
   expect(screen.queryByText('Seeker verified')).toBeNull()
 
   await fireEvent.press(screen.getByRole('button', { name: 'Continue to lobby' }))
   await fireEvent.press(screen.getByRole('button', { name: 'Not now' }))
 
-  expect(await screen.findByText('Wallet connected')).toBeTruthy()
+  expect(await screen.findByText('Seeker wallet')).toBeTruthy()
   expect(screen.getByText('Seeker not verified')).toBeTruthy()
   expect(screen.queryByText('Seeker verified')).toBeNull()
 })
