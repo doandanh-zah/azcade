@@ -64,7 +64,7 @@ namespace AzcadeSdk
                 var response = await transport.PostAsync("/v1/sdk/rounds/submit", round.Body, round.Token, cancellationToken);
                 if (response.Status != 200 && response.Status != 422 && response.Status != 429)
                     ReadResponse(response, 200);
-                var body = ParseObject(response.Json);
+                var body = ParseObject(response);
                 var error = ErrorCode(body);
                 if (response.Status == 422 && error == "SESSION_REJECTED")
                 {
@@ -92,8 +92,15 @@ namespace AzcadeSdk
         }
         private static void RequireRound(JObject body, string id)
         { if (Text(body, "sessionId") != id) throw new InvalidOperationException("Round response mismatch."); }
-        private static JObject ParseObject(string json)
-        { try { return JObject.Parse(json); } catch (JsonException) { throw new AzcadeTransportException(); } }
+        private static JObject ParseObject(SdkResponse response)
+        {
+            try { return JObject.Parse(response.Json); }
+            catch (JsonException)
+            {
+                if (response.Status != 200) throw new AzcadeApiException(response.Status, "INVALID_RESPONSE");
+                throw new AzcadeTransportException();
+            }
+        }
         private static DateTimeOffset Timestamp(JObject body, string key)
         {
             var value = body[key];
