@@ -1,17 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { ScrollView, TextInput, View } from 'react-native'
-import { IconButton } from '@/components/ui/button'
-import { CategoryTile, MediaCard2Column } from '@/components/ui/cards'
-import { ChipRow } from '@/components/ui/chip'
-import { Icon } from '@/components/ui/icon'
-import { SectionHeader } from '@/components/ui/section-header'
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
+import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { searchFilters } from '@/features/library/catalog'
-import { gameArt } from '@/features/store/catalog'
-import { categoryIcons, GameRow, Page, Status, useCategories, openGame } from '@/features/library/shared'
+import { Status, useCategories } from '@/features/library/shared'
+import {
+  BrowseFormats,
+  BrowseGame,
+  BrowseGlyph,
+  CategoryGrid,
+  browseStyles,
+  browseTone,
+} from '@/features/store/browse-ui'
 import { colors, radius, spacing, typography } from '@/theme'
 
 export default function Search() {
@@ -28,84 +31,98 @@ export default function Search() {
     void categories.refetch()
     void results.refetch()
   }
+
   return (
-    <Page title="Search">
-      <View
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: spacing[3],
-          backgroundColor: colors.surface.default,
-          paddingHorizontal: spacing[4],
-          borderRadius: radius.card,
-        }}
-      >
-        <Icon name="search" color={colors.text.muted} />
-        <TextInput
-          accessibilityLabel="Search games"
-          value={text}
-          onChangeText={setText}
-          placeholder="Search games"
-          returnKeyType="search"
-          placeholderTextColor={colors.text.muted}
-          style={[typography['ui.body'], { color: colors.text.primary, minHeight: spacing.touchTargetMin, flex: 1 }]}
-        />
-        {!!text && <IconButton icon="close" accessibilityLabel="Clear search" onPress={() => setText('')} />}
+    <SafeAreaView style={browseStyles.page}>
+      <View style={[styles.header, browseStyles.divider]}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => router.back()}
+          style={[browseStyles.hit, styles.back]}
+        >
+          <BrowseGlyph name="back" />
+        </Pressable>
+        <Text variant="ui.title" accessibilityRole="header" color={browseTone.text} style={styles.headerTitle}>
+          Search
+        </Text>
+        <View style={styles.headerSpacer} />
       </View>
-      <ChipRow
-        chips={[{ key: 'all', label: 'All' }, ...(categories.data ?? []).map((c) => ({ key: c.id, label: c.name }))]}
-        selectedKey={query.category ?? 'all'}
-        onSelect={select}
-      />
-      {failed || categories.isPending || results.isPending ? (
-        <Status retry={failed ? retry : undefined} />
-      ) : browse ? (
-        <>
-          <SectionHeader title="Browse categories" onPress={() => router.push('/categories')} />
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: spacing[4] }}>
-            {categories.data?.map(
-              (category, index, items) =>
-                index % 2 === 0 && (
-                  <View key={category.id} style={{ gap: spacing[4] }}>
-                    {items.slice(index, index + 2).map(({ id, name }) => (
-                      <CategoryTile
-                        key={id}
-                        name={name}
-                        tile={colors.category[id]}
-                        onPress={() => select(id)}
-                        icons={categoryIcons(games, id)}
-                      />
-                    ))}
-                  </View>
-                ),
-            )}
-          </ScrollView>
-          <SectionHeader title="Games to try" />
-          {games.map(
-            (game, index) =>
-              index % 2 === 0 && (
-                <View key={game.id} style={{ flexDirection: 'row', gap: spacing[4] }}>
-                  {games.slice(index, index + 2).map((g) => (
-                    <MediaCard2Column
-                      key={g.id}
-                      game={gameArt(g)}
-                      name={g.name}
-                      eyebrow={categories.data?.find((c) => c.id === g.category)?.name ?? ''}
-                      subtitle={g.description}
-                      action={{ label: 'View', onPress: openGame(g) }}
-                      onPress={openGame(g)}
-                    />
-                  ))}
-                  {!games[index + 1] && <View style={{ flex: 1 }} />}
-                </View>
-              ),
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={browseStyles.content}>
+        <View style={styles.search}>
+          <BrowseGlyph name="search" />
+          <TextInput
+            accessibilityLabel="Search games"
+            value={text}
+            onChangeText={setText}
+            placeholder="Games, Makers, and More"
+            returnKeyType="search"
+            placeholderTextColor={browseTone.muted}
+            style={styles.input}
+          />
+          {!!text && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
+              onPress={() => setText('')}
+              style={browseStyles.hit}
+            >
+              <BrowseGlyph name="clear" />
+            </Pressable>
           )}
-        </>
-      ) : games.length ? (
-        games.map((g) => <GameRow game={g} key={g.id} />)
-      ) : (
-        <Text variant="ui.title">No results</Text>
-      )}
-    </Page>
+        </View>
+        {!browse && <BrowseFormats />}
+        {failed || categories.isPending || results.isPending ? (
+          <Status retry={failed ? retry : undefined} />
+        ) : browse ? (
+          <>
+            {games.length > 0 && (
+              <View style={browseStyles.section}>
+                <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
+                  Suggested
+                </Text>
+                {games.map((game) => (
+                  <BrowseGame game={game} key={game.id} />
+                ))}
+              </View>
+            )}
+            <View style={browseStyles.section}>
+              <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
+                Browse Categories
+              </Text>
+              <CategoryGrid categories={categories.data ?? []} select={select} />
+            </View>
+          </>
+        ) : games.length ? (
+          games.map((game) => <BrowseGame game={game} key={game.id} result />)
+        ) : (
+          <Text variant="ui.title" color={browseTone.text}>
+            No results
+          </Text>
+        )}
+      </ScrollView>
+    </SafeAreaView>
   )
 }
+
+const styles = StyleSheet.create({
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: spacing[4], paddingBottom: spacing[2] },
+  headerTitle: { flex: 1, textAlign: 'center' },
+  headerSpacer: { width: spacing.touchTargetMin },
+  back: { borderRadius: radius.full, backgroundColor: browseTone.raised },
+  search: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing[3],
+    backgroundColor: colors.mobileLobby.formatSurface,
+    paddingHorizontal: spacing.mobileLobby.searchHitInset,
+    borderRadius: radius.button,
+  },
+  input: {
+    ...typography['mobileLobby.search'],
+    color: browseTone.text,
+    minHeight: spacing.mobileLobby.searchHeight,
+    paddingVertical: spacing[1],
+    flex: 1,
+  },
+})

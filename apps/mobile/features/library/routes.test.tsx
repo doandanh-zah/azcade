@@ -5,9 +5,10 @@ import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
-import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
+import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/features/store/browse-ui'
 import { colors } from '@/theme'
 import { categoryIcons, deviceIcon } from './shared'
 
@@ -76,8 +77,90 @@ it('routes from Categories through filtered Search into the selected game', asyn
   )
   const row = await screen.findByLabelText(/^Ember Run,/)
   expect(screen.queryByText('Block Bloom')).toBeNull()
-  await fireEvent.press(within(row).getByText('View'))
+  await fireEvent.press(within(row).getByRole('link', { name: 'Details for Ember Run' }))
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
+})
+
+it('does not render a byline for a null maker in Discover', async () => {
+  const catalog = { ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'), maker: null }
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify([catalog]), { status: 200 })),
+    }),
+  )
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Block Bloom')).toBeTruthy()
+  expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
+})
+
+it('uses real catalog titles in Search and returns to browse after clearing the query', async () => {
+  const catalog = [
+    makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+    makeCatalogGame('ember-run', 'Ember Run', 'action'),
+  ]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 })),
+    }),
+  )
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Search />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Suggested')).toBeTruthy()
+  expect(await screen.findByText('Browse Categories')).toBeTruthy()
+  expect(screen.queryByText('Discover')).toBeNull()
+  await fireEvent.changeText(screen.getByLabelText('Search games'), 'ember')
+  expect(await screen.findByLabelText(/^Ember Run,/)).toBeTruthy()
+  expect(screen.queryByLabelText(/^Block Bloom,/)).toBeNull()
+  expect(screen.queryByText('Suggested')).toBeNull()
+  expect(screen.queryByText('Plays offline')).toBeNull()
+  expect(screen.queryByText('Your progress')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Clear search' }))
+  expect(await screen.findByLabelText(/^Block Bloom,/)).toBeTruthy()
+  expect(screen.getByText('Suggested')).toBeTruthy()
+})
+
+it('renders supplied result and other-format states separately from live search data', async () => {
+  const catalog = [makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle')]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 })),
+    }),
+  )
+  const [game] = await getClient().getGames()
+  const showAll = vi.fn()
+  const openProgress = vi.fn()
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <BrowseGame
+        game={game}
+        result
+        presentation={{
+          offline: true,
+          tags: ['Portrait'],
+          progress: { elapsed: '4 h played', completed: 2, total: 5, open: openProgress },
+        }}
+      />
+      <SearchOtherFormat game={game} showAll={showAll} />
+      <SearchQuickSuggestions />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByText('Plays offline')).toBeTruthy()
+  expect(screen.getByRole('link', { name: 'cozy puzzle', disabled: true })).toBeTruthy()
+  expect(screen.getByText('2 of 5')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Your progress'))
+  expect(openProgress).toHaveBeenCalledOnce()
+  await fireEvent.press(screen.getByRole('button', { name: 'Show All Formats' }))
+  expect(showAll).toHaveBeenCalledOnce()
 })
 
 it('shows clean empty states in Library when no games are installed yet', async () => {
