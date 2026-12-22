@@ -116,24 +116,25 @@ Anti-cheat and anti-Sybil rules for `POST /v1/sdk/rounds/submit`:
    - Non-SGT wallets (`sgtMint: null`) can play and complete rounds (`200 {status: "confirmed", ...}`), earn `0 $AZC` (`requested: 0, awarded: 0, capReached: false, seekerVerified: false`), and write zero rows to `azcade_sdk.azc_ledger`.
    - Verified SGT wallets (`sgtMint !== null`) lock `azcade_sdk.azc_daily_totals (sgt_mint, utc_day)` `FOR UPDATE`, clamp `awarded = min(azcReward, max(0, dailyCap - earnedToday))`, append positive awards to `azcade_sdk.azc_ledger`, and return `200 {status: "confirmed", sessionId, grant: {requested, awarded, capReached, seekerVerified, azc: {balance, earnedToday, dailyCap}}}` or `429 {error: {code: "AZC_CAP_REACHED", message}, sessionId, azc: {balance, earnedToday, dailyCap}}` when remaining daily allowance is `0`.
 
-### Unity SDK v1 public contract proposal (#390, approval pending)
+### Unity SDK v1 public contract (#390 / #398)
 
-This section is a **proposed client contract**, not evidence of deployed reverse-login,
-commerce, Unity compilation or device acceptance. It requires independent review,
-frontend agreement for Lobby behavior and `Approved by Zah` before merge. The
-existing Phase 2 HTTP routes above remain implemented; new Lobby/native behavior
-below is not implemented. Keep #390 `status:needs-spec` until the relevant contract
-is approved and merged. Scaffold #391 does not satisfy runtime acceptance.
+This client contract becomes normative when #398 merges. It does not establish
+reverse-login implementation, commerce, Unity compilation or device acceptance.
+The reverse-login design has frontend agreement; its implementation gates remain.
+Existing Phase 2 HTTP routes above remain implemented; Lobby/native behavior below remains
+unimplemented. Resolve `needs-spec` only for the merged exchange/rounds contract;
+track reverse-login trust/delivery and commerce dependencies separately. Scaffold
+#391 does not satisfy runtime acceptance.
 
 #### Public C# surface and availability
 
 All asynchronous methods return `Task<T>` and accept a final optional
 `CancellationToken cancellationToken = default`. Names below are normative for
-this proposal. No method accepts a private key, seed phrase or player signing secret.
+this contract upon merge. No method accepts a private key, seed phrase or player signing secret.
 
-| Public method/model | Contract after this spec merges | Availability/dependency |
+| Public method/model | Contract upon merge | Availability/dependency |
 |---|---|---|
-| `Task<SdkIdentity> AcceptHandoffAsync(string code, CancellationToken)` | Exchange a Lobby-issued auth code using configured `X-Game-Key`; validate purpose and game context before installing credentials. | Implement against existing exchange route after spec approval and SDK scaffold dependency. |
+| `Task<SdkIdentity> AcceptHandoffAsync(string code, CancellationToken)` | Exchange a Lobby-issued auth code using configured `X-Game-Key`; validate purpose and game context before installing credentials. | Implement against existing exchange route after spec merge and SDK scaffold dependency. |
 | `Task<SdkIdentity> LoginAsync(CancellationToken)` | Reverse game -> Lobby -> game flow below. | Blocked on FE/native routing and registered return binding. Until delivered, fault with `AzcadeNotSupportedException` (`LOGIN_HANDOFF_UNAVAILABLE`), never fake login. |
 | `Task<RoundSession> StartRoundAsync(CancellationToken)` | Configured game; authenticated start; retain nonce privately. | Implement independently of reverse login and commerce using accepted handoff identity. |
 | `Task<RoundResult> SubmitRoundAsync(string roundId, RoundSubmission submission, CancellationToken)` | Explicit submission model; SDK attaches frozen nonce/duration. | Replaces ambiguous `(roundId, object evidence)` signature. |
@@ -160,9 +161,10 @@ while scaffold #391 registers `azcade-game://<slug>`. This mismatch is an explic
 BE/FE/native delivery dependency; neither default alone establishes working
 Lobby-to-game launch. Resolve delivery in a separately tested implementation.
 
-**Implemented direction:** Lobby authenticates with MWA/SIWS, calls
+**Existing HTTP direction, native delivery pending:** Lobby authenticates with MWA/SIWS, calls
 `POST /v1/handoff/create` with its Player bearer and configured game identifier,
-and delivers the returned code to that game. Exchange uses only the public game
+and receives a code for delivery to that game. Actual trusted native delivery is
+not implemented by these HTTP routes. Exchange uses only the public game
 key. The code TTL defaults to 120 seconds; SDK bearer lifetime defaults to 3600
 seconds. These are server configuration defaults, not a client renewal promise.
 There is no refresh endpoint. Never persist SDK credentials or place bearer tokens
@@ -196,7 +198,7 @@ routing and must not be blindly launched as an arbitrary custom-scheme callback.
 No return is sent to a caller-provided URI. FE/native integration must verify the
 Lobby package/signing identity and Android intent delivery binding; if that trust
 cannot be established, leave reverse login unavailable pending an approved app-link
-or native protocol. This proposal does not claim custom schemes alone prevent interception.
+or native protocol. Custom schemes alone do not prevent interception.
 
 The game handles both cold-start initial URI and warm-start callbacks through one
 handler. A live pending state is required for reverse login. Exchange only once,
@@ -372,7 +374,7 @@ not a stored SDK token. Cache requires explicit expiry/refresh after confirmatio
 offline returns unavailable/unknown, never grants entitlement or converts an error
 to false. These are requirements for that future spec, not new endpoints in this PR.
 
-After approval/merge, M2-SDK-02 may implement AcceptHandoff, typed rounds, lifecycle
+After merge, M2-SDK-02 may implement AcceptHandoff, typed rounds, lifecycle
 guard, errors and memory-only auth independently. Reverse LoginAsync remains gated
 by FE/native delivery/trust tests. M2-SDK-03 may build simulator fixtures and
 pre-flight checks around the approved available subset, labeling mock results as
