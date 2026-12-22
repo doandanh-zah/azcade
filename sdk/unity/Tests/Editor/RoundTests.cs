@@ -74,6 +74,13 @@ namespace AzcadeSdk
             }
             Assert.That(transport.Bodies.Count, Is.EqualTo(2));
         }
+        [Test] public async Task MalformedRateLimitKeepsHttpStatus()
+        {
+            var transport = new Transport(); var sdk = await Started(transport);
+            transport.Replies.Enqueue(new SdkResponse(429, "upstream limit"));
+            try { await sdk.SubmitRoundAsync(Id, new RoundSubmission(RoundOutcome.Complete, 0, null)); Assert.Fail(); }
+            catch (AzcadeApiException error) { Assert.That(error.HttpStatus, Is.EqualTo(429)); }
+        }
         [Test] public async Task CapReachedIsTerminalAndDoesNotRetryForMoreRewards()
         {
             var transport = new Transport(); var sdk = await Started(transport);
