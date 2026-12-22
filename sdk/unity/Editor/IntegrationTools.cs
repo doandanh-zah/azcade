@@ -12,6 +12,8 @@ namespace AzcadeSdk
         [MenuItem("AZCADE/Create Manager Prefab and Sample")]
         public static void CreateSample()
         {
+            if (SeekerPreflight.ConfigurationAssets().Length > 0)
+                throw new System.InvalidOperationException("A Resources/AzcadeConfig already exists. Preserve it and integrate the manager manually.");
             if (AssetDatabase.IsValidFolder(Root))
                 throw new System.InvalidOperationException("Integration folder already exists; preserve or rename it before generating another sample.");
             AssetDatabase.CreateFolder("Assets", "AzcadeIntegration");
@@ -33,13 +35,17 @@ namespace AzcadeSdk
             if (!AssetDatabase.IsValidFolder(Root)) throw new System.InvalidOperationException("Create the sample first.");
             // Export public integration assets, not configured credentials or the UPM source.
             var config = AssetDatabase.LoadAssetAtPath<AzcadeConfig>(Root + "/Resources/AzcadeConfig.asset");
-            if (config == null || !string.IsNullOrEmpty(config.GameID) || !string.IsNullOrEmpty(config.GameSlug))
+            if (config == null || !string.IsNullOrEmpty(config.GameID) || !string.IsNullOrEmpty(config.GameSlug) ||
+                config.ApiBaseUrl != "https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api")
                 throw new System.InvalidOperationException("Export only the unconfigured sample kit.");
             var path = EditorUtility.SaveFilePanel("Export integration kit", Application.dataPath, "AzcadeIntegration", "unitypackage");
             if (string.IsNullOrEmpty(path)) return;
             if (!Path.GetFullPath(path).StartsWith(Path.GetFullPath(Application.dataPath) + Path.DirectorySeparatorChar))
                 throw new System.InvalidOperationException("Keep the export inside this SSD project's Assets folder.");
-            AssetDatabase.ExportPackage(Root, path, ExportPackageOptions.Recurse);
+            var exportedRoot = Path.GetFullPath(Root) + Path.DirectorySeparatorChar;
+            if (Path.GetFullPath(path).StartsWith(exportedRoot))
+                throw new System.InvalidOperationException("Save outside the integration source folder.");
+            AssetDatabase.ExportPackage(new[] { Root + "/Resources/AzcadeConfig.asset", Root + "/AzcadeManager.prefab", Root + "/Sample.unity" }, path, ExportPackageOptions.Default);
             // The receiving project must install com.azcade.sdk separately via UPM.
         }
     }

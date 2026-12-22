@@ -26,12 +26,15 @@ namespace AzcadeSdk
             var issues = Check();
             if (issues.Count > 0) throw new BuildFailedException(string.Join("\n", issues));
         }
+        public static string[] ConfigurationAssets() => AssetDatabase.FindAssets("t:AzcadeConfig")
+            .Select(AssetDatabase.GUIDToAssetPath).Where(p => p.Replace('\\', '/').EndsWith("/Resources/AzcadeConfig.asset", StringComparison.Ordinal)).ToArray();
         public static List<string> Check()
         {
             var issues = new List<string>();
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.Android) issues.Add("Select Android build target.");
             if (PlayerSettings.GetScriptingBackend(BuildTargetGroup.Android) != ScriptingImplementation.IL2CPP) issues.Add("Select IL2CPP scripting backend.");
             if ((PlayerSettings.Android.targetArchitectures & AndroidArchitecture.ARM64) == 0) issues.Add("Enable ARM64.");
+            if (ConfigurationAssets().Length > 1) issues.Add("Remove duplicate Resources/AzcadeConfig assets.");
             var config = Resources.Load<AzcadeConfig>("AzcadeConfig");
             if (config == null) issues.Add("Create Resources/AzcadeConfig.asset.");
             else
