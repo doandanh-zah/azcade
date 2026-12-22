@@ -232,7 +232,7 @@ opening that URI with ordinary `Linking.openURL` is intentionally insufficient.
 **Authoritative registration.** Proposed server-private registration record:
 `{gameId, registrationVersion, status, displayName, androidPackageName,
 androidSigningCertificateSha256, callerActivityClass, callbackTransport,
-callbackDataUri, evidenceRevisionId, evidenceApkSha256, verifiedAt}`.
+callbackDataUri, publishedRevisionId, evidenceRevisionId, evidenceApkSha256, verifiedAt}`.
 Version is a positive safe integer, status is `active|revoked`, certificate and
 APK digests are lowercase 64-hex strings; the game must be currently published.
 For v1 `callerActivityClass` is `com.azcade.sdk.LoginBridgeActivity`,
@@ -260,6 +260,25 @@ No real Lobby certificate digest is established by this spec. Native builds
 without a provisioned bundle fail `LOGIN_HANDOFF_UNAVAILABLE`; never learn pins
 from a callback, query parameter or an unverified installed app. Debug and release
 certificates require separate reviewed bundles; there is no debug bypass.
+
+**Publication invalidation.** Active registration binds the exact current live
+`publishedRevisionId` and verified immutable APK hash, not merely a game/slug.
+Unpublish/withdraw, or any successful switch of the active published revision or
+APK, atomically invalidates that registration and increments a durable per-game
+registration generation. Draft creation, review and failed replacement do not
+change the live pointer and do not invalidate it. Keep a monotonic generation
+or tombstone even when there is no active registration; never reset/reuse a
+version on deletion, republish or restoration. Republishing the same revision
+or identical APK bytes cannot resurrect old handoff codes or native-bound tokens.
+An idempotent retry of the same publication/Unpublish operation reuses its stored
+result/generation; it is not another transition. Unpublish while already unpublished
+without a new live-pointer transition does not advance the generation. Each real
+live-pointer removal or switch advances it exactly once. These invalidations apply
+to native-bound handoffs/tokens only, preserving legacy/manual token semantics below.
+Reactivation requires fresh verified registration against the new live pointer
+and a strictly newer generation. Existing publication audit/history and download
+URL lifetime semantics remain unchanged; this revokes native login authority,
+not previously downloaded APKs or already committed awards.
 
 **Proposed authenticated read, not an existing endpoint:**
 `GET /v1/sdk/android-registration/:gameId`, no request body/query. Lobby uses
@@ -317,6 +336,23 @@ game selector. Server requires exact object keys, active matching registration
 version and a valid state, then stores registration version with that handoff.
 No package, certificate or callback URL override is accepted. A stale/revoked
 registration returns `409 LOGIN_REGISTRATION_CHANGED` and creates no code.
+Presence is determined by an own `androidLogin` property, not its truthiness.
+After existing configuration/authentication gates and JSON/body-size validation,
+any present null, array, non-object, missing/unknown key, wrong JSON type,
+`protocolVersion` other than integer 1, or `registrationVersion` other than a
+positive JS-safe integer returns `400 BAD_REQUEST`. With `androidLogin` present,
+`purpose` must equal `auth` and `payload.loginState` must be a string of exactly
+64 lowercase hex characters; missing, uppercase, malformed or wrongly typed
+state/purpose returns the same `400 BAD_REQUEST`. No malformed present value
+falls back to legacy create. Only absence selects existing legacy semantics.
+Schema-valid input then checks the active registration/live publication binding:
+missing, revoked, unpublished or stale registration version returns
+`409 LOGIN_REGISTRATION_CHANGED`, distinct from unsupported protocol version
+(`400 BAD_REQUEST`). No rejected create issues/stores a code. Disabled config
+returns `503 SDK_NOT_CONFIGURED` first; invalid Player auth returns `401 UNAUTHORIZED`
+before body validation. Database uncertainty remains sanitized `500 INTERNAL`.
+These native-create errors do not change registration-read `404` semantics below.
+
 The corresponding exchange must atomically recheck the same active registration
 version before consuming, return `401 UNAUTHORIZED` if invalidated, and include
 `androidLogin:{protocolVersion:1,registrationVersion}` only for these bound codes.
@@ -324,8 +360,8 @@ Legacy exchange shape/behavior is unchanged when the optional object is absent.
 Native-flow SDK tokens additionally carry internal registration version binding.
 Every future SDK-token-authenticated operation, including registration reads and
 round start/submit (including identical replay), must re-read active matching
-registration before proceeding;
-revocation/version change invalidates these tokens with `401 UNAUTHORIZED`. DB
+registration and exact live publication binding before proceeding;
+revocation/version/publication change invalidates these tokens with `401 UNAUTHORIZED`. DB
 uncertainty returns sanitized `500 INTERNAL`; disabled native registration support
 returns `503 SDK_NOT_CONFIGURED`, not legacy-token acceptance. Never silently downgrade a native
 token to legacy validation. Tokens already issued by legacy/manual exchange have
@@ -334,7 +370,15 @@ not retrospectively revoke them. Enabling native login requires this distinction
 and enforcement across all SDK-token consumers, not only at exchange.
 Future runtime must serialize registration revoke/version updates with native
 create/exchange and round start/submit plus award (including stored-result replay)
-using the same registration-row lock and transaction ordering. If revocation
+using the same transaction ordering: lock the stable game identity row first,
+then any revision/artifact rows required by the operation in the established
+game -> revision -> artifact order, then its registration row when present, and
+then round/daily-ledger rows if required. Native round integration must acquire
+the game/registration locks before its round/award locks; never add a reverse
+registration-to-game or round-to-game path. Audit all participating mutation
+functions against this common order during runtime integration. Every live publication mutation uses
+that same ordering and commits its pointer change plus generation invalidation
+atomically. This also serializes first registration and tombstone cases. If revocation
 commits first, the operation rejects. An operation that acquires and validates
 registration first may commit as ordered before revocation; revocation does not
 cancel an already committed award. Read-only checks use the current statement or
@@ -407,6 +451,16 @@ cold/warm Lobby, game Activity recreation/process death, wrong state/game/packag
 certificate/component, null caller, forged URI/referrer/result, duplicate/expired/
 replayed code, revoked/version-changed registration, cancellation/timeout and late
 callback. Compile/EditMode/IL2CPP ARM64/merged-manifest checks remain required.
+Future backend tests must race Unpublish/replacement/registration revocation
+against create, exchange, start and submit/award, including identical-result
+replay. Assert both commit orders, atomic rollback, monotonic tombstones and
+republish of the same APK rejecting all old codes/native tokens; fresh verified
+registration must work only at its newer generation. Table-driven create tests
+cover every malformed-present variant, unsupported protocol vs stale registration,
+configuration/auth precedence and zero code issuance/consumption on failure.
+Exchange after invalidation returns `401` without consuming the code; a later
+republish cannot make that code valid again. These are required tests for future
+runtime work, not tests executed by this docs-only PR.
 No test result, certificate pin or native support is asserted by this proposal.
 
 Android basis: [Activity caller/result APIs](https://developer.android.com/reference/android/app/Activity#getCallingPackage()),
