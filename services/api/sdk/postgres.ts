@@ -6,6 +6,7 @@ export type RoundOutcome = 'win' | 'loss' | 'complete'
 export type RoundStatus = 'open' | 'confirmed' | 'rejected' | 'capReached'
 
 export interface HandoffRecord {
+  registrationVersion?: number
   code: string
   purpose: HandoffPurpose
   gameId: string
@@ -53,6 +54,7 @@ export interface SdkGameInfo {
 }
 
 export interface CreateHandoffInput {
+  registrationVersion?: number
   code: string
   purpose: HandoffPurpose
   gameId: string
@@ -63,6 +65,7 @@ export interface CreateHandoffInput {
 }
 
 export interface StartRoundInput {
+  registrationVersion?: number
   gameId: string
   wallet: string
   sgtMint: string | null
@@ -71,6 +74,7 @@ export interface StartRoundInput {
 }
 
 export interface SubmitRoundInput {
+  registrationVersion?: number
   roundId: string
   gameId: string
   wallet: string
@@ -89,6 +93,9 @@ export type SdkRepositoryErrorCode =
   | 'ROUND_NOT_FOUND'
   | 'CONFLICT'
   | 'EVIDENCE_TOO_LARGE'
+  | 'FORBIDDEN'
+  | 'LOGIN_REGISTRATION_CHANGED'
+  | 'SDK_NOT_CONFIGURED'
   | 'INTERNAL'
 
 export class SdkRepositoryError extends Error {
@@ -102,12 +109,21 @@ export class SdkRepositoryError extends Error {
 }
 
 export interface SdkRepository {
+  resolveExchangeGameByKey?(gameKey: string): Promise<SdkGameInfo | null>
+  getAndroidRegistration?(
+    gameId: string,
+    version?: number,
+  ): Promise<Record<string, unknown> | null>
   resolveGameByIdOrSlug(
     input: { gameId?: string; gameSlug?: string },
   ): Promise<SdkGameInfo | null>
   resolveGameByKey(gameKey: string): Promise<SdkGameInfo | null>
   createHandoff(input: CreateHandoffInput): Promise<HandoffRecord>
-  exchangeHandoff(code: string, gameId: string): Promise<HandoffRecord | null>
+  exchangeHandoff(
+    code: string,
+    gameId: string,
+    nativeEnabled?: boolean,
+  ): Promise<HandoffRecord | null>
   startRound(input: StartRoundInput): Promise<StartedRound>
   submitRound(input: SubmitRoundInput): Promise<SubmittedRoundResult>
   getPlayerAzcSummary(
@@ -197,6 +213,9 @@ function toHandoff(row: Row): HandoffRecord {
     throw new SdkRepositoryError('INTERNAL', 'Invalid handoff purpose')
   }
   return {
+    ...(row.registration_version == null
+      ? {}
+      : { registrationVersion: safeInt(row, 'registration_version') }),
     code: requiredText(row, 'code'),
     purpose,
     gameId: requiredText(row, 'game_id'),
@@ -258,8 +277,22 @@ function mapPgError(error: unknown): SdkRepositoryError {
       ? error.message
       : ''
     if (code === 'P0001') {
+      for (
+        const nativeCode of [
+          'LOGIN_REGISTRATION_CHANGED',
+          'SDK_NOT_CONFIGURED',
+          'FORBIDDEN',
+        ] as const
+      ) {
+        if (message.includes(nativeCode)) {
+          return new SdkRepositoryError(nativeCode)
+        }
+      }
       if (message.includes('RATE_LIMITED')) {
-        return new SdkRepositoryError('RATE_LIMITED', 'Too many rounds started')
+        return new SdkRepositoryError(
+          'RATE_LIMITED',
+          'Too many rounds started',
+        )
       }
       if (message.includes('ROUND_NOT_FOUND')) {
         return new SdkRepositoryError('ROUND_NOT_FOUND', 'Round not found')
@@ -294,7 +327,8 @@ export function createSdkPostgresRepository(
 
   const defaultMinDurationMs = options.defaultMinDurationMs ??
     DEFAULT_MIN_DURATION_MS
-  const defaultAzcPerRound = options.defaultAzcPerRound ?? DEFAULT_AZC_PER_ROUND
+  const defaultAzcPerRound = options.defaultAzcPerRound ??
+    DEFAULT_AZC_PER_ROUND
   const defaultDailyCap = options.defaultDailyCap ?? DEFAULT_DAILY_CAP
   const defaultMaxRoundsPerHour = options.defaultMaxRoundsPerHour ??
     DEFAULT_MAX_ROUNDS_PER_HOUR
@@ -333,7 +367,38 @@ export function createSdkPostgresRepository(
     }
   }
 
+  async function jsonQuery(
+    statement: string,
+    values: QueryParam[],
+  ): Promise<Row | null> {
+    const [row] = await query(statement, values)
+    return row?.result == null ? null : toRecord(row.result)
+  }
   return {
+    async resolveExchangeGameByKey(gameKey: string) {
+      const mapped = options.gameKeys?.[gameKey]
+      if (options.gameKeys && !mapped) return null
+      const [row] = await query(
+        'select * from azcade_sdk.resolve_sdk_exchange_game($1)',
+        [mapped ?? gameKey],
+      )
+      return row
+        ? {
+          id: requiredText(row, 'game_id'),
+          slug: requiredText(row, 'slug'),
+          minDurationMs: defaultMinDurationMs,
+          azcPerRound: defaultAzcPerRound,
+          dailyCap: defaultDailyCap,
+          maxRoundsPerHour: defaultMaxRoundsPerHour,
+        }
+        : null
+    },
+    async getAndroidRegistration(gameId: string, version?: number) {
+      return await jsonQuery(
+        'select azcade_sdk.read_android_registration($1::uuid,$2::bigint) as result',
+        [gameId, version ?? null],
+      )
+    },
     async resolveGameByIdOrSlug(
       input: { gameId?: string; gameSlug?: string },
     ): Promise<SdkGameInfo | null> {
@@ -349,8 +414,24 @@ export function createSdkPostgresRepository(
     },
 
     async createHandoff(input: CreateHandoffInput): Promise<HandoffRecord> {
+      if (input.registrationVersion !== undefined) {
+        const row = await jsonQuery(
+          'select azcade_sdk.create_native_handoff($1,$2::uuid,$3,$4,$5::text::jsonb,$6::bigint,$7) as result',
+          [
+            input.code,
+            input.gameId,
+            input.wallet,
+            input.sgtMint,
+            JSON.stringify(input.payload),
+            input.registrationVersion,
+            input.ttlSeconds,
+          ],
+        )
+        if (!row) throw new SdkRepositoryError('INTERNAL')
+        return toHandoff(row)
+      }
       const [row] = await query(
-        'select * from azcade_sdk.create_handoff($1, $2, $3::uuid, $4, $5, $6::jsonb, $7)',
+        'select * from azcade_sdk.create_handoff($1, $2, $3::uuid, $4, $5, $6::text::jsonb, $7)',
         [
           input.code,
           input.purpose,
@@ -368,15 +449,31 @@ export function createSdkPostgresRepository(
     async exchangeHandoff(
       code: string,
       gameId: string,
+      nativeEnabled = false,
     ): Promise<HandoffRecord | null> {
-      const [row] = await query(
-        'select * from azcade_sdk.exchange_handoff($1, $2::uuid)',
-        [code, gameId],
+      const row = await jsonQuery(
+        'select azcade_sdk.exchange_handoff_for_sdk($1,$2::uuid,$3) as result',
+        [code, gameId, nativeEnabled],
       )
       return row ? toHandoff(row) : null
     },
 
     async startRound(input: StartRoundInput): Promise<StartedRound> {
+      if (input.registrationVersion !== undefined) {
+        const row = await jsonQuery(
+          'select azcade_sdk.start_native_round($1::uuid,$2,$3,$4,$5::bigint,$6) as result',
+          [
+            input.gameId,
+            input.wallet,
+            input.sgtMint,
+            input.nonce,
+            input.registrationVersion,
+            input.maxPerHour,
+          ],
+        )
+        if (!row) throw new SdkRepositoryError('INTERNAL')
+        return toStartedRound(row)
+      }
       const [row] = await query(
         'select * from azcade_sdk.start_round($1::uuid, $2, $3, $4, $5)',
         [
@@ -396,8 +493,29 @@ export function createSdkPostgresRepository(
           input.evidence === undefined
         ? null
         : JSON.stringify(input.evidence)
+      if (input.registrationVersion !== undefined) {
+        const row = await jsonQuery(
+          'select azcade_sdk.submit_native_round($1::uuid,$2::uuid,$3,$4,$5,$6::bigint,$7,$8::text::jsonb,$9,$10,$11,$12::bigint) as result',
+          [
+            input.roundId,
+            input.gameId,
+            input.wallet,
+            input.nonce,
+            input.outcome,
+            input.score,
+            input.durationMs,
+            serializedEvidence,
+            input.minDurationMs,
+            input.azcReward,
+            input.dailyCap,
+            input.registrationVersion,
+          ],
+        )
+        if (!row) throw new SdkRepositoryError('INTERNAL')
+        return toSubmittedRound(row)
+      }
       const [row] = await query(
-        'select * from azcade_sdk.submit_round($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, $7, $8::jsonb, $9, $10, $11)',
+        'select * from azcade_sdk.submit_round($1::uuid, $2::uuid, $3, $4, $5, $6::bigint, $7, $8::text::jsonb, $9, $10, $11)',
         [
           input.roundId,
           input.gameId,
