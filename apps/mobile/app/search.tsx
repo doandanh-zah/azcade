@@ -3,13 +3,18 @@ import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { ChipRow } from '@/components/ui/chip'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
-import { CATEGORY_IDS } from '@/features/data/types'
 import { searchFilters } from '@/features/library/catalog'
 import { Status, useCategories } from '@/features/library/shared'
-import { BrowseGame, BrowseGlyph, browseStyles, browseTone } from '@/features/store/browse-ui'
+import {
+  BrowseFormats,
+  BrowseGame,
+  BrowseGlyph,
+  CategoryGrid,
+  browseStyles,
+  browseTone,
+} from '@/features/store/browse-ui'
 import { colors, radius, spacing, typography } from '@/theme'
 
 export default function Search() {
@@ -51,7 +56,7 @@ export default function Search() {
             accessibilityLabel="Search games"
             value={text}
             onChangeText={setText}
-            placeholder="Search games"
+            placeholder="Games, Makers, and More"
             returnKeyType="search"
             placeholderTextColor={browseTone.muted}
             style={styles.input}
@@ -67,16 +72,7 @@ export default function Search() {
             </Pressable>
           )}
         </View>
-        {!browse && (
-          <ChipRow
-            chips={[
-              { key: 'all', label: 'All' },
-              ...(categories.data ?? []).map((category) => ({ key: category.id, label: category.name })),
-            ]}
-            selectedKey={query.category ?? 'all'}
-            onSelect={select}
-          />
-        )}
+        {!browse && <BrowseFormats />}
         {failed || categories.isPending || results.isPending ? (
           <Status retry={failed ? retry : undefined} />
         ) : browse ? (
@@ -115,37 +111,7 @@ export default function Search() {
               <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
                 Browse Categories
               </Text>
-              {CATEGORY_IDS.map((id, index) => {
-                if (index % 2) return null
-                return (
-                  <View style={styles.tileRow} key={id}>
-                    {CATEGORY_IDS.slice(index, index + 2).map((key) => {
-                      const category = categories.data?.find((item) => item.id === key)
-                      if (!category) return null
-                      return (
-                        <Pressable
-                          accessibilityRole="button"
-                          key={key}
-                          onPress={() => select(key)}
-                          style={[styles.tile, { backgroundColor: colors.category[key].card }]}
-                        >
-                          <View pointerEvents="none" style={styles.watermark}>
-                            <BrowseGlyph name={`grid-${key}`} />
-                          </View>
-                          <Text
-                            variant="mobileLobby.heading"
-                            color={browseTone.text}
-                            adjustsFontSizeToFit
-                            numberOfLines={1}
-                          >
-                            {category.name}
-                          </Text>
-                        </Pressable>
-                      )
-                    })}
-                  </View>
-                )
-              })}
+              <CategoryGrid categories={categories.data ?? []} select={select} />
             </View>
           </>
         ) : games.length ? (
@@ -169,32 +135,16 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing[3],
-    backgroundColor: browseTone.raised,
-    paddingHorizontal: spacing[4],
+    backgroundColor: colors.mobileLobby.formatSurface,
+    paddingHorizontal: spacing.mobileLobby.searchHitInset,
     borderRadius: radius.button,
   },
   input: {
     ...typography['mobileLobby.search'],
     color: browseTone.text,
-    minHeight: spacing.touchTargetMin,
+    minHeight: spacing.mobileLobby.searchHeight,
     paddingVertical: spacing[1],
     flex: 1,
   },
   suggestion: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], minHeight: spacing.touchTargetMin },
-  tileRow: { flexDirection: 'row', gap: spacing.mobileLobby.categoryGap },
-  tile: {
-    flex: 1,
-    overflow: 'hidden',
-    minHeight: spacing.mobileLobby.categoryTile,
-    padding: spacing[4],
-    justifyContent: 'flex-end',
-    borderRadius: radius.mobileLobby.categoryTile,
-  },
-  watermark: {
-    position: 'absolute',
-    right: spacing[1],
-    top: spacing[0],
-    opacity: spacing.mobileLobby.categoryGlyphOpacity,
-    transform: [{ rotate: '-12deg' }],
-  },
 })

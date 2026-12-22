@@ -6,7 +6,14 @@ import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { Status, useCategories } from '@/features/library/shared'
-import { BrowseGame, BrowseGlyph, browseStyles, browseTone } from '@/features/store/browse-ui'
+import {
+  BrowseFormats,
+  BrowseGlyph,
+  CategoryGrid,
+  DiscoverCollection,
+  browseStyles,
+  browseTone,
+} from '@/features/store/browse-ui'
 import { colors, metrics, radius, spacing } from '@/theme'
 
 const browseCategories = ['gameFi', 'action', 'puzzle', 'adventure', 'casual', 'strategy'] as const
@@ -50,20 +57,13 @@ export default function Categories() {
             <Icon name="me" color={browseTone.text} size={metrics.icon.lg} />
           </Pressable>
         </View>
+        <BrowseFormats quickSearch />
         {catalog.isError ? (
           <Status retry={retry} />
         ) : catalog.isPending ? (
           <Status />
         ) : feature ? (
-          <View style={browseStyles.section}>
-            <Text variant="mobileLobby.title" accessibilityRole="header" color={browseTone.text}>
-              Explore games
-            </Text>
-            <BrowseGame game={feature} feature />
-            {games.map((game) => (
-              <BrowseGame game={game} key={game.id} />
-            ))}
-          </View>
+          <DiscoverCollection games={[feature, ...games]} />
         ) : (
           <Text variant="ui.body" color={browseTone.muted}>
             No games published yet
@@ -81,26 +81,10 @@ export default function Categories() {
             </Pressable>
           </View>
           {categories.data ? (
-            browseCategories.map((id) => {
-              const category = categories.data.find((item) => item.id === id)
-              if (!category) return null
-              return (
-                <Pressable
-                  accessibilityRole="button"
-                  key={id}
-                  onPress={() => router.push({ pathname: '/search', params: { slug: id } })}
-                  style={[styles.categoryRow, browseStyles.divider]}
-                >
-                  <View style={[styles.categoryIcon, { backgroundColor: colors.category[id].card }]}>
-                    <BrowseGlyph name={`row-${id}`} />
-                  </View>
-                  <Text variant="ui.body" color={browseTone.text} style={styles.grow}>
-                    {category.name}
-                  </Text>
-                  <BrowseGlyph name="chevron" />
-                </Pressable>
-              )
-            })
+            <CategoryGrid
+              categories={categories.data.filter(({ id }) => browseCategories.some((key) => key === id))}
+              select={(id) => router.push({ pathname: '/search', params: { slug: id } })}
+            />
           ) : catalog.isError ? null : (
             <Status retry={categories.isError ? retry : undefined} />
           )}
@@ -145,14 +129,6 @@ const styles = StyleSheet.create({
         colorStops: [{ color: browseTone.accent }, { color: colors.mobileLobby.profileEnd }],
       },
     ],
-  },
-  categoryRow: { flexDirection: 'row', alignItems: 'center', gap: spacing[3], minHeight: spacing.touchTargetMin },
-  categoryIcon: {
-    width: metrics.icon.xl + spacing[3],
-    height: metrics.icon.xl + spacing[3],
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: radius.button,
   },
   tabs: { flexDirection: 'row', backgroundColor: browseTone.panel },
   tab: {
