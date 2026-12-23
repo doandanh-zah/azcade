@@ -490,7 +490,7 @@ describe('createApkInstaller', () => {
 
     const installBtn = await gameScreen.findByText('Install')
     await fireEvent.press(installBtn)
-    expect(await gameScreen.findByText('Open game')).toBeTruthy()
+    expect(await gameScreen.findByRole('button', { name: 'Open game' })).toBeTruthy()
 
     const libScreen = await render(
       createElement(QueryClientProvider, { client: new QueryClient() }, createElement(Library)),
@@ -636,7 +636,7 @@ describe('createApkInstaller', () => {
     expect(openSettings).toHaveBeenCalledTimes(1)
 
     await fireEvent.press(gameScreen.getByText('I enabled it, continue'))
-    expect(await gameScreen.findByText('Open game')).toBeTruthy()
+    expect(await gameScreen.findByRole('button', { name: 'Open game' })).toBeTruthy()
     expect(installFromUrl).toHaveBeenCalledTimes(1)
   })
 })
