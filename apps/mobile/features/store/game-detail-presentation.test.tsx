@@ -34,7 +34,7 @@ const presentation: GamePresentation = {
   awards: [
     {
       id: 'pick',
-      image: { kind: 'url', url: 'https://example.invalid/badge.png' },
+      kind: 'azcade-pick',
       title: 'AZCADE Pick',
       description: 'Chosen by the AZCADE team.',
     },

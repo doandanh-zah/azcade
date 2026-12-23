@@ -24,6 +24,7 @@ export interface GamePresentation {
   action?: DetailAction
   footerCaption?: string
   media?: GameMediaItem[]
+  onShare?: () => void
   tagline?: string
   about?: string
   tags?: string[]
@@ -39,7 +40,9 @@ export interface GamePresentation {
     onAll?: () => void
     onWrite?: () => void
   }
-  awards?: { id: string; image: ImageRef; title: string; description: string }[]
+  awards?: ({ id: string; title: string; description: string } & (
+    { kind: 'azcade-pick'; image?: never } | { kind?: undefined; image: ImageRef }
+  ))[]
   information?: { label: string; value: string }[]
   related?: RelatedGamePresentation[]
   onRelated?: () => void
@@ -238,7 +241,14 @@ export function GameExtras({ data, installed }: { data: GamePresentation; instal
         <DetailSection title="Awards & Badges">
           {data.awards.map((award) => (
             <View key={award.id} style={styles.row}>
-              <Image source={imageSource(award.image)} style={styles.badge} />
+              <Image
+                source={
+                  award.kind === 'azcade-pick'
+                    ? require('../../assets/game/azcade-pick-medal.svg')
+                    : imageSource(award.image)
+                }
+                style={award.kind === 'azcade-pick' ? styles.medal : styles.badge}
+              />
               <View style={styles.grow}>
                 <Text variant="ui.bodyStrong" color={tone.text}>
                   {award.title}
@@ -333,5 +343,6 @@ const styles = StyleSheet.create({
   ratingFill: { height: '100%', backgroundColor: tone.muted },
   reviewRail: { gap: spacing[4] },
   review: { width: spacing.mobileLobby.gameMediaWidth },
+  medal: { width: spacing.mobileLobby.gameMedal, height: spacing.mobileLobby.gameMedal },
   badge: { height: spacing[10], width: spacing[10] },
 })

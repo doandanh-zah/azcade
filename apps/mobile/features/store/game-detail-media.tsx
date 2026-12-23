@@ -1,4 +1,4 @@
-import { Image, type ImageSource } from 'expo-image'
+import { Image } from 'expo-image'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import type { ImageRef } from '@/features/data/types'
@@ -15,23 +15,21 @@ export function GameMedia({
   width,
   onBack,
   onShare,
-  shareIcon,
 }: {
   items: GameMediaItem[]
   portrait: boolean
   width: number
   onBack: () => void
   onShare?: () => void
-  shareIcon?: ImageSource
 }) {
   const navigation = (
     <View style={styles.navigation}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.control}>
-        <Image source={require('../../assets/browse/back.svg')} style={styles.back} />
+        <Image source={require('../../assets/game/back.svg')} style={styles.back} />
       </Pressable>
-      {onShare && shareIcon && (
+      {onShare && (
         <Pressable accessibilityRole="button" accessibilityLabel="Share" onPress={onShare} style={styles.control}>
-          <Image source={shareIcon} style={styles.share} />
+          <Image source={require('../../assets/game/share.svg')} style={styles.share} />
         </Pressable>
       )}
     </View>
@@ -63,11 +61,7 @@ export function GameMedia({
                   onPress={item.onWatch}
                   style={styles.play}
                 >
-                  <Image
-                    source={require('../../assets/brand/lobby-play.svg')}
-                    tintColor={colors.mobileLean.text}
-                    style={styles.share}
-                  />
+                  <Image source={require('../../assets/game/preview-play.svg')} style={styles.previewGlyph} />
                 </Pressable>
               </View>
             )}
@@ -108,8 +102,9 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  back: { width: spacing[4], height: spacing[6] },
-  share: { width: spacing.mobileLobby.navIcon, height: spacing.mobileLobby.navIcon },
+  back: { width: spacing.mobileLobby.gameBackGlyphWidth, height: spacing.mobileLobby.gameBackGlyphHeight },
+  share: { width: spacing.mobileLobby.gameShareGlyphWidth, height: spacing.mobileLobby.gameShareGlyphHeight },
+  previewGlyph: { width: spacing.mobileLobby.gamePreviewGlyph, height: spacing.mobileLobby.gamePreviewGlyph },
   center: {
     position: 'absolute',
     top: 0,

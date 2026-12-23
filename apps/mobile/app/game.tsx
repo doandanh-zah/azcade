@@ -91,6 +91,7 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
       <ScrollView contentContainerStyle={styles.scroll}>
         <GameMedia
           items={presentation?.media ?? media.map((image) => ({ image }))}
+          onShare={presentation?.onShare}
           portrait={portrait}
           width={width}
           onBack={() => (router.canGoBack() ? router.back() : router.replace('/home'))}

@@ -121,3 +121,12 @@ it.each(['Play', 'Update'] as const)(
     expect(installer.launch).not.toHaveBeenCalled()
   },
 )
+it('offers Share only through an explicitly supplied full-detail callback', async () => {
+  const onShare = vi.fn()
+  const runtimeGame = await getClient().getGame('real-game')
+  const screen = await render(<GameDetail game={runtimeGame} presentation={{ layout: 'landscape', onShare }} />)
+  await fireEvent.press(screen.getByRole('button', { name: 'Share' }))
+  expect(onShare).toHaveBeenCalledOnce()
+  expect(installer.install).not.toHaveBeenCalled()
+  expect(installer.launch).not.toHaveBeenCalled()
+})
