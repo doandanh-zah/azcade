@@ -30,6 +30,17 @@ export {
   type PackageInstallerStatus,
 }
 
+const installChangeListeners = new Set<() => void>()
+export function subscribeInstallChanges(listener: () => void): () => void {
+  installChangeListeners.add(listener)
+  return () => {
+    installChangeListeners.delete(listener)
+  }
+}
+function notifyInstallChanges() {
+  for (const listener of installChangeListeners) listener()
+}
+
 export const INSTALLED_GAMES_STORAGE_KEY = 'azcade.installedGames.v1'
 
 export type InstallStage =
@@ -42,6 +53,7 @@ export interface TrackedInstalledGame {
   sha256: string
   byteLength: number
   installedAt: string
+  launchUnavailable?: boolean
 }
 
 export interface DiscoveredAzcadeGame {
@@ -183,6 +195,7 @@ function parseTrackedRecord(value: unknown): TrackedInstalledGame | null {
   if (typeof value.packageName === 'string' && value.packageName.trim()) {
     record.packageName = value.packageName.trim()
   }
+  if (value.launchUnavailable === true) record.launchUnavailable = true
   return record
 }
 
@@ -224,15 +237,26 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
     }
   }
 
+  let writes: Promise<unknown> = Promise.resolve()
+  let version = 0
+  let installsInFlight = 0
+  function mutate<T>(operation: () => Promise<T>): Promise<T> {
+    const next = writes.then(operation)
+    writes = next.catch(() => undefined)
+    return next
+  }
   async function saveTracked(record: TrackedInstalledGame): Promise<void> {
-    const existing = await readTracked()
-    const next = existing.filter((item) => {
-      if (item.gameId === record.gameId) return false
-      if (record.packageName && item.packageName === record.packageName) return false
-      return true
+    await mutate(async () => {
+      const existing = await readTracked()
+      const next = existing.filter((item) => {
+        if (item.gameId === record.gameId) return false
+        if (record.packageName && item.packageName === record.packageName) return false
+        return true
+      })
+      next.push(record)
+      await storage.setItem(INSTALLED_GAMES_STORAGE_KEY, JSON.stringify(next))
+      version++
     })
-    next.push(record)
-    await storage.setItem(INSTALLED_GAMES_STORAGE_KEY, JSON.stringify(next))
   }
 
   async function requestDownload(slug: string, publishedRevisionId?: string): Promise<CatalogDownloadResolution> {
@@ -286,6 +310,7 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
   }
 
   async function downloadAndInstall(input: DownloadAndInstallInput): Promise<TrackedInstalledGame> {
+    installsInFlight++
     const notify = (stage: InstallStage) => {
       input.onStage?.(stage)
     }
@@ -361,7 +386,7 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
         publishedRevisionId: resolution.publishedRevisionId,
         sha256: resolution.sha256,
         byteLength: resolution.byteLength,
-        installedAt: now().toISOString(),
+        installedAt: callback.installedAt ? new Date(callback.installedAt).toISOString() : now().toISOString(),
       }
       await saveTracked(tracked)
       notify('installed')
@@ -374,15 +399,48 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
       notify('error')
       if (isApkInstallerError(error)) throw error
       throw new ApkInstallerError('INSTALL_FAILED', 'Could not install APK.', error)
+    } finally {
+      installsInFlight--
+      notifyInstallChanges()
     }
   }
 
   async function queryAzcadeGames(): Promise<DiscoveredAzcadeGame[]> {
-    const [trackedList, queriedList] = await Promise.all([readTracked(), nativeInstaller.queryAzcadeGames()])
+    const observedVersion = version
+    const removed = (await nativeInstaller.getRemovedPackages?.().catch(() => [])) ?? []
+    const queriedList = await nativeInstaller.queryAzcadeGames()
+    const trackedList = await mutate(async () => {
+      const records = await readTracked()
+      if (observedVersion !== version) return records
+      const next = records.filter(
+        (record) =>
+          !removed.some(
+            (event) => event.packageName === record.packageName && event.removedAt >= Date.parse(record.installedAt),
+          ),
+      )
+      const previous = JSON.stringify(records)
+      for (const record of next) {
+        if (record.launchUnavailable && queriedList.some((item) => item.packageName === record.packageName))
+          record.launchUnavailable = false
+      }
+      if (JSON.stringify(next) !== previous || next.length !== records.length) {
+        await storage.setItem(INSTALLED_GAMES_STORAGE_KEY, JSON.stringify(next))
+        version++
+      }
+      // Clear only the exact native evidence after its effect is durably stored.
+      const consumed = removed.filter(
+        (event) =>
+          records.some((record) => record.packageName === event.packageName) &&
+          !next.some((record) => record.packageName === event.packageName),
+      )
+      if (!installsInFlight) await nativeInstaller.acknowledgeRemovals?.(consumed).catch(() => undefined)
+      return next
+    })
     const byPackage = new Map<string, DiscoveredAzcadeGame>()
     const result: DiscoveredAzcadeGame[] = []
 
     for (const tracked of trackedList) {
+      if (tracked.launchUnavailable && !queriedList.some((item) => item.packageName === tracked.packageName)) continue
       const entry: DiscoveredAzcadeGame = {
         gameId: tracked.gameId,
         ...(tracked.packageName ? { packageName: tracked.packageName } : {}),
@@ -431,7 +489,31 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
     getTrackedInstalls: readTracked,
     queryAzcadeGames,
     isGameInstalled,
-    launchGame: (packageName) => nativeInstaller.launchPackage(packageName),
+    async launchGame(packageName) {
+      const observedVersion = version
+      try {
+        return await nativeInstaller.launchPackage(packageName)
+      } catch (error) {
+        if (isApkInstallerError(error) && error.code === 'LAUNCH_UNAVAILABLE') {
+          await mutate(async () => {
+            if (observedVersion !== version) return
+            const records = await readTracked()
+            await storage.setItem(
+              INSTALLED_GAMES_STORAGE_KEY,
+              JSON.stringify(
+                records.map((record) =>
+                  record.packageName === packageName ? { ...record, launchUnavailable: true } : record,
+                ),
+              ),
+            )
+            version++
+          })
+          notifyInstallChanges()
+          return false
+        }
+        return false
+      }
+    },
   }
 }
 

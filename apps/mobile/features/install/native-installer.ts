@@ -12,6 +12,7 @@ export type PackageInstallerStatus =
   | 'STATUS_FAILURE'
 
 export interface PackageInstallerCallbackEvent {
+  installedAt?: number
   sessionId?: number
   packageName?: string
   status: PackageInstallerStatus
@@ -42,6 +43,8 @@ export interface NativeInstallApkFromUrlInput {
 }
 
 export interface NativeApkInstaller {
+  acknowledgeRemovals?(evidence: { packageName: string; removedAt: number }[]): Promise<void>
+  getRemovedPackages?(): Promise<{ packageName: string; removedAt: number }[]>
   isSupported(): boolean
   canRequestPackageInstalls?(): Promise<boolean>
   openInstallPermissionSettings?(): Promise<boolean>
@@ -64,6 +67,7 @@ export type ApkInstallerErrorCode =
   | 'INSTALL_PENDING_USER_ACTION'
   | 'INSTALL_FAILED'
   | 'UNSUPPORTED_RUNTIME'
+  | 'LAUNCH_UNAVAILABLE'
 
 export class ApkInstallerError extends Error {
   constructor(
@@ -97,6 +101,8 @@ interface RawAzcadePackageInstallerModule {
     sha256: string
     byteLength: number
   }): Promise<unknown>
+  acknowledgeRemovals?(evidence: { packageName: string; removedAt: number }[]): Promise<unknown>
+  getRemovedPackages?(): Promise<unknown>
   queryAzcadeGames(intentAction: string): Promise<unknown>
   launchPackage(packageName: string): Promise<unknown>
 }
@@ -159,6 +165,8 @@ function normalizeCallbackEvent(raw: unknown): PackageInstallerCallbackEvent {
   const event: PackageInstallerCallbackEvent = {
     status: raw.status as PackageInstallerStatus,
   }
+  if (typeof raw.installedAt === 'number' && Number.isSafeInteger(raw.installedAt) && raw.installedAt > 0)
+    event.installedAt = raw.installedAt
   if (typeof raw.sessionId === 'number' && Number.isSafeInteger(raw.sessionId)) {
     event.sessionId = raw.sessionId
   }
@@ -252,12 +260,27 @@ export function createNativeApkInstaller(...args: [nativeModule?: unknown]): Nat
       }
     },
 
+    async acknowledgeRemovals(evidence) {
+      await mod?.acknowledgeRemovals?.(evidence)
+    },
+    async getRemovedPackages() {
+      if (!mod?.getRemovedPackages) return []
+      const raw = await mod.getRemovedPackages()
+      return Array.isArray(raw)
+        ? raw.filter(
+            (item): item is { packageName: string; removedAt: number } =>
+              typeof item?.packageName === 'string' && Number.isSafeInteger(item.removedAt) && item.removedAt > 0,
+          )
+        : []
+    },
     async launchPackage(packageName) {
       if (!mod || !isNonEmptyString(packageName)) return false
       try {
         const launched = await mod.launchPackage(packageName.trim())
         return launched === true
-      } catch {
+      } catch (error) {
+        if (typeof error === 'object' && error !== null && 'code' in error && error.code === 'LAUNCH_UNAVAILABLE')
+          throw new ApkInstallerError('LAUNCH_UNAVAILABLE', 'Android could not find a launch target.', error)
         return false
       }
     },

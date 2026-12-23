@@ -1,18 +1,22 @@
 package com.azcade.lobby.installer
 
 import android.app.PendingIntent
+import android.content.Context
 import android.content.Intent
+import android.content.IntentSender
 import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import android.util.Base64
+import com.facebook.react.modules.core.DeviceEventManagerModule
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.ReactContextBaseJavaModule
 import com.facebook.react.bridge.ReactMethod
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import java.io.File
 import java.io.FileInputStream
@@ -28,11 +32,14 @@ import java.util.concurrent.Executors
 class AzcadePackageInstallerModule(
     reactContext: ReactApplicationContext,
 ) : ReactContextBaseJavaModule(reactContext) {
+    init { activeContext = reactContext }
+
     private val executor = Executors.newSingleThreadExecutor()
 
     override fun getName(): String = NAME
 
     override fun invalidate() {
+        if (activeContext === reactApplicationContext) activeContext = null
         super.invalidate()
         executor.shutdown()
     }
@@ -282,9 +289,42 @@ class AzcadePackageInstallerModule(
                 reactApplicationContext.startActivity(launchIntent)
             }
             promise.resolve(true)
+        } catch (_: IntentSender.SendIntentException) {
+            promise.reject("LAUNCH_UNAVAILABLE", "Android could not find a launch target for this package.")
         } catch (_: Exception) {
             promise.resolve(false)
         }
+    }
+
+    @ReactMethod
+    fun acknowledgeRemovals(evidence: ReadableArray, promise: Promise) {
+        synchronized(removalLock) {
+            val prefs = reactApplicationContext.getSharedPreferences(REMOVALS, Context.MODE_PRIVATE)
+            val edit = prefs.edit()
+            for (index in 0 until evidence.size()) {
+                val item = evidence.getMap(index) ?: continue
+                val name = item.getString("packageName") ?: continue
+                if (prefs.getLong(name, -1L) == item.getDouble("removedAt").toLong()) edit.remove(name)
+            }
+            edit.commit()
+        }
+        promise.resolve(null)
+    }
+
+    @ReactMethod
+    fun getRemovedPackages(promise: Promise) {
+        val result = Arguments.createArray()
+        synchronized(removalLock) {
+            reactApplicationContext.getSharedPreferences(REMOVALS, Context.MODE_PRIVATE).all.forEach { (name, value) ->
+                if (value is Long) {
+                    val item = Arguments.createMap()
+                    item.putString("packageName", name)
+                    item.putDouble("removedAt", value.toDouble())
+                    result.pushMap(item)
+                }
+            }
+        }
+        promise.resolve(result)
     }
 
     private fun downloadAndVerifyApk(
@@ -468,6 +508,22 @@ class AzcadePackageInstallerModule(
     )
 
     companion object {
+        private const val OWNED = "azcade-owned-packages"
+        private const val REMOVALS = "azcade-package-removals"
+        private val removalLock = Any()
+        private var activeContext: ReactApplicationContext? = null
+
+        fun recordRemoval(context: Context, name: String) {
+            synchronized(removalLock) {
+                if (!context.getSharedPreferences(OWNED, Context.MODE_PRIVATE).getBoolean(name, false)) return
+                context.getSharedPreferences(REMOVALS, Context.MODE_PRIVATE).edit().putLong(name, System.currentTimeMillis()).commit()
+                context.getSharedPreferences(OWNED, Context.MODE_PRIVATE).edit().remove(name).commit()
+            }
+            runCatching {
+                activeContext?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)?.emit("AzcadePackagesChanged", null)
+            }
+        }
+
         const val NAME = "AzcadePackageInstaller"
         private const val APK_CACHE_SUBDIR = "azcade-apks"
         private const val MAX_APK_BYTE_LENGTH = 536_870_912L
@@ -485,6 +541,7 @@ class AzcadePackageInstallerModule(
             status: Int,
             packageName: String?,
             message: String?,
+            context: Context? = null,
         ) {
             val pending = pendingSessions.remove(sessionId) ?: return
             deleteQuietly(pending.tempFile)
@@ -496,9 +553,16 @@ class AzcadePackageInstallerModule(
                 result.putString("packageName", resolvedPackage)
             }
             result.putString("status", mapStatus(status))
+            if (status == PackageInstaller.STATUS_SUCCESS) result.putDouble("installedAt", System.currentTimeMillis().toDouble())
             val resolvedMessage = message?.trim()?.takeIf { it.isNotEmpty() }
             if (!resolvedMessage.isNullOrEmpty()) {
                 result.putString("message", resolvedMessage)
+            }
+            if (status == PackageInstaller.STATUS_SUCCESS && context != null && !resolvedPackage.isNullOrEmpty()) {
+                synchronized(removalLock) {
+                    context.getSharedPreferences(OWNED, Context.MODE_PRIVATE).edit().putBoolean(resolvedPackage, true).commit()
+                    context.getSharedPreferences(REMOVALS, Context.MODE_PRIVATE).edit().remove(resolvedPackage).commit()
+                }
             }
             pending.promise.resolve(result)
         }
