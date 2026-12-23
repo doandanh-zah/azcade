@@ -35,6 +35,15 @@ Profile keeps supported wallet, device preference, Library and license actions; 
 Profile activity, badges, aggregate play time and achievement completion rates require data providers before being shown live.
 Achievements uses real game and achievement data and the existing tracked-package Open action.
 
+## Mobile onboarding (#449)
+
+The five revised [onboarding frames](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-2)
+cover Welcome, Taste, Player pass, Verified and No SGT. The `/onboarding` route uses the existing MWA/SIWS
+flow and renders completion only from a real player response. Guests can enter the existing public Lobby directly.
+Taste is a presentation fixture pending a real preference provider. The first-run entry policy remains open:
+keep Lobby as the public entry, or approve a one-time Welcome trigger and its completion/reset rules.
+Prototype copy about instant play, playtime and linked reviews does not appear as a production capability.
+
 ## Figma
 
 - File: [AZCADE on Figma](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE)
