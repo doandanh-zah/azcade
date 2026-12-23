@@ -44,6 +44,8 @@
 
 ## Frontend validation notes
 
+- #482: host original, clearly labelled QA placeholder artwork for four temporary APK fixtures. Asset registration, review, public catalog and Seeker acceptance remain separate.
+
 - #393: repair legacy/Lean token source classification; device and R2 acceptance statuses remain unchanged.
 
 - #412: publish three owner-approved Chill Night artwork files byte-for-byte for R2 integration acceptance; registration and device/publication acceptance remain separate.

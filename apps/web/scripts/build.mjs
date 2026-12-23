@@ -141,3 +141,7 @@ await mkdir(resolve(root, "dist/assets/games/chill-night"), { recursive: true })
 for (const file of ["icon.jpg", "key-art.jpg", "screenshot-1.jpg"]) {
   await cp(resolve(root, "assets/games/chill-night", file), resolve(root, "dist/assets/games/chill-night", file));
 }
+await mkdir(resolve(root, "dist/assets/games/qa-fixtures"), { recursive: true });
+for (const file of ["icon.png", "key-art.png", "screenshot-1.png"]) {
+  await cp(resolve(root, "assets/games/qa-fixtures", file), resolve(root, "dist/assets/games/qa-fixtures", file));
+}
