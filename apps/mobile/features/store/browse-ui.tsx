@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
-import { useSignedIn } from '@/features/auth/session'
+import { useSessionInvalidation, useSignedIn } from '@/features/auth/session'
 import { TBD, type Category, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { InstallSignIn } from '@/features/install/install-sign-in'
@@ -274,7 +274,8 @@ export function BrowseGame({
 }) {
   const signedIn = useSignedIn()
   const { account } = useSeekerWallet()
-  const installer = useGameInstall(game, signedIn, account?.address)
+  const invalidateSession = useSessionInvalidation()
+  const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
   const [launchError, setLaunchError] = useState(false)
   const openDetail = openGame(game)
   const cover = imageSource(game.keyArt ?? game.screenshots[0])

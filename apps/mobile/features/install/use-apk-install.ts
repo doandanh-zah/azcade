@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { getAuthSessionId, getAuthToken, setAuthToken } from '@/features/data/auth-token'
+import { getAuthSessionId, getAuthToken } from '@/features/data/auth-token'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 import type { Game } from '@/features/data/types'
@@ -22,10 +22,16 @@ export function useInstalledAzcadeGames() {
   })
 }
 
-export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: string) {
+export function useGameInstall(
+  game: Game,
+  signedIn: boolean,
+  walletAddress?: string,
+  invalidateSession?: (expectedSessionId: number) => void,
+) {
   const cache = useQueryClient()
   const walletRef = useRef(walletAddress)
   const inFlight = useRef(false)
+  const mounted = useRef(false)
   const [checkingSession, setCheckingSession] = useState(false)
   const [needsSignIn, setNeedsSignIn] = useState(false)
   const [stage, setStage] = useState<InstallStage>('idle')
@@ -35,6 +41,13 @@ export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: st
   useEffect(() => {
     walletRef.current = walletAddress
   }, [walletAddress])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const matched = installedGames.find((entry) => matchesInstalledGame(game, entry))
   const installed = game.installed || Boolean(matched) || stage === 'installed'
@@ -62,13 +75,14 @@ export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: st
       // Public catalog delivery still uses its existing contract. Revalidate the
       // current Lobby session immediately before calling the device installer.
       const player = await getClient().getPlayer()
+      if (!mounted.current) return
       if (!sameSession() || wallet !== walletRef.current) {
         setStage('error')
         setErrorMessage('Could not install this game. Try again.')
         return
       }
       if (wallet && player.wallet !== wallet) {
-        setAuthToken(null)
+        invalidateSession?.(sessionId)
         requestSignIn()
         return
       }
@@ -77,7 +91,9 @@ export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: st
         slug: game.id,
         packageName: game.packageName,
         publishedRevisionId: game.publishedRevisionId,
-        onStage: setStage,
+        onStage: (next) => {
+          if (mounted.current) setStage(next)
+        },
       })
       await Promise.all([
         cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }),
@@ -85,13 +101,14 @@ export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: st
         cache.invalidateQueries({ queryKey: ['game', game.id] }),
       ])
     } catch (error) {
+      if (!mounted.current) return
       if (!sameSession() || wallet !== walletRef.current) {
         setStage('error')
         setErrorMessage('Could not install this game. Try again.')
         return
       }
       if (isClientError(error) && (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN')) {
-        setAuthToken(null)
+        invalidateSession?.(sessionId)
         requestSignIn()
         return
       }
@@ -104,9 +121,9 @@ export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: st
       setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
     } finally {
       inFlight.current = false
-      setCheckingSession(false)
+      if (mounted.current) setCheckingSession(false)
     }
-  }, [cache, game.id, game.packageName, game.publishedRevisionId, signedIn])
+  }, [cache, game.id, game.packageName, game.publishedRevisionId, signedIn, invalidateSession])
 
   const openInstallPermissionSettings = useCallback(async () => {
     return getApkInstaller().openInstallPermissionSettings()

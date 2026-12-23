@@ -84,7 +84,7 @@ function authenticatedApi(fetchMock: typeof fetch) {
 }
 
 const routeParams = vi.hoisted(() => ({ slug: 'comet-courier' }))
-vi.mock('@/features/auth/session', () => ({ useSignedIn: () => true }))
+vi.mock('@/features/auth/session', () => ({ useSignedIn: () => true, useSessionInvalidation: () => undefined }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({

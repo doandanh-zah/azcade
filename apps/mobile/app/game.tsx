@@ -8,7 +8,7 @@ import { IconButton } from '@/components/ui/button'
 import { LeanAction, lean } from '@/components/ui/lean'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
-import { useSignedIn } from '@/features/auth/session'
+import { useSessionInvalidation, useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
@@ -61,7 +61,8 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
   const portrait = presentation?.layout === 'portrait'
   const signedIn = useSignedIn()
   const { account } = useSeekerWallet()
-  const installer = useGameInstall(game, signedIn, account?.address)
+  const invalidateSession = useSessionInvalidation()
+  const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
   const pending =

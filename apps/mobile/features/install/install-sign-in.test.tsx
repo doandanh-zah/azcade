@@ -1,9 +1,10 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { Text } from 'react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GameDetail } from '@/app/game'
-import { SessionProvider } from '@/features/auth/session'
+import { SessionProvider, useSession } from '@/features/auth/session'
 import { setAuthApiClient, type AuthApiClient } from '@/features/auth/sign-in'
 import { getAuthToken, setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
@@ -21,7 +22,7 @@ vi.mock('expo-router', () => ({
 }))
 vi.mock('@/components/seeker-wallet-provider', () => ({
   useSeekerWallet: () => ({
-    account: { address: selectedWallet, label: 'Fixture wallet' },
+    account: { address: walletState.address, label: 'Fixture wallet' },
     connect: walletConnect,
     signMessages: async () => new Uint8Array(64).fill(1),
     disconnect: async () => undefined,
@@ -31,6 +32,7 @@ vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 
 const selectedWallet = 'TestWa11et11111111111111111111111111111111111'
+const walletState = { address: selectedWallet }
 const gameRow = {
   id: 'exact-game-58f6',
   name: 'Selected Game',
@@ -60,6 +62,7 @@ let auth: AuthApiClient
 let checkPlayer: () => Promise<Player>
 
 beforeEach(async () => {
+  walletState.address = selectedWallet
   checkPlayer = vi.fn(async () => player)
   setClient({
     ...createApiClient({
@@ -231,4 +234,66 @@ it('revalidates before permission continuation and leaves the APK untouched if t
   expect(await screen.findByTestId('install-sign-in-modal')).toBeTruthy()
   expect(screen.queryByRole('button', { name: 'I enabled it, continue' })).toBeNull()
   expect(download).toHaveBeenCalledTimes(1)
+})
+
+it('drops the prior verified profile cache before letting the newly selected wallet sign in', async () => {
+  const download = vi.spyOn(getApkInstaller(), 'downloadAndInstall')
+  const cache = new QueryClient()
+  const [game] = await getClient().getGames()
+  function ProfileWitness() {
+    const { signedIn } = useSession()
+    return signedIn && cache.getQueryData<Player>(['player'])?.seekerVerified ? (
+      <Text>Previous wallet verified</Text>
+    ) : null
+  }
+  const tree = () => (
+    <QueryClientProvider client={cache}>
+      <SessionProvider>
+        <GameDetail game={game} />
+        <ProfileWitness />
+      </SessionProvider>
+    </QueryClientProvider>
+  )
+  cache.setQueryData(['player'], { ...player, seekerVerified: true, sgtMint: 'PreviousFixtureMint' })
+  const screen = await render(tree())
+  async function authenticate() {
+    await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
+    await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+    await waitFor(() => expect(screen.queryByTestId('install-sign-in-modal')).toBeNull())
+  }
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  await authenticate()
+  expect(screen.getByText('Previous wallet verified')).toBeTruthy()
+
+  walletState.address = 'NewWa11et11111111111111111111111111111111111'
+  await screen.rerender(tree())
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(await screen.findByTestId('install-sign-in-modal')).toBeTruthy()
+  expect(screen.queryByText('Previous wallet verified')).toBeNull()
+  expect(cache.getQueryData(['player'])).toBeUndefined()
+  expect(download).not.toHaveBeenCalled()
+
+  walletConnect.mockResolvedValue({ address: walletState.address, label: 'New fixture wallet' })
+  vi.mocked(auth.getMe).mockResolvedValue({ ...player, wallet: walletState.address })
+  await authenticate()
+  expect(auth.requestChallenge).toHaveBeenLastCalledWith(walletState.address)
+  expect(screen.queryByText('Previous wallet verified')).toBeNull()
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('does not start APK delivery when the source disappears during the session check', async () => {
+  const download = vi.spyOn(getApkInstaller(), 'downloadAndInstall')
+  const screen = await signedInDetail()
+  let completeCheck: (value: Player) => void = () => undefined
+  checkPlayer = vi.fn(
+    () =>
+      new Promise<Player>((resolve) => {
+        completeCheck = resolve
+      }),
+  )
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(checkPlayer).toHaveBeenCalledOnce()
+  await screen.unmount()
+  await act(async () => completeCheck(player))
+  expect(download).not.toHaveBeenCalled()
 })
