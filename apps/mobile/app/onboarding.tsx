@@ -19,7 +19,10 @@ export default function Onboarding() {
     if (!dismissBlocked.current) setSignIn(false)
   }
 
-  if (signedIn && player.data) {
+  if (signedIn) {
+    if (!player.data) {
+      return <OnboardingScreen screen={{ kind: 'profileUnavailable', checking: player.isPending, enter: openLobby }} />
+    }
     return (
       <OnboardingScreen
         screen={{

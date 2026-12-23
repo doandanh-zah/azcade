@@ -20,7 +20,7 @@ vi.mock('@/features/data/client', () => ({ getClient: () => ({ getPlayer }) }))
 afterEach(async () => {
   await cleanup()
   session.signedIn = false
-  vi.clearAllMocks()
+  vi.resetAllMocks()
 })
 
 const route = () =>
@@ -50,6 +50,19 @@ it.each([true, false])('uses the real SGT result for completion (verified=%s)', 
   expect(screen.getByText('Seek…test')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', { name: 'Go to the Lobby' }))
   expect(replace).toHaveBeenCalledWith('/home')
+})
+
+it.each(['pending', 'failed'])('keeps Lobby exit available for an authenticated %s profile', async (state) => {
+  session.signedIn = true
+  if (state === 'pending') getPlayer.mockReturnValue(new Promise(() => {}))
+  else getPlayer.mockRejectedValue(new Error('Unavailable'))
+  const screen = await route()
+  expect(screen.queryByRole('button', { name: 'Connect wallet' })).toBeNull()
+  expect(screen.queryByText('Seeker verified')).toBeNull()
+  expect(screen.queryByText('Free games')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Go to the Lobby' }))
+  expect(replace).toHaveBeenCalledWith('/home')
+  expect(session.enter).not.toHaveBeenCalled()
 })
 
 it('keeps Taste selection local to the supplied presentation fixture', async () => {

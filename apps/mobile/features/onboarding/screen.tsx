@@ -33,6 +33,7 @@ type Screen =
   | { kind: 'taste'; taste: TastePreview }
   | { kind: 'pass'; connect: () => void; guest: () => void }
   | { kind: 'verified' | 'guest'; address?: string; enter: () => void }
+  | { kind: 'profileUnavailable'; checking: boolean; enter: () => void }
 
 function Button({
   label,
@@ -132,29 +133,41 @@ function Taste({ taste }: { taste: TastePreview }) {
   )
 }
 
-function PlayerPass({ kind, address }: { kind: 'pass' | 'verified' | 'guest'; address?: string }) {
+function PlayerPass({
+  kind,
+  address,
+}: {
+  kind: 'pass' | 'verified' | 'guest' | 'profileUnavailable'
+  address?: string
+}) {
   const status = kind === 'verified' ? 'Seeker verified' : kind === 'guest' ? 'Free games' : 'Not verified'
   const title = kind === 'verified' ? 'Seeker player' : kind === 'guest' ? 'Guest on this Seeker' : 'Player profile'
   return (
     <View style={styles.passCard}>
       <Image source={seeker} contentFit="cover" style={styles.passArt} />
       <View style={styles.passCopy}>
-        <View
-          style={[styles.passBadge, kind === 'verified' && styles.verifiedBadge, kind === 'guest' && styles.guestBadge]}
-        >
-          <Text
-            variant="mobileLobby.tab"
-            color={
-              kind === 'verified'
-                ? colors.status.success
-                : kind === 'guest'
-                  ? palette.onboardingGuestText
-                  : palette.onboardingBadgeText
-            }
+        {kind !== 'profileUnavailable' && (
+          <View
+            style={[
+              styles.passBadge,
+              kind === 'verified' && styles.verifiedBadge,
+              kind === 'guest' && styles.guestBadge,
+            ]}
           >
-            {status}
-          </Text>
-        </View>
+            <Text
+              variant="mobileLobby.tab"
+              color={
+                kind === 'verified'
+                  ? colors.status.success
+                  : kind === 'guest'
+                    ? palette.onboardingGuestText
+                    : palette.onboardingBadgeText
+              }
+            >
+              {status}
+            </Text>
+          </View>
+        )}
         <Text variant="ui.pill" color={palette.heroTitle}>
           {title}
         </Text>
@@ -168,28 +181,46 @@ function PlayerPass({ kind, address }: { kind: 'pass' | 'verified' | 'guest'; ad
   )
 }
 
-function WalletStage({ screen }: { screen: Extract<Screen, { kind: 'pass' | 'verified' | 'guest' }> }) {
+function WalletStage({
+  screen,
+}: {
+  screen: Extract<Screen, { kind: 'pass' | 'verified' | 'guest' | 'profileUnavailable' }>
+}) {
   const { kind } = screen
-  const title = kind === 'pass' ? 'Connect your wallet' : kind === 'verified' ? 'You’re all set' : 'Play as a guest'
+  const title =
+    kind === 'pass'
+      ? 'Connect your wallet'
+      : kind === 'verified'
+        ? 'You’re all set'
+        : kind === 'guest'
+          ? 'Play as a guest'
+          : 'Player profile'
   const description =
     kind === 'pass'
       ? 'Connecting is free and won’t move any funds.'
       : kind === 'verified'
         ? 'Your profile is linked to this Seeker.'
-        : 'You can install and play free games.'
+        : kind === 'guest'
+          ? 'You can install and play free games.'
+          : undefined
   return (
     <>
       <Step />
-      <View style={styles.passContent}>
+      <View style={styles.passContent} accessibilityState={{ busy: kind === 'profileUnavailable' && screen.checking }}>
         <View style={styles.headline}>
           <Text variant="mobileLobby.title" accessibilityRole="header">
             {title}
           </Text>
-          <Text variant="mobileLobby.profileMeta" color={palette.profileHint}>
-            {description}
-          </Text>
+          {description && (
+            <Text variant="mobileLobby.profileMeta" color={palette.profileHint}>
+              {description}
+            </Text>
+          )}
         </View>
-        <PlayerPass kind={kind} address={screen.kind === 'pass' ? undefined : screen.address} />
+        <PlayerPass
+          kind={kind}
+          address={screen.kind === 'verified' || screen.kind === 'guest' ? screen.address : undefined}
+        />
       </View>
       <View style={styles.passActions}>
         {screen.kind === 'pass' ? (
@@ -261,7 +292,7 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1, paddingHorizontal: spacing[6], paddingBottom: size.profileBottom, gap: spacing[4] },
   welcomeBody: { justifyContent: 'flex-end', gap: spacing[5] },
   welcomeBackdrop: { position: 'absolute', top: 0, left: 0, right: 0, height: size.profileHeroHeight },
-  welcomeArt: { width: '100%', height: '100%' },
+  welcomeArt: { width: '100%', height: '100%', opacity: 0.85 },
   fade: {
     ...StyleSheet.absoluteFill,
     backgroundImage: [
