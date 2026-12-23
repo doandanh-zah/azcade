@@ -45,8 +45,7 @@ only supported preference IDs and does not claim live recommendations. Guests, V
 finish when they enter Lobby. Reopening a pending wallet result requires a current player response; without
 a live session, wallet connection is shown again. An explicit Lobby exit during an unavailable profile response leaves onboarding unfinished; it does not infer a verification outcome. Completion and preferences survive an app update and are
 independent of wallet sign-out. The design does not specify a dedicated Game Preferences entry in Settings;
-that placement and live recommendation mapping are still pending. A development-only reset helper has
-no production route or control.
+that placement and live recommendation mapping are still pending. For QA, run the Expo dev server with `EXPO_PUBLIC_INTERNAL_QA=1`, then select **Reset AZCADE onboarding** in the React Native developer menu. This clears only the onboarding record and reloads the app. Release builds have no reset route or control.
 Prototype copy about instant play, playtime and linked reviews does not appear as a production capability.
 
 ## Figma
