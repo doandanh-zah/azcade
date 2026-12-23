@@ -82,16 +82,28 @@ it('redirects hidden Lean v1 routes (/purchase and /canvas) safely back to /home
   expect(redirected).toHaveBeenLastCalledWith('/home')
 })
 
-it('skips player and wallet queries in Settings when signed out', async () => {
+it('lets a guest disable opted-in device access from the Library Manage target', async () => {
   session.signedIn = false
   const client = getClient()
-  const playerSpy = vi.mocked(client.getPlayer)
-  const walletSpy = vi.mocked(client.getWalletBalance)
+  await client.deviceGames.setEnabled(true)
   const screen = await screenFor(Settings)
-  expect(redirected).toHaveBeenLastCalledWith('/profile')
+  expect(await screen.findByText('Settings')).toBeTruthy()
+  expect(screen.queryByText('Connect wallet')).toBeNull()
   expect(screen.queryByText('Disconnect')).toBeNull()
-  expect(playerSpy).not.toHaveBeenCalled()
-  expect(walletSpy).not.toHaveBeenCalled()
+  await fireEvent.press(await screen.findByLabelText('Show games on this device'))
+  await waitFor(async () => expect(await client.deviceGames.list()).toEqual({ enabled: false, games: [] }))
+  expect(client.getPlayer).not.toHaveBeenCalled()
+  expect(client.getWalletBalance).not.toHaveBeenCalled()
+})
+
+it('preserves device preference when the wallet profile cannot be read', async () => {
+  const client = getClient()
+  await client.deviceGames.setEnabled(true)
+  vi.mocked(client.getPlayer).mockRejectedValueOnce(new Error('Failed'))
+  const screen = await screenFor(Profile)
+  expect(await screen.findByText('Could not load your profile.')).toBeTruthy()
+  await fireEvent.press(await screen.findByLabelText('Show games on this device'))
+  await waitFor(async () => expect(await client.deviceGames.list()).toEqual({ enabled: false, games: [] }))
 })
 
 it('renders Profile cleanly for non-SGT players without claiming Seeker verified', async () => {

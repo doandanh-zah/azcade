@@ -31,7 +31,7 @@ and [Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=
 [Achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3308-590)
 and [Sign in](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3308-726)
 use the refreshed mobile profile tokens. Sign in uses the exact Figma artwork and wordmark, and preserves MWA/SIWS and guest browsing.
-Profile keeps supported wallet, device preference, Library and license actions; the Settings route opens this combined screen.
+Profile keeps supported wallet, device preference, Library and license actions; the Settings route reuses the same settings group for wallet-independent local permissions.
 Profile activity, badges, aggregate play time and achievement completion rates require data providers before being shown live.
 Achievements uses real game and achievement data and the existing tracked-package Open action.
 

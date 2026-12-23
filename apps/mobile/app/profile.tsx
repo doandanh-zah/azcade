@@ -50,13 +50,12 @@ export default function Profile() {
       verified={data?.seekerVerified}
       done={done}
     >
-      {data ? (
-        <ProfileSettings accountVerified={data.seekerVerified} />
-      ) : (
+      {!data && (
         <Text variant="ui.body" accessibilityLiveRegion="polite">
           {player.isError ? 'Could not load your profile.' : 'Loading profile…'}
         </Text>
       )}
+      <ProfileSettings accountVerified={data?.seekerVerified} />
       <Pressable
         accessibilityRole="button"
         style={styles.disconnect}
