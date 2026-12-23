@@ -2,8 +2,10 @@ import { Image } from 'expo-image'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
+import { useSignedIn } from '@/features/auth/session'
 import { TBD, type Category, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
+import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { openGame } from '@/features/library/shared'
 import { cardMetrics, colors, metrics, radius, spacing } from '@/theme'
@@ -269,7 +271,8 @@ export function BrowseGame({
   result?: boolean
   presentation?: SearchResultPresentation
 }) {
-  const installer = useGameInstall(game)
+  const signedIn = useSignedIn()
+  const installer = useGameInstall(game, signedIn)
   const [launchError, setLaunchError] = useState(false)
   const openDetail = openGame(game)
   const cover = imageSource(game.keyArt ?? game.screenshots[0])
@@ -359,6 +362,15 @@ export function BrowseGame({
         <Text variant="ui.caption" accessibilityRole="alert" color={colors.status.error}>
           {launchError ? 'Could not open this game.' : installer.errorMessage}
         </Text>
+      )}
+      {installer.needsSignIn && (
+        <InstallSignIn
+          onClose={installer.dismissSignIn}
+          onAuthenticated={() => {
+            installer.dismissSignIn()
+            openDetail()
+          }}
+        />
       )}
       {installer.stage === 'permissionRequired' && (
         <InstallPermissionSheet

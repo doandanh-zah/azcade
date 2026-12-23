@@ -5,6 +5,7 @@ import { createElement } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import GameRoute from '@/app/game'
 import Library from '@/app/library'
+import { setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
 import {
@@ -66,6 +67,7 @@ function makeCatalogGame(id = 'comet-courier', name = 'Comet Courier'): CatalogG
 }
 
 const routeParams = vi.hoisted(() => ({ slug: 'comet-courier' }))
+vi.mock('@/features/auth/session', () => ({ useSignedIn: () => true }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
@@ -79,6 +81,7 @@ afterEach(async () => {
   await cleanup()
   setApkInstaller(undefined)
   setClient(undefined)
+  setAuthToken(null)
   routeParams.slug = 'comet-courier'
   vi.clearAllMocks()
 })
@@ -488,6 +491,7 @@ describe('createApkInstaller', () => {
     const cache = new QueryClient()
     const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))
 
+    setAuthToken('signed-in-fixture')
     const installBtn = await gameScreen.findByText('Install')
     await fireEvent.press(installBtn)
     expect(await gameScreen.findByRole('button', { name: 'Open game' })).toBeTruthy()
@@ -626,6 +630,7 @@ describe('createApkInstaller', () => {
     const cache = new QueryClient()
     const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))
 
+    setAuthToken('signed-in-fixture')
     const installBtn = await gameScreen.findByText('Install')
     await fireEvent.press(installBtn)
 

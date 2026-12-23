@@ -1,5 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useCallback, useState } from 'react'
+import { getAuthToken } from '@/features/data/auth-token'
 import type { Game } from '@/features/data/types'
 import { getApkInstaller, isApkInstallerError, type DiscoveredAzcadeGame, type InstallStage } from './apk-installer'
 
@@ -19,8 +20,9 @@ export function useInstalledAzcadeGames() {
   })
 }
 
-export function useGameInstall(game: Game) {
+export function useGameInstall(game: Game, signedIn: boolean) {
   const cache = useQueryClient()
+  const [needsSignIn, setNeedsSignIn] = useState(false)
   const [stage, setStage] = useState<InstallStage>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const { data: installedGames = [] } = useInstalledAzcadeGames()
@@ -30,6 +32,12 @@ export function useGameInstall(game: Game) {
 
   const install = useCallback(async () => {
     setErrorMessage(null)
+    if (!signedIn || !getAuthToken()) {
+      setStage('idle')
+      setNeedsSignIn(true)
+      return
+    }
+
     try {
       await getApkInstaller().downloadAndInstall({
         slug: game.id,
@@ -51,7 +59,7 @@ export function useGameInstall(game: Game) {
       setStage('error')
       setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
     }
-  }, [cache, game.id, game.packageName, game.publishedRevisionId])
+  }, [cache, game.id, game.packageName, game.publishedRevisionId, signedIn])
 
   const openInstallPermissionSettings = useCallback(async () => {
     return getApkInstaller().openInstallPermissionSettings()
@@ -70,6 +78,8 @@ export function useGameInstall(game: Game) {
 
   return {
     stage,
+    needsSignIn,
+    dismissSignIn: () => setNeedsSignIn(false),
     installed,
     errorMessage,
     install,
