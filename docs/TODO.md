@@ -21,7 +21,7 @@
 
 - #448: redesigned Profile/settings, Achievements and Sign in frames; preserve live MWA/SIWS/guest behavior. Provider-backed profile activity and Seeker visual acceptance remain separate.
 
-- #449: five revised onboarding states and working guest/MWA route. Taste provider, startup policy and Seeker acceptance remain pending.
+- #449: five revised onboarding states and working guest/MWA route. #455 adds startup, supported local preference IDs and resumable progress. Settings entry, live recommendation mapping and Seeker acceptance remain pending.
 
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 

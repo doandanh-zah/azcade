@@ -1,34 +1,51 @@
 import { useQuery } from '@tanstack/react-query'
-import { router } from 'expo-router'
+import { Redirect, router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Modal, View } from 'react-native'
 import { useSession } from '@/features/auth/session'
 import { SignIn } from '@/features/auth/sign-in-screen'
+import { getAuthSessionId } from '@/features/data/auth-token'
 import { getClient } from '@/features/data/client'
+import { gamePreferences } from '@/features/onboarding/choices'
 import { OnboardingScreen } from '@/features/onboarding/screen'
+import { useOnboarding } from '@/features/onboarding/use-onboarding'
 
 export default function Onboarding() {
   const { signedIn, enter } = useSession()
-  const [pass, setPass] = useState(false)
+  const { record, transition } = useOnboarding()
   const [signIn, setSignIn] = useState(false)
   const dismissBlocked = useRef(false)
-  const player = useQuery({ queryKey: ['player'], enabled: signedIn, retry: false, queryFn: getClient().getPlayer })
+  const checkProfile = signedIn && record !== undefined && ['pass', 'result'].includes(record.stage)
+  const player = useQuery({
+    queryKey: ['onboarding-player', getAuthSessionId()],
+    enabled: checkProfile,
+    retry: false,
+    staleTime: 0,
+    queryFn: getClient().getPlayer,
+  })
   const openLobby = () => router.replace('/home')
+  const complete = async () => {
+    await transition('complete')
+    openLobby()
+  }
   const connect = () => setSignIn(true)
+  const openTaste = () => void transition('taste')
   const close = () => {
     if (!dismissBlocked.current) setSignIn(false)
   }
 
-  if (signedIn) {
-    if (!player.data) {
-      return <OnboardingScreen screen={{ kind: 'profileUnavailable', checking: player.isPending, enter: openLobby }} />
+  if (!record) return null
+  if (record.stage === 'complete') return <Redirect href="/home" />
+  if (checkProfile) {
+    if (!player.data || player.isFetching || player.isError) {
+      return <OnboardingScreen screen={{ kind: 'profileUnavailable', checking: player.isFetching, enter: openLobby }} />
     }
     return (
       <OnboardingScreen
         screen={{
           kind: player.data.seekerVerified ? 'verified' : 'guest',
           address: player.data.wallet,
-          enter: openLobby,
+          enter: () => void complete(),
         }}
       />
     )
@@ -36,21 +53,33 @@ export default function Onboarding() {
 
   return (
     <View style={{ flex: 1 }}>
-      <OnboardingScreen
-        screen={
-          pass
-            ? { kind: 'pass', connect, guest: openLobby }
-            : { kind: 'welcome', start: () => setPass(true), signIn: connect }
-        }
-      />
+      {record.stage === 'welcome' ? (
+        <OnboardingScreen screen={{ kind: 'welcome', start: openTaste, signIn: openTaste }} />
+      ) : record.stage === 'taste' ? (
+        <OnboardingScreen
+          screen={{
+            kind: 'taste',
+            taste: {
+              choices: gamePreferences,
+              selected: record.preferences,
+              onSelectionChange: (ids) => void transition('taste', ids),
+              continueWith: (ids) => void transition('pass', ids),
+              skip: () => void transition('pass'),
+            },
+          }}
+        />
+      ) : (
+        <OnboardingScreen screen={{ kind: 'pass', connect, guest: () => void complete() }} />
+      )}
       {signIn && !signedIn && (
         <Modal visible animationType="slide" onRequestClose={close}>
           <SignIn
             enter={async (mode) => {
               await enter(mode)
+              await transition('result')
               setSignIn(false)
             }}
-            onBrowse={openLobby}
+            onBrowse={() => void complete()}
             onDismissBlockedChange={(blocked) => {
               dismissBlocked.current = blocked
             }}

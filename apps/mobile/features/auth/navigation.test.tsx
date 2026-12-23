@@ -86,8 +86,9 @@ function makeAuthClient(hasPlayerAccount: boolean): AuthApiClient {
 
 let fetchSpy: ReturnType<typeof vi.fn<typeof fetch>>
 
-beforeEach(() => {
+beforeEach(async () => {
   pathname.current = '/home'
+  await AsyncStorage.setItem('azcade.onboarding', JSON.stringify({ version: 1, stage: 'complete', preferences: [] }))
   walletConnect.mockResolvedValue({ address: WALLET_OK, label: 'Seeker' })
   walletSignMessages.mockResolvedValue(new Uint8Array(64).fill(1))
   walletDisconnect.mockResolvedValue(undefined)
