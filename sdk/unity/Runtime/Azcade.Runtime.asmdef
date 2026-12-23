@@ -1,0 +1,5 @@
+{
+  "name": "Azcade.Runtime",
+  "rootNamespace": "AzcadeSdk",
+  "references": []
+}

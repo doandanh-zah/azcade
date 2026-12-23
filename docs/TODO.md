@@ -27,7 +27,7 @@
 
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- |
-| M2-SDK-01 | SDK | P0 | TODO | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Giai quyet Android 11+ Package Visibility |
+| M2-SDK-01 | SDK | P0 | IN_PROGRESS | M1-FE-05 | Chot spec `com.azcade.sdk`, Newtonsoft JSON + `link.xml`, Deep Link Handoff & intent `com.azcade.GAME` | Scaffold #391; Unity and device validation pending |
 | M2-SDK-02 | SDK | P0 | TODO | M2-SDK-01 | Build Module Core & Gameplay (`StartRound`, `SubmitRound`, Evidence <=4KB, `LifecycleGuard`) | Tra ve `Task`, khong chua secret |
 | M2-SDK-03 | SDK | P1 | TODO | M2-SDK-02 | Build Unity Editor Tools: Seeker Pre-flight Checker, Mock Simulator & `llms-sdk.txt` | Check IL2CPP ARM64 + intent `com.azcade.GAME` |
 | M2-BE-01 | BE | P0 | DONE | M1-BE-03 | Build SDK Backend API (`/v1/handoff/*`, `/v1/sdk/rounds/*`) + So `$AZC` Postgres + Anti-cheat | Implemented in #372; live player AZC summary follow-up #383; SDK runtime contract #390/#398, reverse-login FE/native prerequisites remain; reverse-login contract #422/#423; native registry and atomic DB guards #425, HTTP/native/device gates remain; HTTP/token integration #426 defaults native flag off |
