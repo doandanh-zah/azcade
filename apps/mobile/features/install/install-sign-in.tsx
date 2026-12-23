@@ -16,7 +16,7 @@ export function InstallSignIn({ onClose, onAuthenticated }: { onClose: () => voi
     <Modal visible testID="install-sign-in-modal" onRequestClose={close} animationType="slide">
       <SignIn
         enter={async (mode) => {
-          await enter(mode)
+          await enter(mode, { deferDeviceConsent: true })
           onAuthenticated()
         }}
         onBrowse={close}

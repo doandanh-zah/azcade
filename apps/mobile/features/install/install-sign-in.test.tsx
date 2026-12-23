@@ -149,8 +149,7 @@ it.each([
     expect(push).not.toHaveBeenCalled()
   }
 
-  const consent = screen.queryByRole('button', { name: 'Not now' })
-  if (consent) await fireEvent.press(consent)
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
   await fireEvent.press(screen.getByRole('button', { name: label }))
   await waitFor(() => expect(download).toHaveBeenCalledTimes(1))
   expect(checkPlayer).toHaveBeenCalledTimes(1)
@@ -186,8 +185,7 @@ async function signedInDetail() {
   await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
   await waitFor(() => expect(screen.queryByTestId('install-sign-in-modal')).toBeNull())
-  const consent = screen.queryByRole('button', { name: 'Not now' })
-  if (consent) await fireEvent.press(consent)
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
   return screen
 }
 
