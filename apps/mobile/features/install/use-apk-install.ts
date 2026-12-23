@@ -1,10 +1,17 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { AppState, DeviceEventEmitter } from 'react-native'
 import { getAuthSessionId, getAuthToken } from '@/features/data/auth-token'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 import type { Game } from '@/features/data/types'
-import { getApkInstaller, isApkInstallerError, type DiscoveredAzcadeGame, type InstallStage } from './apk-installer'
+import {
+  getApkInstaller,
+  subscribeInstallChanges,
+  isApkInstallerError,
+  type DiscoveredAzcadeGame,
+  type InstallStage,
+} from './apk-installer'
 
 export const INSTALLED_GAMES_QUERY_KEY = ['installed-azcade-games'] as const
 
@@ -14,7 +21,44 @@ export function matchesInstalledGame(game: Pick<Game, 'id' | 'packageName'>, ent
   return false
 }
 
+const installedSubscriptions = new WeakMap<QueryClient, { count: number; dispose: () => void }>()
 export function useInstalledAzcadeGames() {
+  const cache = useQueryClient()
+  useEffect(() => {
+    let subscription = installedSubscriptions.get(cache)
+    if (!subscription) {
+      const refresh = () => {
+        void Promise.all([
+          cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }),
+          cache.invalidateQueries({ queryKey: ['library'] }),
+          cache.invalidateQueries({ queryKey: ['game'] }),
+        ])
+      }
+      const unsubscribe = subscribeInstallChanges(refresh)
+      const resume = AppState.addEventListener('change', (state) => {
+        if (state === 'active') refresh()
+      })
+      const removal = DeviceEventEmitter.addListener('AzcadePackagesChanged', refresh)
+      subscription = {
+        count: 0,
+        dispose: () => {
+          unsubscribe()
+          resume.remove()
+          removal.remove()
+        },
+      }
+      installedSubscriptions.set(cache, subscription)
+    }
+    subscription.count++
+    const current = subscription
+    return () => {
+      current.count--
+      if (!current.count) {
+        current.dispose()
+        installedSubscriptions.delete(cache)
+      }
+    }
+  }, [cache])
   return useQuery({
     queryKey: INSTALLED_GAMES_QUERY_KEY,
     queryFn: () => getApkInstaller().queryAzcadeGames(),
@@ -50,7 +94,7 @@ export function useGameInstall(
   }, [])
 
   const matched = installedGames.find((entry) => matchesInstalledGame(game, entry))
-  const installed = game.installed || Boolean(matched) || stage === 'installed'
+  const installed = Boolean(matched)
 
   const install = useCallback(async () => {
     if (inFlight.current) return

@@ -155,6 +155,18 @@ function applyPackageInstallerManifest(androidManifest) {
     })
   }
 
+  const receiver = application.receiver.find((entry) => entry?.$?.['android:name'] === INSTALL_RESULT_RECEIVER_NAME)
+  if (!Array.isArray(receiver['intent-filter'])) receiver['intent-filter'] = []
+  if (
+    !receiver['intent-filter'].some((filter) =>
+      filter.action?.some((action) => action?.$?.['android:name'] === 'android.intent.action.PACKAGE_REMOVED'),
+    )
+  ) {
+    receiver['intent-filter'].push({
+      action: [{ $: { 'android:name': 'android.intent.action.PACKAGE_REMOVED' } }],
+      data: [{ $: { 'android:scheme': 'package' } }],
+    })
+  }
   return androidManifest
 }
 

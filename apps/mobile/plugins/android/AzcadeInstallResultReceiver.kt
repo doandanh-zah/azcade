@@ -8,6 +8,13 @@ import android.os.Build
 
 class AzcadeInstallResultReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
+        if (intent.action == Intent.ACTION_PACKAGE_REMOVED) {
+            val name = intent.data?.schemeSpecificPart
+            if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false) && intent.getBooleanExtra(Intent.EXTRA_DATA_REMOVED, false) && !name.isNullOrBlank()) {
+                AzcadePackageInstallerModule.recordRemoval(context, name)
+            }
+            return
+        }
         val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)
         val sessionId = intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1)
         val packageName = intent.getStringExtra(PackageInstaller.EXTRA_PACKAGE_NAME)
@@ -22,6 +29,7 @@ class AzcadeInstallResultReceiver : BroadcastReceiver() {
                     return
                 } catch (error: Exception) {
                     AzcadePackageInstallerModule.completeSession(
+                        context = context,
                         sessionId = sessionId,
                         status = PackageInstaller.STATUS_FAILURE,
                         packageName = packageName,
@@ -33,6 +41,7 @@ class AzcadeInstallResultReceiver : BroadcastReceiver() {
         }
 
         AzcadePackageInstallerModule.completeSession(
+            context = context,
             sessionId = sessionId,
             status = status,
             packageName = packageName,
