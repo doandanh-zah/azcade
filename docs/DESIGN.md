@@ -40,8 +40,14 @@ Achievements uses real game and achievement data and the existing tracked-packag
 The five revised [onboarding frames](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3303-2)
 cover Welcome, Taste, Player pass, Verified and No SGT. The `/onboarding` route uses the existing MWA/SIWS
 flow and renders completion only from a real player response. Guests can enter the existing public Lobby directly.
-Taste is a presentation fixture pending a real preference provider. The first-run entry policy remains open:
-keep Lobby as the public entry, or approve a one-time Welcome trigger and its completion/reset rules.
+On a fresh install the entry resumes Welcome → Taste → Wallet from versioned local storage. Taste stores
+only supported preference IDs and does not claim live recommendations. Guests, Verified and No SGT users
+finish when they enter Lobby. Reopening a pending wallet result requires a current player response; without
+a live session, wallet connection is shown again. An explicit Lobby exit during an unavailable profile response leaves onboarding unfinished; it does not infer a verification outcome. Completion and preferences survive an app update and are
+independent of wallet sign-out. A failed completion save leaves the user on the current step to retry. Onboarding
+does not interrupt the result or Lobby with the legacy device-discovery prompt; an unset preference remains off
+until explicitly enabled in Settings. The design does not specify a dedicated Game Preferences entry in Settings;
+that placement and live recommendation mapping are still pending. For QA, run the Expo dev server with `EXPO_PUBLIC_INTERNAL_QA=1`, then select **Reset AZCADE onboarding** in the React Native developer menu. This clears only the onboarding record and reloads the app. Release builds have no reset route or control.
 Prototype copy about instant play, playtime and linked reviews does not appear as a production capability.
 
 ## Figma

@@ -10,9 +10,11 @@ import { spacing } from '@/theme'
 import { restoreDeviceGames, setDeviceGamesEnabled } from './device-games'
 import { DeviceGamesSheet } from './device-games-sheet'
 
+type EnterOptions = { deferDeviceConsent?: boolean }
+
 interface Session {
   signedIn: boolean
-  enter: (mode: 'create' | 'returning') => Promise<void>
+  enter: (mode: 'create' | 'returning', options?: EnterOptions) => Promise<void>
   disconnect: () => void
 }
 const SessionContext = createContext<Session | null>(null)
@@ -32,12 +34,12 @@ export function SessionProvider({ children }: PropsWithChildren) {
   const seekerWallet = useSeekerWallet()
   const signedIn = status !== 'out'
 
-  async function enter(mode: 'create' | 'returning') {
+  async function enter(mode: 'create' | 'returning', options?: EnterOptions) {
     const choice = await restoreDeviceGames()
     if (mode === 'create') {
       cache.setQueryData(['played-games'], [])
     }
-    setStatus(choice === null ? 'ask' : 'in')
+    setStatus(choice === null && !options?.deferDeviceConsent ? 'ask' : 'in')
   }
 
   async function choose(enabled: boolean) {
