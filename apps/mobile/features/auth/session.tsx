@@ -5,7 +5,7 @@ import { View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { TabBar, type TabKey } from '@/components/ui/chrome'
-import { setAuthToken } from '@/features/data/auth-token'
+import { getAuthSessionId, setAuthToken } from '@/features/data/auth-token'
 import { spacing } from '@/theme'
 import { restoreDeviceGames, setDeviceGamesEnabled } from './device-games'
 import { DeviceGamesSheet } from './device-games-sheet'
@@ -16,6 +16,7 @@ interface Session {
   signedIn: boolean
   enter: (mode: 'create' | 'returning', options?: EnterOptions) => Promise<void>
   disconnect: () => void
+  invalidate: (expectedSessionId: number) => void
 }
 const SessionContext = createContext<Session | null>(null)
 export function useSession() {
@@ -27,6 +28,22 @@ export function useSession() {
 export function useSignedIn() {
   return useContext(SessionContext)?.signedIn ?? false
 }
+
+export function useSessionInvalidation() {
+  return useContext(SessionContext)?.invalidate
+}
+
+const playerQueries = [
+  'player',
+  'onboarding-player',
+  'wallet',
+  'played-games',
+  'achievements',
+  'achievement-list',
+  'round-owner',
+  'round-notice',
+  'checkout-quote',
+]
 
 export function SessionProvider({ children }: PropsWithChildren) {
   const [status, setStatus] = useState<'out' | 'ask' | 'in'>('out')
@@ -48,6 +65,15 @@ export function SessionProvider({ children }: PropsWithChildren) {
     setStatus('in')
   }
 
+  function invalidate(expectedSessionId: number) {
+    if (getAuthSessionId() !== expectedSessionId) return
+    setAuthToken(null)
+    setStatus('out')
+    cache.removeQueries({
+      predicate: ({ queryKey }) => playerQueries.some((key) => queryKey[0] === key),
+    })
+  }
+
   function disconnect() {
     setAuthToken(null)
     void seekerWallet.disconnect?.().catch(() => undefined)
@@ -56,7 +82,7 @@ export function SessionProvider({ children }: PropsWithChildren) {
   }
 
   return (
-    <SessionContext.Provider value={{ signedIn, enter, disconnect }}>
+    <SessionContext.Provider value={{ signedIn, enter, disconnect, invalidate }}>
       {children}
       <LobbyTabs />
       {status === 'ask' && <DeviceGamesSheet onChoice={choose} />}

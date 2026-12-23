@@ -1,5 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getAuthSessionId, getAuthToken } from '@/features/data/auth-token'
+import { getClient } from '@/features/data/client'
+import { isClientError } from '@/features/data/client-error'
 import type { Game } from '@/features/data/types'
 import { getApkInstaller, isApkInstallerError, type DiscoveredAzcadeGame, type InstallStage } from './apk-installer'
 
@@ -19,23 +22,78 @@ export function useInstalledAzcadeGames() {
   })
 }
 
-export function useGameInstall(game: Game) {
+export function useGameInstall(
+  game: Game,
+  signedIn: boolean,
+  walletAddress?: string,
+  invalidateSession?: (expectedSessionId: number) => void,
+) {
   const cache = useQueryClient()
+  const walletRef = useRef(walletAddress)
+  const inFlight = useRef(false)
+  const mounted = useRef(false)
+  const [checkingSession, setCheckingSession] = useState(false)
+  const [needsSignIn, setNeedsSignIn] = useState(false)
   const [stage, setStage] = useState<InstallStage>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const { data: installedGames = [] } = useInstalledAzcadeGames()
+
+  useEffect(() => {
+    walletRef.current = walletAddress
+  }, [walletAddress])
+
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
 
   const matched = installedGames.find((entry) => matchesInstalledGame(game, entry))
   const installed = game.installed || Boolean(matched) || stage === 'installed'
 
   const install = useCallback(async () => {
+    if (inFlight.current) return
     setErrorMessage(null)
+    const sessionId = getAuthSessionId()
+    const token = getAuthToken()
+    const wallet = walletRef.current
+    function requestSignIn() {
+      setStage('idle')
+      setNeedsSignIn(true)
+    }
+
+    if (!signedIn || !token) {
+      requestSignIn()
+      return
+    }
+
+    const sameSession = () => getAuthSessionId() === sessionId && getAuthToken() === token
+    inFlight.current = true
+    setCheckingSession(true)
     try {
+      // Public catalog delivery still uses its existing contract. Revalidate the
+      // current Lobby session immediately before calling the device installer.
+      const player = await getClient().getPlayer()
+      if (!mounted.current) return
+      if (!sameSession() || wallet !== walletRef.current) {
+        setStage('error')
+        setErrorMessage('Could not install this game. Try again.')
+        return
+      }
+      if (wallet && player.wallet !== wallet) {
+        invalidateSession?.(sessionId)
+        requestSignIn()
+        return
+      }
+      setCheckingSession(false)
       await getApkInstaller().downloadAndInstall({
         slug: game.id,
         packageName: game.packageName,
         publishedRevisionId: game.publishedRevisionId,
-        onStage: setStage,
+        onStage: (next) => {
+          if (mounted.current) setStage(next)
+        },
       })
       await Promise.all([
         cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }),
@@ -43,6 +101,17 @@ export function useGameInstall(game: Game) {
         cache.invalidateQueries({ queryKey: ['game', game.id] }),
       ])
     } catch (error) {
+      if (!mounted.current) return
+      if (!sameSession() || wallet !== walletRef.current) {
+        setStage('error')
+        setErrorMessage('Could not install this game. Try again.')
+        return
+      }
+      if (isClientError(error) && (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN')) {
+        invalidateSession?.(sessionId)
+        requestSignIn()
+        return
+      }
       if (isApkInstallerError(error) && error.code === 'INSTALL_PERMISSION_REQUIRED') {
         setStage('permissionRequired')
         setErrorMessage(null)
@@ -50,8 +119,11 @@ export function useGameInstall(game: Game) {
       }
       setStage('error')
       setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
+    } finally {
+      inFlight.current = false
+      if (mounted.current) setCheckingSession(false)
     }
-  }, [cache, game.id, game.packageName, game.publishedRevisionId])
+  }, [cache, game.id, game.packageName, game.publishedRevisionId, signedIn, invalidateSession])
 
   const openInstallPermissionSettings = useCallback(async () => {
     return getApkInstaller().openInstallPermissionSettings()
@@ -70,6 +142,9 @@ export function useGameInstall(game: Game) {
 
   return {
     stage,
+    checkingSession,
+    needsSignIn,
+    dismissSignIn: () => setNeedsSignIn(false),
     installed,
     errorMessage,
     install,

@@ -6,10 +6,13 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
 import { LeanAction, lean } from '@/components/ui/lean'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
+import { useSessionInvalidation, useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
 import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
+import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { displayAmount } from '@/features/profile/purchase'
 import { GameMedia } from '@/features/store/game-detail-media'
@@ -56,11 +59,17 @@ function BackButton() {
 
 export function GameDetail({ game, presentation }: { game: Game; presentation?: GamePresentation }) {
   const portrait = presentation?.layout === 'portrait'
-  const installer = useGameInstall(game)
+  const signedIn = useSignedIn()
+  const { account } = useSeekerWallet()
+  const invalidateSession = useSessionInvalidation()
+  const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
   const pending =
-    installer.stage === 'downloading' || installer.stage === 'verifying' || installer.stage === 'installing'
+    installer.checkingSession ||
+    installer.stage === 'downloading' ||
+    installer.stage === 'verifying' ||
+    installer.stage === 'installing'
   const label =
     installer.stage === 'downloading'
       ? 'Downloading…'
@@ -178,6 +187,9 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
           </Pressable>
         </View>
       </View>
+      {installer.needsSignIn && (
+        <InstallSignIn onClose={installer.dismissSignIn} onAuthenticated={installer.dismissSignIn} />
+      )}
       <InstallPermissionSheet
         visible={!suppliedAction && installer.stage === 'permissionRequired'}
         gameName={game.name}
