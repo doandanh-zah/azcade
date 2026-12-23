@@ -70,7 +70,8 @@ function LobbyTabs() {
   const { bottom } = useSafeAreaInsets()
   const active = LOBBY_TABS.find((key) => '/' + key === pathname)
   // Revised root screens render their Figma tabs. Other routes retain their navigation.
-  if (pathname === '/' || pathname === '/home' || pathname === '/library' || !active) return null
+  if (pathname === '/' || pathname === '/home' || pathname === '/library' || pathname === '/profile' || !active)
+    return null
   function select(tab: TabKey) {
     const path = '/' + tab
     if (tab !== active && routes?.some((route) => route.href === path)) router.replace(path as Href)

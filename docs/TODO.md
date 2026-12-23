@@ -19,6 +19,8 @@
 | M1-FE-04 | FE | P0 | DONE | M1-BE-03, M1-BE-04 | Mobile Lobby Lean v1: noi MWA + SIWS + SGT that, go 100% mock & `app/dev/*`, an Canvas/Purchase | Lobby visual refresh #440/#445 covers revised new, returning and offline frames. #443 updates Discover and Search to the revised frames; #447 adds the revised Library layouts and real local Open; update/progress fixtures are isolated until live data is available. #441 prepares revised Game Detail states with exact media control and medal assets; optional providers remain gated. Device visual acceptance waits for the connected-screen batch. Seeker real MWA/SIWS session and SGT verified: challenge 200 v28, verify/me 200 v29; live Store browsing passed, real AZC balance 0; mock removal tests passed |
 | M1-FE-05 | FE | P0 | DONE | M1-FE-04 | Tai APK tu R2, verify SHA-256, cai qua `PackageInstaller` callback & query `com.azcade.GAME` | PR #421: Seeker R2 download 200 v34, installed SHA-256 matches R2, installer com.azcade.lobby, callback Install to Open; Lobby View game / Open cold-launched Chill Night UnityPlayerGameActivity and main menu. cd7b450 arm64 APK installed-r, matching V2 signer; scoped com.azcade.GAME query/plugin audit passed (24 focused tests) |
 
+- #448: redesigned Profile/settings, Achievements and Sign in frames; preserve live MWA/SIWS/guest behavior. Provider-backed profile activity and Seeker visual acceptance remain separate.
+
 ## Phase 2: Unity SDK v1, Season 0 `$AZC` (Postgres) & Checkout 90/10
 
 | Task ID | Team | Priority | Status | Dependencies | Task | Notes / PR |
