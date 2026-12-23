@@ -1,6 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useCallback, useState } from 'react'
-import { getAuthToken } from '@/features/data/auth-token'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { getAuthSessionId, getAuthToken, setAuthToken } from '@/features/data/auth-token'
+import { getClient } from '@/features/data/client'
+import { isClientError } from '@/features/data/client-error'
 import type { Game } from '@/features/data/types'
 import { getApkInstaller, isApkInstallerError, type DiscoveredAzcadeGame, type InstallStage } from './apk-installer'
 
@@ -20,25 +22,57 @@ export function useInstalledAzcadeGames() {
   })
 }
 
-export function useGameInstall(game: Game, signedIn: boolean) {
+export function useGameInstall(game: Game, signedIn: boolean, walletAddress?: string) {
   const cache = useQueryClient()
+  const walletRef = useRef(walletAddress)
+  const inFlight = useRef(false)
+  const [checkingSession, setCheckingSession] = useState(false)
   const [needsSignIn, setNeedsSignIn] = useState(false)
   const [stage, setStage] = useState<InstallStage>('idle')
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const { data: installedGames = [] } = useInstalledAzcadeGames()
 
+  useEffect(() => {
+    walletRef.current = walletAddress
+  }, [walletAddress])
+
   const matched = installedGames.find((entry) => matchesInstalledGame(game, entry))
   const installed = game.installed || Boolean(matched) || stage === 'installed'
 
   const install = useCallback(async () => {
+    if (inFlight.current) return
     setErrorMessage(null)
-    if (!signedIn || !getAuthToken()) {
+    const sessionId = getAuthSessionId()
+    const token = getAuthToken()
+    const wallet = walletRef.current
+    function requestSignIn() {
       setStage('idle')
       setNeedsSignIn(true)
+    }
+
+    if (!signedIn || !token) {
+      requestSignIn()
       return
     }
 
+    const sameSession = () => getAuthSessionId() === sessionId && getAuthToken() === token
+    inFlight.current = true
+    setCheckingSession(true)
     try {
+      // Public catalog delivery still uses its existing contract. Revalidate the
+      // current Lobby session immediately before calling the device installer.
+      const player = await getClient().getPlayer()
+      if (!sameSession() || wallet !== walletRef.current) {
+        setStage('error')
+        setErrorMessage('Could not install this game. Try again.')
+        return
+      }
+      if (wallet && player.wallet !== wallet) {
+        setAuthToken(null)
+        requestSignIn()
+        return
+      }
+      setCheckingSession(false)
       await getApkInstaller().downloadAndInstall({
         slug: game.id,
         packageName: game.packageName,
@@ -51,6 +85,16 @@ export function useGameInstall(game: Game, signedIn: boolean) {
         cache.invalidateQueries({ queryKey: ['game', game.id] }),
       ])
     } catch (error) {
+      if (!sameSession() || wallet !== walletRef.current) {
+        setStage('error')
+        setErrorMessage('Could not install this game. Try again.')
+        return
+      }
+      if (isClientError(error) && (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN')) {
+        setAuthToken(null)
+        requestSignIn()
+        return
+      }
       if (isApkInstallerError(error) && error.code === 'INSTALL_PERMISSION_REQUIRED') {
         setStage('permissionRequired')
         setErrorMessage(null)
@@ -58,6 +102,9 @@ export function useGameInstall(game: Game, signedIn: boolean) {
       }
       setStage('error')
       setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
+    } finally {
+      inFlight.current = false
+      setCheckingSession(false)
     }
   }, [cache, game.id, game.packageName, game.publishedRevisionId, signedIn])
 
@@ -78,6 +125,7 @@ export function useGameInstall(game: Game, signedIn: boolean) {
 
   return {
     stage,
+    checkingSession,
     needsSignIn,
     dismissSignIn: () => setNeedsSignIn(false),
     installed,

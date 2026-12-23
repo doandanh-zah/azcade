@@ -1,6 +1,7 @@
 import { Image } from 'expo-image'
 import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
 import { useSignedIn } from '@/features/auth/session'
 import { TBD, type Category, type Game } from '@/features/data/types'
@@ -272,7 +273,8 @@ export function BrowseGame({
   presentation?: SearchResultPresentation
 }) {
   const signedIn = useSignedIn()
-  const installer = useGameInstall(game, signedIn)
+  const { account } = useSeekerWallet()
+  const installer = useGameInstall(game, signedIn, account?.address)
   const [launchError, setLaunchError] = useState(false)
   const openDetail = openGame(game)
   const cover = imageSource(game.keyArt ?? game.screenshots[0])
@@ -286,7 +288,7 @@ export function BrowseGame({
           : undefined
   const installing = !installer.installed && (game.price.kind === 'free' || game.owned)
   const action = pendingAction ?? (installer.installed ? 'Open' : installing ? 'Install' : 'View')
-  const busy = !!pendingAction
+  const busy = installer.checkingSession || !!pendingAction
 
   const press = async () => {
     setLaunchError(false)

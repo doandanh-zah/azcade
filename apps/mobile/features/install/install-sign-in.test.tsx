@@ -5,8 +5,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { GameDetail } from '@/app/game'
 import { SessionProvider } from '@/features/auth/session'
 import { setAuthApiClient, type AuthApiClient } from '@/features/auth/sign-in'
-import { setAuthToken } from '@/features/data/auth-token'
+import { getAuthToken, setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
+import { ClientError } from '@/features/data/client-error'
 import type { Player } from '@/features/data/types'
 import { BrowseGame } from '@/features/store/browse-ui'
 import { ApkInstallerError, getApkInstaller } from './apk-installer'
@@ -20,6 +21,7 @@ vi.mock('expo-router', () => ({
 }))
 vi.mock('@/components/seeker-wallet-provider', () => ({
   useSeekerWallet: () => ({
+    account: { address: selectedWallet, label: 'Fixture wallet' },
     connect: walletConnect,
     signMessages: async () => new Uint8Array(64).fill(1),
     disconnect: async () => undefined,
@@ -55,13 +57,17 @@ const player: Player = {
 }
 let auth: AuthApiClient
 
+let checkPlayer: () => Promise<Player>
+
 beforeEach(async () => {
-  setClient(
-    createApiClient({
+  checkPlayer = vi.fn(async () => player)
+  setClient({
+    ...createApiClient({
       apiBaseUrl: DEFAULT_API_BASE,
       fetch: vi.fn<typeof fetch>(async () => new Response(JSON.stringify([gameRow]))),
     }),
-  )
+    getPlayer: () => checkPlayer(),
+  })
   auth = {
     requestChallenge: vi.fn(async (wallet) => ({
       message: `Sign in ${wallet}`,
@@ -147,9 +153,11 @@ it.each([
   if (consent) await fireEvent.press(consent)
   await fireEvent.press(screen.getByRole('button', { name: label }))
   await waitFor(() => expect(download).toHaveBeenCalledTimes(1))
+  expect(checkPlayer).toHaveBeenCalledTimes(1)
   expect(download).toHaveBeenCalledWith(expect.objectContaining({ slug: gameRow.id }))
   await fireEvent.press(await screen.findByRole('button', { name: 'I enabled it, continue' }))
-  expect(download).toHaveBeenCalledTimes(2)
+  await waitFor(() => expect(download).toHaveBeenCalledTimes(2))
+  expect(checkPlayer).toHaveBeenCalledTimes(2)
 })
 
 it('keeps installed Open available from Search for guests', async () => {
@@ -160,4 +168,69 @@ it('keeps installed Open available from Search for guests', async () => {
   expect(open).toHaveBeenCalledWith('invalid.example.game')
   expect(screen.queryByTestId('install-sign-in-modal')).toBeNull()
   expect(download).not.toHaveBeenCalled()
+})
+
+it('does not trust a provisional bearer before the sign-in session has entered', async () => {
+  setAuthToken('provisional-session')
+  const download = vi.spyOn(getApkInstaller(), 'downloadAndInstall')
+  const screen = await renderEntry('detail')
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(screen.getByTestId('install-sign-in-modal')).toBeTruthy()
+  expect(checkPlayer).not.toHaveBeenCalled()
+  expect(download).not.toHaveBeenCalled()
+})
+
+async function signedInDetail() {
+  const screen = await renderEntry('detail')
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  await waitFor(() => expect(screen.queryByTestId('install-sign-in-modal')).toBeNull())
+  const consent = screen.queryByRole('button', { name: 'Not now' })
+  if (consent) await fireEvent.press(consent)
+  return screen
+}
+
+it.each(['expired', 'wallet mismatch'])('reopens screen 23 without download for an %s session', async (reason) => {
+  const download = vi.spyOn(getApkInstaller(), 'downloadAndInstall')
+  const screen = await signedInDetail()
+  checkPlayer = vi.fn(async () => {
+    if (reason === 'expired') throw new ClientError('UNAUTHORIZED', 'Session expired')
+    return { ...player, wallet: 'AnotherWa11et1111111111111111111111111111111' }
+  })
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(await screen.findByTestId('install-sign-in-modal')).toBeTruthy()
+  expect(getAuthToken()).toBeNull()
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('blocks download when the bearer changes during the authoritative session check', async () => {
+  const download = vi.spyOn(getApkInstaller(), 'downloadAndInstall')
+  const screen = await signedInDetail()
+  checkPlayer = vi.fn(async () => {
+    setAuthToken('newer-session')
+    return player
+  })
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(await screen.findByText('Could not install this game. Try again.')).toBeTruthy()
+  expect(getAuthToken()).toBe('newer-session')
+  expect(download).not.toHaveBeenCalled()
+})
+
+it('revalidates before permission continuation and leaves the APK untouched if the session just expired', async () => {
+  const download = vi
+    .spyOn(getApkInstaller(), 'downloadAndInstall')
+    .mockRejectedValue(new ApkInstallerError('INSTALL_PERMISSION_REQUIRED', 'Confirm permission'))
+  const screen = await signedInDetail()
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  const continueButton = await screen.findByRole('button', { name: 'I enabled it, continue' })
+  expect(download).toHaveBeenCalledTimes(1)
+
+  checkPlayer = vi.fn(async () => {
+    throw new ClientError('UNAUTHORIZED', 'Session expired')
+  })
+  await fireEvent.press(continueButton)
+  expect(await screen.findByTestId('install-sign-in-modal')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'I enabled it, continue' })).toBeNull()
+  expect(download).toHaveBeenCalledTimes(1)
 })

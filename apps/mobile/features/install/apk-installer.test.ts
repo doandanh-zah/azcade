@@ -66,6 +66,23 @@ function makeCatalogGame(id = 'comet-courier', name = 'Comet Courier'): CatalogG
   }
 }
 
+/** The install path verifies this already authenticated player before reaching APK delivery. */
+function authenticatedApi(fetchMock: typeof fetch) {
+  return {
+    ...createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }),
+    getPlayer: async () => ({
+      wallet: 'InstalledFixtureWa11et111111111111111111111',
+      sgtMint: null,
+      seekerVerified: false,
+      displayName: 'Player',
+      paint: { balance: 0, earnedToday: 0, dailyCap: 100 },
+      rank: null,
+      pixelsSprayed: 0,
+      hasSeasonPass: false,
+    }),
+  }
+}
+
 const routeParams = vi.hoisted(() => ({ slug: 'comet-courier' }))
 vi.mock('@/features/auth/session', () => ({ useSignedIn: () => true }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
@@ -486,7 +503,7 @@ describe('createApkInstaller', () => {
       },
     })
     setApkInstaller(installer)
-    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    setClient(authenticatedApi(fetchMock))
 
     const cache = new QueryClient()
     const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))
@@ -625,7 +642,7 @@ describe('createApkInstaller', () => {
       },
     })
     setApkInstaller(installer)
-    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+    setClient(authenticatedApi(fetchMock))
 
     const cache = new QueryClient()
     const gameScreen = await render(createElement(QueryClientProvider, { client: cache }, createElement(GameRoute)))

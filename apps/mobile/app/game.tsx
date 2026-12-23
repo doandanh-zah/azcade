@@ -6,6 +6,7 @@ import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 're
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
 import { LeanAction, lean } from '@/components/ui/lean'
+import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
 import { useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
@@ -59,11 +60,15 @@ function BackButton() {
 export function GameDetail({ game, presentation }: { game: Game; presentation?: GamePresentation }) {
   const portrait = presentation?.layout === 'portrait'
   const signedIn = useSignedIn()
-  const installer = useGameInstall(game, signedIn)
+  const { account } = useSeekerWallet()
+  const installer = useGameInstall(game, signedIn, account?.address)
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
   const pending =
-    installer.stage === 'downloading' || installer.stage === 'verifying' || installer.stage === 'installing'
+    installer.checkingSession ||
+    installer.stage === 'downloading' ||
+    installer.stage === 'verifying' ||
+    installer.stage === 'installing'
   const label =
     installer.stage === 'downloading'
       ? 'Downloading…'
