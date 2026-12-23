@@ -9,6 +9,7 @@ import {
 } from './storage'
 
 afterEach(async () => {
+  vi.restoreAllMocks()
   vi.unstubAllGlobals()
   await AsyncStorage.clear()
 })
@@ -48,4 +49,13 @@ it('allows reset only in development and removes no unrelated preference', async
   expect(await resetOnboardingForQA()).toBe(true)
   expect((await readOnboarding()).stage).toBe('welcome')
   expect(await AsyncStorage.getItem('unrelated-setting')).toBe('keep')
+})
+
+it('orders the dev reset with existing and subsequent saves', async () => {
+  vi.stubGlobal('__DEV__', true)
+  const before = saveOnboarding({ version: 1, stage: 'complete', preferences: ['puzzles'] })
+  const resetting = resetOnboardingForQA()
+  const after = saveOnboarding({ version: 1, stage: 'taste', preferences: ['tactics'] })
+  await Promise.all([before, resetting, after])
+  expect(await readOnboarding()).toEqual({ version: 1, stage: 'taste', preferences: ['tactics'] })
 })

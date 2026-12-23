@@ -30,6 +30,7 @@ afterEach(async () => {
   await cleanup()
   await AsyncStorage.clear()
   session.signedIn = false
+  vi.restoreAllMocks()
   vi.resetAllMocks()
 })
 
@@ -124,6 +125,20 @@ it.each([false, true])('uses onboarding only when the entry record is incomplete
   if (complete) await saveOnboarding({ version: 1, stage: 'complete', preferences: ['puzzles'] })
   await render(<Entry />)
   await waitFor(() => expect(replace).toHaveBeenCalledWith(complete ? '/home' : '/onboarding'))
+})
+
+it('keeps the current stage and lets the guest retry a failed completion save', async () => {
+  await saveOnboarding({ version: 1, stage: 'pass', preferences: ['puzzles'] })
+  const screen = await route()
+  const guest = await screen.findByRole('button', { name: 'Browse as guest' })
+  vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('Storage unavailable'))
+  await fireEvent.press(guest)
+  expect(await screen.findByText('Could not save your progress. Try again.')).toBeTruthy()
+  expect(replace).not.toHaveBeenCalled()
+  expect((await readOnboarding()).stage).toBe('pass')
+  await fireEvent.press(screen.getByRole('button', { name: 'Browse as guest' }))
+  await waitFor(() => expect(replace).toHaveBeenCalledWith('/home'))
+  expect(await readOnboarding()).toEqual({ version: 1, stage: 'complete', preferences: ['puzzles'] })
 })
 
 it('keeps Taste selection local to the supplied presentation fixture', async () => {

@@ -9,6 +9,7 @@ import {
 
 export function useOnboarding() {
   const [record, setRecord] = useState<OnboardingRecord>()
+  const completionPending = useRef(false)
   const latest = useRef<OnboardingRecord | undefined>(undefined)
 
   useEffect(() => {
@@ -23,17 +24,30 @@ export function useOnboarding() {
     }
   }, [])
 
-  const transition = (stage: OnboardingStage, preferences?: string[]) => {
+  const transition = async (stage: OnboardingStage, preferences?: string[]): Promise<boolean> => {
     const previous = latest.current
-    if (!previous || previous.stage === 'complete') return Promise.resolve()
+    if (!previous || previous.stage === 'complete' || completionPending.current) return false
     const next: OnboardingRecord = {
       ...previous,
       stage,
       preferences: preferences ? sanitizePreferences(preferences) : previous.preferences,
     }
-    latest.current = next
-    if (stage !== 'complete') setRecord(next)
-    return saveOnboarding(next).catch(() => undefined)
+    if (stage !== 'complete') {
+      latest.current = next
+      setRecord(next)
+    } else {
+      completionPending.current = true
+    }
+
+    try {
+      await saveOnboarding(next)
+      if (stage === 'complete') latest.current = next
+      return true
+    } catch {
+      return false
+    } finally {
+      if (stage === 'complete') completionPending.current = false
+    }
   }
 
   return { record, transition }

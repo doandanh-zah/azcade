@@ -6,6 +6,8 @@ import Home from '@/app/home'
 import Library from '@/app/library'
 import Entry from '@/app/index'
 import Profile from '@/app/profile'
+import Onboarding from '@/app/onboarding'
+import { ONBOARDING_STORAGE_KEY, readOnboarding } from '@/features/onboarding/storage'
 import { getAuthToken, setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { ClientError } from '@/features/data/client-error'
@@ -171,6 +173,30 @@ it('uses only the revised navigation on Library while keeping its own source sel
   expect(screen.queryByRole('tab', { name: 'Rewards' })).toBeNull()
   await fireEvent.press(screen.getByRole('tab', { name: 'Discover' }))
   expect(replace).toHaveBeenLastCalledWith('/categories')
+})
+
+it('reaches onboarding Verified and Lobby without asking for device opt-in', async () => {
+  pathname.current = '/onboarding'
+  await AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify({ version: 1, stage: 'pass', preferences: [] }))
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionProvider>
+        <Onboarding />
+      </SessionProvider>
+    </QueryClientProvider>,
+  )
+  await fireEvent.press(await screen.findByRole('button', { name: 'Connect wallet' }))
+  await fireEvent.press(screen.getAllByRole('button', { name: 'Connect wallet' }).at(-1)!)
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
+  expect(await screen.findByText('You’re all set')).toBeTruthy()
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Go to the Lobby' }))
+  expect(replace).toHaveBeenLastCalledWith('/home')
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
+  expect((await readOnboarding()).stage).toBe('complete')
+  expect((await getClient().deviceGames.list()).enabled).toBe(false)
+  expect(await AsyncStorage.getItem('azcade.deviceGames.enabled')).toBeNull()
 })
 
 it.each(['Allow', 'Not now'])(

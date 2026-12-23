@@ -52,20 +52,23 @@ export async function readOnboarding(): Promise<OnboardingRecord> {
 }
 
 let pendingWrite = Promise.resolve()
+function enqueueWrite(operation: () => Promise<void>): Promise<void> {
+  const write = pendingWrite.then(operation)
+  pendingWrite = write.catch(() => undefined)
+  return write
+}
+
 export function saveOnboarding(record: OnboardingRecord): Promise<void> {
   const clean: OnboardingRecord = {
     version: 1,
     stage: record.stage,
     preferences: sanitizePreferences(record.preferences),
   }
-  const write = pendingWrite.then(() => AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(clean)))
-  pendingWrite = write.catch(() => undefined)
-  return write
+  return enqueueWrite(() => AsyncStorage.setItem(ONBOARDING_STORAGE_KEY, JSON.stringify(clean)))
 }
 
 export async function resetOnboardingForQA(): Promise<boolean> {
   if (typeof __DEV__ === 'undefined' || !__DEV__) return false
-  await pendingWrite
-  await AsyncStorage.removeItem(ONBOARDING_STORAGE_KEY)
+  await enqueueWrite(() => AsyncStorage.removeItem(ONBOARDING_STORAGE_KEY))
   return true
 }

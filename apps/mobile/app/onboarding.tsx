@@ -15,6 +15,8 @@ export default function Onboarding() {
   const { record, transition } = useOnboarding()
   const [signIn, setSignIn] = useState(false)
   const dismissBlocked = useRef(false)
+  const isCompleting = useRef(false)
+  const [completionFailed, setCompletionFailed] = useState(false)
   const checkProfile = signedIn && record !== undefined && ['pass', 'result'].includes(record.stage)
   const player = useQuery({
     queryKey: ['onboarding-player', getAuthSessionId()],
@@ -25,8 +27,12 @@ export default function Onboarding() {
   })
   const openLobby = () => router.replace('/home')
   const complete = async () => {
-    await transition('complete')
-    openLobby()
+    if (isCompleting.current) return
+    isCompleting.current = true
+    setCompletionFailed(false)
+    if (await transition('complete')) openLobby()
+    else setCompletionFailed(true)
+    isCompleting.current = false
   }
   const connect = () => setSignIn(true)
   const openTaste = () => void transition('taste')
@@ -42,6 +48,7 @@ export default function Onboarding() {
     }
     return (
       <OnboardingScreen
+        completionFailed={completionFailed}
         screen={{
           kind: player.data.seekerVerified ? 'verified' : 'guest',
           address: player.data.wallet,
@@ -69,17 +76,23 @@ export default function Onboarding() {
           }}
         />
       ) : (
-        <OnboardingScreen screen={{ kind: 'pass', connect, guest: () => void complete() }} />
+        <OnboardingScreen
+          completionFailed={completionFailed}
+          screen={{ kind: 'pass', connect, guest: () => void complete() }}
+        />
       )}
       {signIn && !signedIn && (
         <Modal visible animationType="slide" onRequestClose={close}>
           <SignIn
             enter={async (mode) => {
-              await enter(mode)
+              await enter(mode, { deferDeviceConsent: true })
               await transition('result')
               setSignIn(false)
             }}
-            onBrowse={() => void complete()}
+            onBrowse={() => {
+              setSignIn(false)
+              void complete()
+            }}
             onDismissBlockedChange={(blocked) => {
               dismissBlocked.current = blocked
             }}

@@ -188,7 +188,9 @@ function PlayerPass({
 
 function WalletStage({
   screen,
+  completionFailed,
 }: {
+  completionFailed?: boolean
   screen: Extract<Screen, { kind: 'pass' | 'verified' | 'guest' | 'profileUnavailable' }>
 }) {
   const { kind } = screen
@@ -228,6 +230,16 @@ function WalletStage({
         />
       </View>
       <View style={styles.passActions}>
+        {completionFailed && (
+          <Text
+            variant="mobileLobby.profileMeta"
+            color={palette.profileHint}
+            accessibilityRole="alert"
+            accessibilityLiveRegion="polite"
+          >
+            Could not save your progress. Try again.
+          </Text>
+        )}
         {screen.kind === 'pass' ? (
           <>
             <Button label="Connect wallet" onPress={screen.connect} />
@@ -252,7 +264,7 @@ function WalletStage({
   )
 }
 
-export function OnboardingScreen({ screen }: { screen: Screen }) {
+export function OnboardingScreen({ screen, completionFailed }: { screen: Screen; completionFailed?: boolean }) {
   const welcome = screen.kind === 'welcome'
   return (
     <View style={styles.page}>
@@ -283,7 +295,7 @@ export function OnboardingScreen({ screen }: { screen: Screen }) {
           ) : screen.kind === 'taste' ? (
             <Taste taste={screen.taste} />
           ) : (
-            <WalletStage screen={screen} />
+            <WalletStage screen={screen} completionFailed={completionFailed} />
           )}
         </ScrollView>
       </SafeAreaView>
