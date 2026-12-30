@@ -55,7 +55,7 @@ function Button({
       onPress={onPress}
       style={[styles.button, secondary && styles.secondary, disabled && styles.disabled]}
     >
-      <Text variant="ui.title" color={secondary ? tone.text : tone.background}>
+      <Text variant="ui.title" color={tone.text}>
         {label}
       </Text>
     </Pressable>
@@ -118,7 +118,7 @@ function Taste({ taste }: { taste: TastePreview }) {
             >
               <Image source={art} contentFit="cover" style={[styles.tasteArt, wide && styles.wideTasteArt]} />
               <View style={[styles.check, active && styles.checkSelected]}>
-                {active && <Icon name="check" color={palette.ink} size={metrics.icon.sm} />}
+                {active && <Icon name="check" color={tone.text} size={metrics.icon.sm} />}
               </View>
               <Text variant="ui.pill" color={active ? palette.ink : tone.text} style={styles.choiceTitle}>
                 {label}
@@ -249,7 +249,7 @@ function WalletStage({
           <>
             {screen.kind === 'guest' && (
               <View style={styles.notice}>
-                <Image source={verifiedMark} contentFit="contain" style={styles.noticeMark} />
+                <Image source={verifiedMark} tintColor={tone.text} contentFit="contain" style={styles.noticeMark} />
                 <View style={styles.noticeCopy}>
                   <Text variant="ui.bodyStrong">Rewards unavailable</Text>
                   <Text variant="ui.caption">This wallet isn’t verified for rewards.</Text>
@@ -278,7 +278,13 @@ export function OnboardingScreen({ screen, completionFailed }: { screen: Screen;
         <ScrollView contentContainerStyle={[styles.body, welcome && styles.welcomeBody]}>
           {screen.kind === 'welcome' ? (
             <>
-              <Image source={wordmark} contentFit="contain" accessibilityLabel="AZCADE" style={styles.logo} />
+              <Image
+                source={wordmark}
+                tintColor={tone.text}
+                contentFit="contain"
+                accessibilityLabel="AZCADE"
+                style={styles.logo}
+              />
               <Text variant="mobileLobby.profileWelcome" accessibilityRole="header">
                 Indie games for your Seeker.
               </Text>

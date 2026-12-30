@@ -25,7 +25,7 @@ export function GameActionBar({ caption, action }: { caption: string; action: De
         onPress={action.onPress}
         style={styles.action}
       >
-        <Text variant="mobileLobby.gameAction" color={colors.mobileLean.background}>
+        <Text variant="mobileLobby.gameAction" color={colors.mobileLean.text}>
           {action.busyLabel ?? action.label}
         </Text>
       </Pressable>
@@ -58,7 +58,7 @@ export function RelatedGameRow({ game }: { game: RelatedGamePresentation }) {
             {game.name}
           </Text>
           {game.notice ? (
-            <Text variant="ui.caption" color={colors.mobileLean.accent}>
+            <Text variant="ui.caption" color={colors.mobileLean.text}>
               {game.notice}
             </Text>
           ) : (
@@ -76,10 +76,7 @@ export function RelatedGameRow({ game }: { game: RelatedGamePresentation }) {
         onPress={game.action.onPress}
         style={[styles.smallAction, game.action.label !== 'Open' && styles.secondary]}
       >
-        <Text
-          variant="ui.caption"
-          color={game.action.label === 'Open' ? colors.mobileLean.background : colors.mobileLean.accent}
-        >
+        <Text variant="ui.caption" color={colors.mobileLean.text}>
           {game.action.label}
         </Text>
       </Pressable>

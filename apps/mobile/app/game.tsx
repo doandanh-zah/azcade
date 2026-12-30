@@ -181,7 +181,7 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
             }
             style={styles.primary}
           >
-            <Text variant="mobileLobby.gameAction" color={lean.background}>
+            <Text variant="mobileLobby.gameAction" color={lean.text}>
               {visibleLabel}
             </Text>
           </Pressable>

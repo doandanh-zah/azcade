@@ -155,7 +155,7 @@ function LocalTiles({ rows, offline, launch }: { rows: LocalGame[]; offline: boo
               </Text>
               {packageName && !offline && (
                 <View style={styles.tileAction}>
-                  <Image source={play} contentFit="contain" style={styles.tilePlay} />
+                  <Image source={play} tintColor={tone.text} contentFit="contain" style={styles.tilePlay} />
                 </View>
               )}
             </View>
@@ -195,7 +195,7 @@ function Featured({
         {preview && (
           <View pointerEvents="none" style={styles.previewPosition}>
             <View style={styles.previewCircle}>
-              <Image source={previewIcon} style={styles.previewIcon} contentFit="contain" />
+              <Image source={previewIcon} tintColor={tone.text} style={styles.previewIcon} contentFit="contain" />
             </View>
           </View>
         )}
@@ -216,7 +216,7 @@ function Featured({
           {action && (
             <Pressable style={styles.heroHit} accessibilityRole="button" onPress={action.run}>
               <View style={styles.featureAction}>
-                <Text variant="mobileLobby.cardAction" color={lobby.ink}>
+                <Text variant="mobileLobby.cardAction" color={tone.text}>
                   {action.label}
                 </Text>
               </View>
@@ -225,7 +225,7 @@ function Featured({
           {preview && (
             <Pressable style={styles.heroHit} accessibilityRole="button" onPress={preview.watch}>
               <View style={styles.watch}>
-                <Image source={watchIcon} style={styles.watchIcon} contentFit="contain" />
+                <Image source={watchIcon} tintColor={tone.text} style={styles.watchIcon} contentFit="contain" />
                 <Text variant="mobileLobby.watch">{preview.label}</Text>
               </View>
             </Pressable>
@@ -289,7 +289,7 @@ function StudioStory({ story }: { story: NonNullable<LobbyPresentation['story']>
             <Text variant="ui.body" color={tone.primary}>
               See the game
             </Text>
-            <Image source={storyArrow} style={styles.storyArrow} contentFit="contain" />
+            <Image source={storyArrow} tintColor={tone.text} style={styles.storyArrow} contentFit="contain" />
           </View>
         </View>
       </Pressable>
@@ -320,10 +320,24 @@ export function LobbyScreen({
       <ScrollView
         contentContainerStyle={styles.scroll}
         keyboardShouldPersistTaps="handled"
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} />}
+        refreshControl={
+          <RefreshControl
+            colors={[tone.accent]}
+            progressBackgroundColor={tone.background}
+            tintColor={tone.text}
+            refreshing={refreshing}
+            onRefresh={refresh}
+          />
+        }
       >
         <View accessibilityRole="header" style={styles.header}>
-          <Image source={wordmark} accessibilityLabel="AZCADE" contentFit="contain" style={styles.wordmark} />
+          <Image
+            source={wordmark}
+            tintColor={tone.text}
+            accessibilityLabel="AZCADE"
+            contentFit="contain"
+            style={styles.wordmark}
+          />
           <View style={styles.controls}>
             <Pressable
               accessibilityRole="button"
@@ -331,7 +345,7 @@ export function LobbyScreen({
               style={styles.control}
               onPress={() => navigate('/search')}
             >
-              <Image source={search} style={styles.searchIcon} contentFit="contain" />
+              <Image source={search} tintColor={tone.text} style={styles.searchIcon} contentFit="contain" />
             </Pressable>
             <Pressable
               accessibilityRole="button"
@@ -425,7 +439,13 @@ export function LobbyScreen({
               >
                 {active && <View style={styles.indicator} />}
                 <View style={styles.tabIcon}>
-                  <Image source={tab.icon} style={tab.imageStyle} contentFit="contain" />
+                  <Image
+                    source={tab.icon}
+                    svgVariables={active ? { '--active': tone.accent, '--cutout': tone.background } : undefined}
+                    tintColor={active ? undefined : tone.muted}
+                    style={tab.imageStyle}
+                    contentFit="contain"
+                  />
                 </View>
                 <Text variant="mobileLobby.tab" color={active ? tone.text : tone.muted}>
                   {tab.label}

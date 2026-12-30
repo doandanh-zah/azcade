@@ -19,6 +19,58 @@ describe('colors', () => {
     expect(colors.paint.earned).toBe(raw.color.paint.accent.$value)
   })
 
+  it('limits Lobby roles to the approved brand palette and opacity variants', () => {
+    const brand = ['#D61723', '#F2F1EE', '#121212']
+    expect(colors.mobileLean).toMatchObject({ accent: brand[0], text: brand[1], background: brand[2] })
+    for (const [path, color] of leaves({
+      lobby: colors.mobileLobby,
+      lean: colors.mobileLean,
+      base: colors.base,
+      status: colors.status,
+      header: colors.material.header,
+      text: colors.text.primary,
+      muted: colors.text.muted,
+      action: colors.action,
+      controls: colors.control,
+      onAccent: colors.text.onAccent,
+      paintLabel: colors.paint.text,
+      sheet: colors.surface.elevated,
+      disabled: colors.surface.raised,
+      primaryGlow: effects.v3.glow.primary.boxShadow.map((shadow) => shadow.color),
+      sheetShadow: effects.v3.material.sheet.boxShadow.map((shadow) => shadow.color),
+      scrim: colors.scrim.modal,
+    })) {
+      expect(brand, path).toContain(String(color).slice(0, 7))
+    }
+  })
+
+  it('keeps the Settings switch and consent actions distinct in each state', () => {
+    expect(colors.action.primary).toBe(colors.mobileLean.accent)
+    expect(colors.action.pressed).not.toBe(colors.action.primary)
+    expect(colors.control.toggleOff).not.toBe(colors.action.primary)
+    expect(colors.control.thumb).toBe(colors.mobileLean.text)
+    expect(colors.text.onAccent).toBe(colors.mobileLean.text)
+    expect(colors.control.secondaryPressed).not.toBe(colors.control.secondary)
+    expect(colors.surface.elevated).toBe(colors.mobileLean.background)
+  })
+
+  it('retains contrasting cutouts on active Lobby and Discover glyphs', () => {
+    for (const asset of ['brand/lobby-tab.svg', 'browse/tab-discover.svg']) {
+      const svg = readFileSync(join(__dirname, '../assets', asset), 'utf8')
+      expect(svg).toContain(`fill="var(--active, ${colors.mobileLean.accent})"`)
+      expect(svg).toContain(`stroke="var(--cutout, ${colors.mobileLean.background})"`)
+    }
+  })
+
+  it('uses the Lobby background for both splash modes and the brand accent behind adaptive icons', () => {
+    const { expo } = JSON.parse(readFileSync(join(__dirname, '../app.json'), 'utf8'))
+    const splash = expo.plugins.find(([name]: [string]) => name === 'expo-splash-screen')[1]
+    expect(splash.backgroundColor).toEqual(colors.mobileLean.background)
+    expect(splash.dark.backgroundColor).toEqual(colors.mobileLean.background)
+    expect(expo.android.adaptiveIcon.backgroundColor).toEqual(colors.mobileLean.accent)
+    expect(expo.android.adaptiveIcon.backgroundImage).toBeUndefined()
+  })
+
   it('keeps one mode and every non deprecated color token', () => {
     const tokenCount = leaves(raw.color).filter(([path]) => path.endsWith('.$type')).length
     expect(leaves(colors)).toHaveLength(tokenCount - 6)

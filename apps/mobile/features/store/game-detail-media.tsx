@@ -25,11 +25,15 @@ export function GameMedia({
   const navigation = (
     <View style={styles.navigation}>
       <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={onBack} style={styles.control}>
-        <Image source={require('../../assets/game/back.svg')} style={styles.back} />
+        <Image tintColor={colors.mobileLean.text} source={require('../../assets/game/back.svg')} style={styles.back} />
       </Pressable>
       {onShare && (
         <Pressable accessibilityRole="button" accessibilityLabel="Share" onPress={onShare} style={styles.control}>
-          <Image source={require('../../assets/game/share.svg')} style={styles.share} />
+          <Image
+            tintColor={colors.mobileLean.text}
+            source={require('../../assets/game/share.svg')}
+            style={styles.share}
+          />
         </Pressable>
       )}
     </View>
@@ -61,7 +65,11 @@ export function GameMedia({
                   onPress={item.onWatch}
                   style={styles.play}
                 >
-                  <Image source={require('../../assets/game/preview-play.svg')} style={styles.previewGlyph} />
+                  <Image
+                    tintColor={colors.mobileLean.text}
+                    source={require('../../assets/game/preview-play.svg')}
+                    style={styles.previewGlyph}
+                  />
                 </Pressable>
               </View>
             )}

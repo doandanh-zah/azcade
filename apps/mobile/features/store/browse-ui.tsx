@@ -19,7 +19,18 @@ const lobbySpacing = spacing.mobileLobby
 
 export function BrowseGlyph({ name }: { name: keyof typeof browseIcons }) {
   const { source, width, height } = browseIcons[name]
-  return <Image source={source} contentFit="contain" style={{ width, height }} />
+  // Preserve the artwork on category tiles and the two distinct paints in the active tab.
+  const active = name === 'tab-discover'
+  const tintColor = name.startsWith('tab-') ? browseTone.muted : browseTone.text
+  return (
+    <Image
+      source={source}
+      svgVariables={active ? { '--active': browseTone.accent, '--cutout': browseTone.background } : undefined}
+      tintColor={active || name.startsWith('grid-') ? undefined : tintColor}
+      contentFit="contain"
+      style={{ width, height }}
+    />
+  )
 }
 
 export function CategoryGrid({ categories, select }: { categories: Category[]; select: (id: Category['id']) => void }) {
@@ -321,7 +332,7 @@ export function BrowseGame({
           onPress={() => void press()}
           style={[styles.action, installer.installed && styles.openAction]}
         >
-          <Text variant="ui.bodyStrong" color={installer.installed ? lobbyTone.ink : browseTone.accent}>
+          <Text variant="ui.bodyStrong" color={browseTone.text}>
             {action}
           </Text>
         </Pressable>
