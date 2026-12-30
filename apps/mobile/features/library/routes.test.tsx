@@ -120,6 +120,49 @@ it('clears category scope on typing and exposes the other-format recovery for a 
   expect(await screen.findByText('Suggested')).toBeTruthy()
 })
 
+it.each(['installed', 'pending', 'failed'])(
+  'does not claim a download is needed when device discovery is %s',
+  async (state) => {
+    const catalog = [
+      {
+        ...makeCatalogGame('qa-4', 'QA 4', 'action'),
+        launch: undefined,
+        publishedRevisionId: undefined,
+        rewardEligibility: undefined,
+        price: { kind: 'free' },
+        owned: true,
+        azcPerRound: null,
+      },
+    ]
+    setClient(
+      createApiClient({
+        apiBaseUrl: DEFAULT_API_BASE,
+        fetch: async () => new Response(JSON.stringify(catalog), { status: 200 }),
+      }),
+    )
+    const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames')
+    if (state === 'failed') query.mockRejectedValue(new Error('Unavailable'))
+    else if (state === 'pending') query.mockImplementation(() => new Promise(() => {}))
+    else
+      query.mockResolvedValue([{ gameId: 'qa-4', packageName: 'com.azcade.qa.fixture4', source: 'packageInstaller' }])
+    try {
+      const screen = await render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Search />
+        </QueryClientProvider>,
+      )
+      await fireEvent.changeText(screen.getByLabelText('Search games'), 'QA 4')
+      expect(await screen.findByText('QA 4')).toBeTruthy()
+      if (state === 'installed') expect(await screen.findByLabelText('Open QA 4')).toBeTruthy()
+      await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
+      expect(screen.getByText('No results')).toBeTruthy()
+      expect(screen.queryByText(/needs a download/)).toBeNull()
+    } finally {
+      query.mockRestore()
+    }
+  },
+)
+
 it('clears category-only results without requiring a typed search', async () => {
   const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]
   setClient(

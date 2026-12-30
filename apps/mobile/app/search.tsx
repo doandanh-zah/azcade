@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
+import { useInstalledAzcadeGames, matchesInstalledGame } from '@/features/install/use-apk-install'
 import { searchFilters } from '@/features/library/catalog'
 import { Status, useCategories } from '@/features/library/shared'
 import {
@@ -36,6 +37,7 @@ export default function Search() {
   }
   const browse = !query.text && !query.category && format === 'all'
   const categories = useCategories()
+  const installed = useInstalledAzcadeGames()
   const results = useQuery({ queryKey: ['search', query], queryFn: () => getClient().searchGames(query), retry: false })
   const select = (key: string) => {
     setText('')
@@ -43,7 +45,15 @@ export default function Search() {
   }
   const matches = results.data ?? []
   const games = gamesForFormat(matches, format)
-  const other = !!query.text && format === 'inApp' && matches.length === 1 ? matches[0] : undefined
+  const other =
+    query.text &&
+    format === 'inApp' &&
+    matches.length === 1 &&
+    installed.isSuccess &&
+    installed.fetchStatus === 'idle' &&
+    !installed.data.some((entry) => matchesInstalledGame(matches[0], entry))
+      ? matches[0]
+      : undefined
   const failed = categories.isError || results.isError
   const retry = () => {
     void categories.refetch()
