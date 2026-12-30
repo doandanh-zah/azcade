@@ -6,8 +6,10 @@ import { colors } from '@/theme'
 import { STAGE1_CATEGORY_LABELS } from './stage1-adapter'
 
 export function profileInitial(cache: QueryClient) {
-  const name = cache.getQueryData<Player>(['player'])?.displayName?.trim()
-  return name && name !== TBD ? [...name][0]?.toUpperCase() : undefined
+  const player = cache.getQueryData<Player>(['player'])
+  if (!player) return undefined
+  const name = player.displayName?.trim()
+  return name && name !== TBD ? [...name][0]?.toUpperCase() : player.seekerVerified ? 'S' : 'P'
 }
 
 export type BrowseFormat = 'all' | 'inApp' | 'install'

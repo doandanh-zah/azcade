@@ -8,7 +8,7 @@ import { AchievementToast } from '@/components/ui/toast'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '../data/client'
 import type { CatalogGame } from '../data/stage1-catalog'
 import { getApkInstaller } from '@/features/install/apk-installer'
-import { imageSource } from './catalog'
+import { imageSource, profileInitial } from './catalog'
 import { LobbyScreen } from './lobby-screen'
 import { RoundNotice } from './round'
 
@@ -331,3 +331,22 @@ it('bounds automatic active recovery to three attempts per outage', async () => 
     schedule.mockRestore()
   }
 })
+
+it.each([
+  ['[TBD]', true, 'S'],
+  ['', true, 'S'],
+  ['   ', false, 'P'],
+  ['[TBD]', false, 'P'],
+  ['  zah  ', true, 'Z'],
+  ['Éclair', false, 'É'],
+] as const)(
+  'keeps cached player identity distinct from guest for %s (verified=%s)',
+  (displayName, seekerVerified, expected) => {
+    const cache = new QueryClient()
+    expect(profileInitial(cache)).toBeUndefined()
+    cache.setQueryData(['player'], { displayName, seekerVerified })
+    expect(profileInitial(cache)).toBe(expected)
+    cache.removeQueries({ queryKey: ['player'] })
+    expect(profileInitial(cache)).toBeUndefined()
+  },
+)
