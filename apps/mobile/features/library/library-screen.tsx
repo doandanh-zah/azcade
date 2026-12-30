@@ -223,6 +223,7 @@ export function LibraryScreen({
   const updated = updates[0]
   const hasUpdates = !isDevice && updates.length > 0
   const list = layout === 'list'
+  const onlyRecent = !list && recent.length > 0 && !more.length
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.page}>
       <ScrollView
@@ -323,7 +324,7 @@ export function LibraryScreen({
           </View>
         ) : (
           <>
-            {!list && recent.length > 0 && (
+            {!list && !onlyRecent && recent.length > 0 && (
               <View style={styles.stack}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
                   Recently played
@@ -336,7 +337,7 @@ export function LibraryScreen({
             <View style={styles.stack}>
               <View style={styles.header}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
-                  {list ? 'All games' : 'More games'}
+                  {list ? 'All games' : onlyRecent ? 'Recently played' : 'More games'}
                 </Text>
                 <Pressable
                   accessibilityRole="button"
@@ -348,7 +349,11 @@ export function LibraryScreen({
                   </Text>
                 </Pressable>
               </View>
-              {list ? rows.map((item) => <LibraryRow key={item.id} item={item} />) : <MoreGames rows={more} />}
+              {list || onlyRecent ? (
+                (onlyRecent ? recent : rows).map((item) => <LibraryRow key={item.id} item={item} recent={onlyRecent} />)
+              ) : (
+                <MoreGames rows={more} />
+              )}
             </View>
           </>
         )}

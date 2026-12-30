@@ -662,3 +662,27 @@ describe('createApkInstaller', () => {
     expect(installFromUrl).toHaveBeenCalledTimes(1)
   })
 })
+
+it('keeps only successful recent packages, ordered, de-duplicated and intersected with current installs', async () => {
+  const storage = createMemoryStorage()
+  let packages = ['one', 'two', 'three', 'four', 'five'].map((name) => 'com.example.' + name)
+  const create = () =>
+    createApkInstaller({
+      storage,
+      nativeInstaller: {
+        isSupported: () => true,
+        installApk: vi.fn(),
+        queryAzcadeGames: async () => packages.map((packageName) => ({ packageName, name: packageName })),
+        launchPackage: async (name) => name !== 'com.example.five',
+      },
+    })
+  const installer = create()
+  for (const name of [...packages, packages[1]]) await installer.launchGame(name)
+  const recent = async () =>
+    (await create().queryAzcadeGames()).filter((entry) => entry.recentlyPlayed).map((entry) => entry.packageName)
+  expect(await recent()).toEqual([packages[1], packages[3], packages[2]])
+  packages = packages.filter((name) => name !== 'com.example.four')
+  expect(await recent()).toEqual([packages[1], packages[2]])
+  storage.setItem = vi.fn().mockRejectedValue(new Error('storage unavailable'))
+  expect(await installer.launchGame(packages[0])).toBe(true)
+})
