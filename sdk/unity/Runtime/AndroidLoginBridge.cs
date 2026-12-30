@@ -12,6 +12,26 @@ namespace AzcadeSdk
     // and verify its current own package/certificate before installing a session.
     internal static class AndroidLoginBridge
     {
+        internal static long ElapsedMilliseconds()
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var clock = new AndroidJavaClass("android.os.SystemClock")) return clock.CallStatic<long>("elapsedRealtime");
+#else
+            throw new AzcadeNotSupportedException("LOGIN_HANDOFF_UNAVAILABLE");
+#endif
+        }
+        internal static bool VerifyOwnRegistration(JObject registration)
+        {
+#if UNITY_ANDROID && !UNITY_EDITOR
+            using (var player = new AndroidJavaClass("com.unity3d.player.UnityPlayer"))
+            using (var activity = player.GetStatic<AndroidJavaObject>("currentActivity"))
+            using (var bridge = new AndroidJavaClass("com.azcade.sdk.LoginBridgeActivity"))
+                return bridge.CallStatic<bool>("ownRegistrationMatches", activity,
+                    Azcade.Text(registration, "androidPackageName"), Azcade.Text(registration, "androidSigningCertificateSha256"));
+#else
+            return false;
+#endif
+        }
         internal static async Task<JObject> RequestCandidateAsync(AzcadeConfig config, string lobbyPackage,
             string lobbyActivity, string certificate, CancellationToken cancellationToken)
         {
@@ -34,7 +54,7 @@ namespace AzcadeSdk
                         if (candidate != null)
                         {
                             cancellationToken.ThrowIfCancellationRequested();
-                            return JObject.Parse(candidate);
+                            return JObject.Load(new Newtonsoft.Json.JsonTextReader(new System.IO.StringReader(candidate)) { DateParseHandling = Newtonsoft.Json.DateParseHandling.None });
                         }
                         await Task.Delay(25, cancellationToken);
                     }

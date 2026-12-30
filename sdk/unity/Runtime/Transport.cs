@@ -16,23 +16,36 @@ namespace AzcadeSdk
     {
         Task<SdkResponse> PostAsync(string path, string json, string token, CancellationToken cancellationToken);
     }
+    public interface ISdkRegistrationTransport
+    {
+        Task<SdkResponse> GetRegistrationAsync(string gameId, string token, CancellationToken cancellationToken);
+    }
     // Construct and call on Unity's main thread; awaits retain its synchronization context.
-    public sealed class UnitySdkTransport : ISdkTransport
+    public sealed class UnitySdkTransport : ISdkTransport, ISdkRegistrationTransport
     {
         private readonly string baseUrl;
         private readonly string gameKey;
         public UnitySdkTransport(AzcadeConfig config)
         { config.Validate(); baseUrl = config.ApiBaseUrl.TrimEnd('/'); gameKey = config.GameSlug; }
-        public async Task<SdkResponse> PostAsync(string path, string json, string token, CancellationToken cancellationToken)
+        public Task<SdkResponse> GetRegistrationAsync(string gameId, string token, CancellationToken cancellationToken)
         {
-            cancellationToken.ThrowIfCancellationRequested();
+            if (!Guid.TryParse(gameId, out _) || string.IsNullOrWhiteSpace(token)) throw new ArgumentException("Invalid registration request.");
+            return SendAsync("/v1/sdk/android-registration/" + Uri.EscapeDataString(gameId), null, token, cancellationToken);
+        }
+        public Task<SdkResponse> PostAsync(string path, string json, string token, CancellationToken cancellationToken)
+        {
             if (path != "/v1/handoff/exchange" && path != "/v1/sdk/rounds/start" && path != "/v1/sdk/rounds/submit")
                 throw new ArgumentException("Unsupported SDK route.", nameof(path));
-            var bytes = Encoding.UTF8.GetBytes(json);
+            return SendAsync(path, json, token, cancellationToken);
+        }
+        private async Task<SdkResponse> SendAsync(string path, string json, string token, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var bytes = json == null ? Array.Empty<byte>() : Encoding.UTF8.GetBytes(json);
             if (bytes.Length > 16384) throw new ArgumentException("Request exceeds 16384 UTF-8 bytes.");
-            using (var request = new UnityWebRequest(baseUrl + path, "POST"))
+            using (var request = new UnityWebRequest(baseUrl + path, json == null ? "GET" : "POST"))
             {
-                request.uploadHandler = new UploadHandlerRaw(bytes);
+                if (json != null) request.uploadHandler = new UploadHandlerRaw(bytes);
                 request.downloadHandler = new DownloadHandlerBuffer();
                 request.timeout = 30;
                 request.redirectLimit = 0;
