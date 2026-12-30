@@ -56,6 +56,9 @@ if args.step == 'tests':
 else:
     command += ['-quit', '-executeMethod', 'VerificationBuild.' + ('Prepare' if args.step == 'prepare' else 'BuildApk')]
 if args.step == 'build':
+    dirty = subprocess.check_output(['git', 'status', '--porcelain', '--', str(sdk)], cwd=project, text=True)
+    if dirty.strip():
+        raise SystemExit('Commit all relevant SDK/game source and generated metadata before a reproducible APK build.')
     source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=project, text=True).strip()
     (project / 'Build/source-commit.txt').write_text(source + '\n')
 result = subprocess.run(command, env=env, cwd=project)

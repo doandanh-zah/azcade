@@ -1,6 +1,7 @@
 using System;
 using System.Threading.Tasks;
 using AzcadeSdk;
+using Newtonsoft.Json.Linq;
 using UnityEngine;
 
 // Developer verification game. No simulated auth, balance or rewards.
@@ -35,7 +36,7 @@ public sealed class TargetRound : MonoBehaviour
         if (GUILayout.Button("Submit round", GUILayout.Height(45))) Run("submit", async () =>
         {
             if (round == null || hits < 10) throw new InvalidOperationException("Hit at least 10 targets first.");
-            var result = await sdk.SubmitRoundAsync(round.RoundId, new RoundSubmission(RoundOutcome.Complete, hits, new { targetHits = hits }));
+            var result = await sdk.SubmitRoundAsync(round.RoundId, new RoundSubmission(RoundOutcome.Complete, hits, new JObject { ["targetHits"] = hits }));
             status = "Server: " + result.Status + (result.Grant == null ? "" : ", awarded " + result.Grant.Awarded);
             round = null;
         });
