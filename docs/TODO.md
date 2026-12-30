@@ -65,7 +65,7 @@
 
 - #488: Game Detail opens the Android share sheet with a public catalog search link. APK checks and installer attribution use the actual delivery path and local install records. Seeker retest pending.
 
-- #485: Lobby omits missing bylines and links the APK install action to Game Detail. Discover and Search use catalog format filters, visible and clearable categories, and maker search. Quick searches match literal text. Instant play, editorial collections and semantic tags still require live data. Seeker recheck pending.
+- #485/#504: Lobby omits missing bylines and links Install to Game Detail. Discover and Search share one public catalog query and offer only categories with published games. Unsupported instant-play formats and semantic quick searches are hidden. Maker search, category clearing, retry and Back recovery remain available. Editorial/semantic metadata and instant runtime remain blocked on backend/SDK; Seeker recheck pending.
 
 - #456: present the existing wallet sign-in screen before guest Install in Game Detail and Search. Preserve the selected game in memory and require a new explicit Install after sign-in; guest browsing and native Open remain available. Seeker acceptance pending.
 

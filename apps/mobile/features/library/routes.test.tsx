@@ -45,6 +45,8 @@ vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
   router: {
+    canGoBack: vi.fn(() => false),
+    replace: vi.fn(),
     setParams: vi.fn((next) => Object.assign(params, next)),
     push: vi.fn(({ params: next }) => Object.assign(params, next)),
     replace: vi.fn(),
@@ -87,7 +89,7 @@ it('routes from Categories through filtered Search into the selected game', asyn
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
 })
 
-it('clears category scope on typing and exposes the other-format recovery for a single APK', async () => {
+it('clears category scope on typing and restores browse after an empty maker search', async () => {
   const catalog = [
     { ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'), maker: 'Bloom Works' },
     { ...makeCatalogGame('ember-run', 'Ember Run', 'action'), maker: null },
@@ -111,10 +113,7 @@ it('clears category scope on typing and exposes the other-format recovery for a 
   await fireEvent.changeText(screen.getByLabelText('Search games'), 'Bloom Works')
   expect(router.setParams).toHaveBeenCalledWith({ slug: '' })
   expect(await screen.findByText('Block Bloom')).toBeTruthy()
-  await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
-  expect(screen.getByText('Block Bloom needs a download.')).toBeTruthy()
-  await fireEvent.press(screen.getByText('Show All Formats'))
-  expect(screen.getByText('Block Bloom')).toBeTruthy()
+  expect(screen.queryByRole('tab', { name: 'Play in AZCADE' })).toBeNull()
   await fireEvent.changeText(screen.getByLabelText('Search games'), 'tbd')
   expect(await screen.findByText('No results')).toBeTruthy()
   await fireEvent.press(screen.getByLabelText('Clear search'))
@@ -155,8 +154,7 @@ it.each(['installed', 'pending', 'failed'])(
       await fireEvent.changeText(screen.getByLabelText('Search games'), 'QA 4')
       expect(await screen.findByText('QA 4')).toBeTruthy()
       if (state === 'installed') expect(await screen.findByLabelText('Open QA 4')).toBeTruthy()
-      await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
-      expect(screen.getByText('No results')).toBeTruthy()
+      expect(screen.queryByRole('tab', { name: 'Play in AZCADE' })).toBeNull()
       expect(screen.queryByText(/needs a download/)).toBeNull()
     } finally {
       query.mockRestore()
@@ -212,22 +210,8 @@ it('does not render a byline for a null maker in Discover', async () => {
   )
   expect(await screen.findByText('Block Bloom')).toBeTruthy()
   expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
-  await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
-  expect(screen.getByText('No results')).toBeTruthy()
-  expect(screen.queryByText('Block Bloom')).toBeNull()
-  await fireEvent.press(screen.getByRole('tab', { name: 'Install' }))
-  expect(screen.getByText('Block Bloom')).toBeTruthy()
-  expect(screen.getByRole('tab', { name: 'Install', selected: true })).toBeTruthy()
-  await fireEvent.press(screen.getByRole('tab', { name: 'All' }))
-  await fireEvent.press(screen.getByText('One hand'))
-  expect(router.push).toHaveBeenCalledWith({ pathname: '/search', params: { quick: 'One hand' } })
-  await screen.rerender(
-    <QueryClientProvider client={new QueryClient()}>
-      <Search />
-    </QueryClientProvider>,
-  )
-  expect(screen.getByDisplayValue('One hand')).toBeTruthy()
-  expect(await screen.findByText('No results')).toBeTruthy()
+  expect(screen.queryByText('One hand')).toBeNull()
+  expect(screen.queryByRole('tab', { name: 'Play in AZCADE' })).toBeNull()
 })
 
 it('uses real catalog titles in Search and returns to browse after clearing the query', async () => {
@@ -248,13 +232,8 @@ it('uses real catalog titles in Search and returns to browse after clearing the 
   )
   expect(await screen.findByText('Suggested')).toBeTruthy()
   expect(await screen.findByText('Browse Categories')).toBeTruthy()
-  await fireEvent.press(screen.getByText('play in AZCADE, no install'))
-  expect(screen.getByRole('tab', { name: 'Play in AZCADE', selected: true })).toBeTruthy()
-  expect(screen.getByText('No results')).toBeTruthy()
-  await fireEvent.press(screen.getByText('All'))
-  await fireEvent.press(screen.getByText('cozy puzzle'))
-  expect(screen.getByDisplayValue('cozy puzzle')).toBeTruthy()
-  expect(await screen.findByText('No results')).toBeTruthy()
+  expect(screen.queryByText('play in AZCADE, no install')).toBeNull()
+  expect(screen.queryByText('cozy puzzle')).toBeNull()
   await fireEvent.changeText(screen.getByLabelText('Search games'), 'ember')
   expect(await screen.findByLabelText(/^Ember Run,/)).toBeTruthy()
   expect(screen.queryByLabelText(/^Block Bloom,/)).toBeNull()
@@ -467,4 +446,44 @@ it('shows each recently launched game once and keeps List available with no othe
   } finally {
     query.mockRestore()
   }
+})
+
+it('browses the APK catalog once without offering unavailable formats or empty categories', async () => {
+  const fetchMock = vi.fn<typeof fetch>(
+    async () => new Response(JSON.stringify([makeCatalogGame('ember-run', 'Ember Run', 'action')]), { status: 200 }),
+  )
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Ember Run')).toBeTruthy()
+  expect(screen.queryByText('Play in AZCADE')).toBeNull()
+  expect(screen.queryByText('One hand')).toBeNull()
+  expect(screen.getByText('Action')).toBeTruthy()
+  expect(screen.queryByText('Puzzle')).toBeNull()
+  expect(fetchMock).toHaveBeenCalledOnce()
+})
+
+it('recovers from a failed catalog request without a separate category request', async () => {
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockRejectedValueOnce(new Error('Network'))
+    .mockResolvedValue(
+      new Response(JSON.stringify([makeCatalogGame('ember-run', 'Ember Run', 'action')]), { status: 200 }),
+    )
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Search />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Could not load games.')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('Suggested')).toBeTruthy()
+  expect(screen.getByText('Action')).toBeTruthy()
+  expect(fetchMock).toHaveBeenCalledTimes(2)
+  await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
+  expect(router.replace).toHaveBeenCalledWith('/categories')
 })
