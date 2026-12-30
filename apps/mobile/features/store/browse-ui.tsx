@@ -9,9 +9,9 @@ import { InstallPermissionSheet } from '@/features/install/install-permission-sh
 import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
 import { openGame } from '@/features/library/shared'
-import { cardMetrics, colors, metrics, radius, spacing } from '@/theme'
+import { colors, metrics, radius, spacing } from '@/theme'
 import { browseIcons } from './browse-icons'
-import { imageSource } from './catalog'
+import { type BrowseFormat, imageSource } from './catalog'
 
 export const browseTone = colors.mobileLean
 const lobbyTone = colors.mobileLobby
@@ -50,8 +50,8 @@ export function CategoryGrid({ categories, select }: { categories: Category[]; s
   )
 }
 
-type BrowseFormat = 'all' | 'inApp' | 'install'
-type BrowseQuickSearch = 'One hand' | 'Offline' | 'Short runs'
+export const quickSearches = ['One hand', 'Offline', 'Short runs'] as const
+type BrowseQuickSearch = (typeof quickSearches)[number]
 
 const formats = [
   { key: 'all', label: 'All' },
@@ -59,16 +59,15 @@ const formats = [
   { key: 'install', label: 'Install', icon: 'format-install' },
 ] as const
 
-// The two alternate formats and quick links require catalog capability data.
-// This component can render supported states when a caller supplies an action.
+// Quick links run literal searches. No capability tags are inferred.
 export function BrowseFormats({
-  selected = 'all',
+  selected,
   select,
   quickSearch = false,
   search,
 }: {
-  selected?: BrowseFormat
-  select?: (format: BrowseFormat) => void
+  selected: BrowseFormat
+  select: (format: BrowseFormat) => void
   quickSearch?: boolean
   search?: (query: BrowseQuickSearch) => void
 }) {
@@ -77,22 +76,17 @@ export function BrowseFormats({
       <View style={styles.formats} accessibilityRole="tablist">
         {formats.map((format) => {
           const active = selected === format.key
-          const unavailable = !active && !select
           return (
             <Pressable
               key={format.key}
               style={[styles.format, active && styles.activeFormat]}
               accessibilityRole="tab"
-              accessibilityLabel={unavailable ? `${format.label}, unavailable` : format.label}
-              accessibilityState={{ selected: active, disabled: unavailable }}
-              disabled={unavailable}
-              onPress={() => select?.(format.key)}
+              accessibilityLabel={format.label}
+              accessibilityState={{ selected: active }}
+              onPress={() => select(format.key)}
             >
               {'icon' in format && <BrowseGlyph name={format.icon} />}
-              <Text
-                variant={active ? 'ui.eyebrow' : 'ui.caption'}
-                color={unavailable ? browseTone.muted : browseTone.text}
-              >
+              <Text variant={active ? 'ui.eyebrow' : 'ui.caption'} color={browseTone.text}>
                 {format.label}
               </Text>
             </Pressable>
@@ -101,7 +95,7 @@ export function BrowseFormats({
       </View>
       {quickSearch && (
         <View style={styles.quickRow}>
-          {(['One hand', 'Offline', 'Short runs'] as const).map((label) => (
+          {quickSearches.map((label) => (
             <Pressable
               key={label}
               accessibilityRole="button"
@@ -177,22 +171,16 @@ export function DiscoverGame({ game, feature = false }: { game: Game; feature?: 
   )
 }
 
-const prototypeQueries = [
-  'play in AZCADE, no install',
-  'one hand games',
-  'cozy puzzle',
-  'landscape racing',
-  'offline play',
-] as const
+export const instantQuery = 'play in AZCADE, no install'
+const suggestedQueries = [instantQuery, 'one hand games', 'cozy puzzle', 'landscape racing', 'offline play'] as const
 
-/** The Figma query block stays out of live Search until supported by catalog metadata. */
 export function SearchQuickSuggestions({ select }: { select?: (query: string) => void }) {
   return (
     <View>
       <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
         Discover
       </Text>
-      {prototypeQueries.map((query) => (
+      {suggestedQueries.map((query) => (
         <Pressable
           accessibilityRole="link"
           accessibilityState={{ disabled: !select }}
@@ -314,11 +302,7 @@ export function BrowseGame({
           onPress={openDetail}
           style={styles.titleGroup}
         >
-          <Image
-            source={imageSource(game.icon)}
-            style={[styles.gameIcon, result && styles.resultIcon]}
-            contentFit="cover"
-          />
+          <Image source={imageSource(game.icon)} style={styles.gameIcon} contentFit="cover" />
           <View style={styles.copy}>
             <Text variant="ui.title" color={browseTone.text} numberOfLines={1}>
               {game.name}
@@ -331,6 +315,7 @@ export function BrowseGame({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`${action} ${game.name}`}
+          hitSlop={{ top: spacing[3], bottom: spacing[3] }}
           accessibilityState={{ busy, disabled: busy }}
           disabled={busy}
           onPress={() => void press()}
@@ -431,23 +416,20 @@ const styles = StyleSheet.create({
   rowContent: { flexDirection: 'row', alignItems: 'center', gap: spacing[4], paddingVertical: spacing[3] },
   titleGroup: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing[4] },
   gameIcon: {
-    width: cardMetrics.rowIcon,
-    height: cardMetrics.rowIcon,
-    borderRadius: radius.card,
+    width: lobbySpacing.resultIcon,
+    height: lobbySpacing.resultIcon,
+    borderRadius: radius.mobileLobby.resultIcon,
     backgroundColor: browseTone.panel,
   },
   copy: { flex: 1, gap: spacing[1] },
   action: {
     backgroundColor: browseTone.selection,
+    minWidth: lobbySpacing.featureActionWidth,
+    alignItems: 'center',
     minHeight: lobbySpacing.searchActionHeight,
     justifyContent: 'center',
     paddingHorizontal: spacing[5],
     borderRadius: radius.full,
-  },
-  resultIcon: {
-    width: lobbySpacing.resultIcon,
-    height: lobbySpacing.resultIcon,
-    borderRadius: radius.mobileLobby.resultIcon,
   },
   otherFormat: { marginTop: lobbySpacing.otherFormatTop, gap: spacing[3], alignItems: 'center' },
   otherArt: {

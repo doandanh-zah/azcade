@@ -40,11 +40,14 @@ function makeCatalogGame(id: string, name: string, category: CatalogGame['catego
   }
 }
 
-const params = vi.hoisted(() => ({ slug: '' }))
+const params = vi.hoisted(() => ({ slug: '', quick: '' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
-  router: { push: vi.fn(({ params: next }) => Object.assign(params, next)) },
+  router: {
+    setParams: vi.fn((next) => Object.assign(params, next)),
+    push: vi.fn(({ params: next }) => Object.assign(params, next)),
+  },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => params,
 }))
@@ -53,6 +56,7 @@ afterEach(async () => {
   await cleanup()
   setClient(undefined)
   params.slug = ''
+  params.quick = ''
   vi.clearAllMocks()
 })
 
@@ -82,8 +86,75 @@ it('routes from Categories through filtered Search into the selected game', asyn
   expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'ember-run' } })
 })
 
+it('clears category scope on typing and exposes the other-format recovery for a single APK', async () => {
+  const catalog = [
+    { ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'), maker: 'Bloom Works' },
+    { ...makeCatalogGame('ember-run', 'Ember Run', 'action'), maker: null },
+  ]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: async () => new Response(JSON.stringify(catalog), { status: 200 }),
+    }),
+  )
+  params.slug = 'action'
+  const cache = new QueryClient()
+  const search = (
+    <QueryClientProvider client={cache}>
+      <Search />
+    </QueryClientProvider>
+  )
+  const screen = await render(search)
+  expect(await screen.findByText('Ember Run')).toBeTruthy()
+  expect(screen.getByPlaceholderText('Action')).toBeTruthy()
+  await fireEvent.changeText(screen.getByLabelText('Search games'), 'Bloom Works')
+  expect(router.setParams).toHaveBeenCalledWith({ slug: '' })
+  expect(await screen.findByText('Block Bloom')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
+  expect(screen.getByText('Block Bloom needs a download.')).toBeTruthy()
+  await fireEvent.press(screen.getByText('Show All Formats'))
+  expect(screen.getByText('Block Bloom')).toBeTruthy()
+  await fireEvent.changeText(screen.getByLabelText('Search games'), 'tbd')
+  expect(await screen.findByText('No results')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Clear search'))
+  expect(await screen.findByText('Suggested')).toBeTruthy()
+})
+
+it('clears category-only results without requiring a typed search', async () => {
+  const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: async () => new Response(JSON.stringify(catalog), { status: 200 }),
+    }),
+  )
+  params.slug = 'puzzle'
+  const cache = new QueryClient()
+  const search = () => (
+    <QueryClientProvider client={cache}>
+      <Search />
+    </QueryClientProvider>
+  )
+  const screen = await render(search())
+  expect(await screen.findByText('No results')).toBeTruthy()
+  await fireEvent.press(screen.getByLabelText('Clear search'))
+  await screen.rerender(search())
+  expect(await screen.findByText('Suggested')).toBeTruthy()
+  expect(screen.getByText('Ember Run')).toBeTruthy()
+  expect(screen.queryByLabelText('Clear search')).toBeNull()
+})
+
 it('does not render a byline for a null maker in Discover', async () => {
-  const catalog = { ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'), maker: null }
+  const catalog = {
+    ...makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+    maker: null,
+    launch: undefined,
+    publishedRevisionId: undefined,
+    rewardEligibility: undefined,
+    price: { kind: 'free' },
+    owned: true,
+    azcPerRound: null,
+  }
   setClient(
     createApiClient({
       apiBaseUrl: DEFAULT_API_BASE,
@@ -97,6 +168,22 @@ it('does not render a byline for a null maker in Discover', async () => {
   )
   expect(await screen.findByText('Block Bloom')).toBeTruthy()
   expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Play in AZCADE' }))
+  expect(screen.getByText('No results')).toBeTruthy()
+  expect(screen.queryByText('Block Bloom')).toBeNull()
+  await fireEvent.press(screen.getByRole('tab', { name: 'Install' }))
+  expect(screen.getByText('Block Bloom')).toBeTruthy()
+  expect(screen.getByRole('tab', { name: 'Install', selected: true })).toBeTruthy()
+  await fireEvent.press(screen.getByRole('tab', { name: 'All' }))
+  await fireEvent.press(screen.getByText('One hand'))
+  expect(router.push).toHaveBeenCalledWith({ pathname: '/search', params: { quick: 'One hand' } })
+  await screen.rerender(
+    <QueryClientProvider client={new QueryClient()}>
+      <Search />
+    </QueryClientProvider>,
+  )
+  expect(screen.getByDisplayValue('One hand')).toBeTruthy()
+  expect(await screen.findByText('No results')).toBeTruthy()
 })
 
 it('uses real catalog titles in Search and returns to browse after clearing the query', async () => {
@@ -117,7 +204,13 @@ it('uses real catalog titles in Search and returns to browse after clearing the 
   )
   expect(await screen.findByText('Suggested')).toBeTruthy()
   expect(await screen.findByText('Browse Categories')).toBeTruthy()
-  expect(screen.queryByText('Discover')).toBeNull()
+  await fireEvent.press(screen.getByText('play in AZCADE, no install'))
+  expect(screen.getByRole('tab', { name: 'Play in AZCADE', selected: true })).toBeTruthy()
+  expect(screen.getByText('No results')).toBeTruthy()
+  await fireEvent.press(screen.getByText('All'))
+  await fireEvent.press(screen.getByText('cozy puzzle'))
+  expect(screen.getByDisplayValue('cozy puzzle')).toBeTruthy()
+  expect(await screen.findByText('No results')).toBeTruthy()
   await fireEvent.changeText(screen.getByLabelText('Search games'), 'ember')
   expect(await screen.findByLabelText(/^Ember Run,/)).toBeTruthy()
   expect(screen.queryByLabelText(/^Block Bloom,/)).toBeNull()

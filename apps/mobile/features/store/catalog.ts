@@ -1,7 +1,20 @@
+import type { QueryClient } from '@tanstack/react-query'
 import type { ImageSource } from 'expo-image'
 import { type Href, router, useSitemap } from 'expo-router'
-import type { Game, ImageRef, PaidPrice } from '../data/types'
+import { TBD, type Game, type ImageRef, type PaidPrice, type Player } from '../data/types'
 import { colors } from '@/theme'
+
+export function profileInitial(cache: QueryClient) {
+  const name = cache.getQueryData<Player>(['player'])?.displayName?.trim()
+  return name && name !== TBD ? [...name][0]?.toUpperCase() : undefined
+}
+
+export type BrowseFormat = 'all' | 'inApp' | 'install'
+
+export function gamesForFormat(games: Game[], format: BrowseFormat) {
+  // Both catalog DTOs currently distribute APKs. M1 resolves package metadata only on download.
+  return format === 'inApp' ? [] : games
+}
 
 // Only push screens present in this build.
 export function useStoreLink() {

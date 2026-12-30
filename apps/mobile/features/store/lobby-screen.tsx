@@ -3,7 +3,7 @@ import type { Href } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
-import type { Game } from '@/features/data/types'
+import { TBD, type Game } from '@/features/data/types'
 import type { DiscoveredAzcadeGame } from '@/features/install/apk-installer'
 import { openGame } from '@/features/library/shared'
 import { colors, metrics, radius, spacing } from '@/theme'
@@ -202,7 +202,7 @@ function Featured({
       </Pressable>
       <Pressable accessibilityRole="link" onPress={openGame(game)}>
         <Text variant="mobileLobby.title">{game.name}</Text>
-        {!!game.maker && (
+        {!!game.maker && game.maker !== TBD && (
           <Text variant="mobileLobby.featureSubhead" color={tone.primary}>
             by {game.maker}
           </Text>
@@ -259,7 +259,7 @@ function WeekendPicks({ picks }: { picks: NonNullable<LobbyPresentation['weekend
             <Text variant="ui.title" numberOfLines={2}>
               {game.name}
             </Text>
-            {!!game.maker && (
+            {!!game.maker && game.maker !== TBD && (
               <Text variant="ui.caption" color={tone.muted}>
                 by {game.maker}
               </Text>
