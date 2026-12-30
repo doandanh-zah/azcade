@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Image } from 'expo-image'
+import { Image } from '@/components/ui/lobby-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'

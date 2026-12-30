@@ -1,4 +1,4 @@
-import { Image, type ImageSource } from 'expo-image'
+import { Image, type ImageSource } from '@/components/ui/lobby-image'
 import type { Href } from 'expo-router'
 import { useEffect } from 'react'
 import { AccessibilityInfo, Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'

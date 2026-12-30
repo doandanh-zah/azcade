@@ -1,4 +1,4 @@
-import { Image } from 'expo-image'
+import { Image } from '@/components/ui/lobby-image'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import type { ImageRef } from '@/features/data/types'
