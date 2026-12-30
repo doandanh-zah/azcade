@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { router } from 'expo-router'
-import { useRef } from 'react'
+import { Redirect, router } from 'expo-router'
+import { useRef, useState } from 'react'
 import { Alert, Modal, Pressable, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
 import { useSession } from '@/features/auth/session'
@@ -18,11 +18,14 @@ function done() {
 
 export default function Profile() {
   const { signedIn, enter, disconnect } = useSession()
+  const [leaving, setLeaving] = useState(false)
   const dismissBlocked = useRef(false)
   const player = useQuery({ queryKey: ['player'], queryFn: getClient().getPlayer, enabled: signedIn, retry: false })
   const data = player.data
   const name =
     data?.displayName && data.displayName !== TBD ? data.displayName : data?.seekerVerified ? 'Seeker player' : 'Player'
+
+  if (leaving) return <Redirect href="/home" />
 
   if (!signedIn) {
     const close = () => {
@@ -62,7 +65,14 @@ export default function Profile() {
         onPress={() =>
           Alert.alert('Disconnect wallet?', undefined, [
             { text: 'Cancel', style: 'cancel' },
-            { text: 'Disconnect', style: 'destructive', onPress: disconnect },
+            {
+              text: 'Disconnect',
+              style: 'destructive',
+              onPress: () => {
+                setLeaving(true)
+                disconnect()
+              },
+            },
           ])
         }
       >

@@ -1,8 +1,9 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
+import { Alert } from 'react-native'
+import { act, cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { readOnboarding, saveOnboarding } from '@/features/onboarding/storage'
+import { type OnboardingRecord, readOnboarding, saveOnboarding } from '@/features/onboarding/storage'
 import CanvasScreen from '@/app/canvas'
 import Profile from '@/app/profile'
 import Purchase from '@/app/purchase'
@@ -60,6 +61,7 @@ afterEach(async () => {
   await AsyncStorage.clear()
   setClient(undefined)
   redirected.mockReset()
+  session.disconnect.mockReset()
 })
 
 it('revokes device access from the redesigned Profile settings', async () => {
@@ -165,4 +167,31 @@ it('preserves the completed stage on read and write errors and retries the same 
   await fireEvent.press(screen.getByText('Continue with 2'))
   await waitFor(() => expect(screen.queryByTestId('game-preferences')).toBeNull())
   expect((await readOnboarding()).preferences).toEqual(['puzzles', 'racing'])
+})
+
+it('keeps Cancel on Profile and exits to guest Lobby on confirmed disconnect without prompting again', async () => {
+  const alert = vi.spyOn(Alert, 'alert').mockImplementation(() => {})
+  const record: OnboardingRecord = { version: 1, stage: 'complete', preferences: ['racing'] }
+  await saveOnboarding(record)
+  const screen = await screenFor(Profile)
+  const open = async () => {
+    await fireEvent.press(await screen.findByText('Disconnect Wallet'))
+    return alert.mock.lastCall?.[2]
+  }
+  const cancel = (await open())?.find((button) => button.text === 'Cancel')
+  expect(cancel?.style).toBe('cancel')
+  cancel?.onPress?.()
+  expect(session.disconnect).not.toHaveBeenCalled()
+  expect(redirected).not.toHaveBeenCalled()
+  const confirm = (await open())?.find((button) => button.text === 'Disconnect')
+  session.disconnect.mockImplementationOnce(() => {
+    session.signedIn = false
+  })
+  await act(async () => {
+    confirm?.onPress?.()
+  })
+  expect(session.disconnect).toHaveBeenCalledOnce()
+  expect(redirected).toHaveBeenLastCalledWith('/home')
+  expect(screen.queryByTestId('profile-sign-in-modal')).toBeNull()
+  expect(await readOnboarding()).toEqual(record)
 })
