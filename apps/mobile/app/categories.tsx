@@ -1,23 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
-import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { type BrowseFormat, gamesForFormat, profileInitial } from '@/features/store/catalog'
+import { catalogCategories, profileInitial } from '@/features/store/catalog'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
-import { Status, useCategories } from '@/features/library/shared'
-import {
-  BrowseFormats,
-  BrowseGlyph,
-  CategoryGrid,
-  DiscoverCollection,
-  browseStyles,
-  browseTone,
-} from '@/features/store/browse-ui'
+import { Status } from '@/features/library/shared'
+import { BrowseGlyph, CategoryGrid, DiscoverCollection, browseStyles, browseTone } from '@/features/store/browse-ui'
 import { colors, metrics, radius, spacing } from '@/theme'
-
-const browseCategories = ['gameFi', 'action', 'puzzle', 'adventure', 'casual', 'strategy'] as const
 
 const tabs = [
   { route: '/home', label: 'Lobby', icon: 'tab-lobby' },
@@ -26,14 +16,12 @@ const tabs = [
 ] as const
 
 export default function Categories() {
-  const categories = useCategories()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
-  const [format, setFormat] = useState<BrowseFormat>('all')
-  const games = gamesForFormat(catalog.data ?? [], format)
+  const games = catalog.data ?? []
+  const categories = catalogCategories(games)
   const initial = profileInitial(useQueryClient())
   const retry = () => {
     void catalog.refetch()
-    void categories.refetch()
   }
 
   return (
@@ -64,12 +52,6 @@ export default function Categories() {
             </View>
           </Pressable>
         </View>
-        <BrowseFormats
-          quickSearch={format === 'all'}
-          selected={format}
-          select={setFormat}
-          search={(quick) => router.push({ pathname: '/search', params: { quick } })}
-        />
         {catalog.isError ? (
           <Status retry={retry} />
         ) : catalog.isPending ? (
@@ -78,29 +60,27 @@ export default function Categories() {
           <DiscoverCollection games={games} />
         ) : (
           <Text variant="ui.body" color={browseTone.muted}>
-            {catalog.data?.length ? 'No results' : 'No games published yet'}
+            No games published yet
           </Text>
         )}
-        <View style={browseStyles.section}>
-          <View style={styles.header}>
-            <Text variant="display.md" accessibilityRole="header" color={browseTone.text} style={styles.grow}>
-              Browse by category
-            </Text>
-            <Pressable accessibilityRole="link" style={browseStyles.hit} onPress={() => router.push('/search')}>
-              <Text variant="ui.caption" color={browseTone.primary}>
-                See All
+        {categories.length > 0 && (
+          <View style={browseStyles.section}>
+            <View style={styles.header}>
+              <Text variant="display.md" accessibilityRole="header" color={browseTone.text} style={styles.grow}>
+                Browse by category
               </Text>
-            </Pressable>
-          </View>
-          {categories.data ? (
+              <Pressable accessibilityRole="link" style={browseStyles.hit} onPress={() => router.push('/search')}>
+                <Text variant="ui.caption" color={browseTone.primary}>
+                  See All
+                </Text>
+              </Pressable>
+            </View>
             <CategoryGrid
-              categories={categories.data.filter(({ id }) => browseCategories.some((key) => key === id))}
+              categories={categories.slice(0, 6)}
               select={(id) => router.push({ pathname: '/search', params: { slug: id } })}
             />
-          ) : catalog.isError ? null : (
-            <Status retry={categories.isError ? retry : undefined} />
-          )}
-        </View>
+          </View>
+        )}
       </ScrollView>
       <View accessibilityRole="tablist" style={styles.tabs}>
         {tabs.map((tab) => {
