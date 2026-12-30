@@ -151,9 +151,13 @@ No public response contains a wallet, SGT mint, owner identity, email or device 
 ### Releases, updates and withdrawn catalog entries (frames 12, 14-16, 24)
 
 Proposed public `GET /v1/catalog/releases?cursor=&limit=` is a **global** release
-feed, not a query derived from installed packages. Its first page includes
-`complete:false`; the last page includes `complete:true`. Both refer to the same
-snapshot; pagination is ascending stable `gameId`. Each item is:
+feed, not a query derived from installed packages. Each page has `complete` equal
+to `nextCursor === null`: a one-page snapshot is complete on its first page,
+including an authoritative empty snapshot with `items:[]` and `nextCursor:null`.
+The client has the complete snapshot only after successfully accumulating every
+page of that same snapshot through its terminal cursor; a terminal page alone
+does not establish coverage of earlier pages. Pagination is ascending stable
+`gameId`. Each item is:
 `{gameId,slug,publicationVersion,state,changedAt,release,withdrawal}`.
 `state` is `live|withdrawn|blocked`. `publicationVersion` is a monotonic positive
 safe integer, never reset/reused by republish or metadata rollback. Draft/review
@@ -231,11 +235,19 @@ formula/source. No supplied editorial data is `notProvided` with collections and
 stories null; an available configured empty publication has empty arrays.
 
 Proposed `GET /v1/catalog/games/:slug/details` includes optional detail data below
-and `capabilities:{orientation,offlineSupported,oneHandedSupported,sessionMinutes,
-playFormats,preferenceTags}`. Orientation is `portrait|landscape|both|null`;
+and `deliveryFormat:"androidApk"|"inApp"`, plus
+`capabilities:{orientation,offlineSupported,oneHandedSupported,sessionMinutes,
+playModes,preferenceTags}`. `deliveryFormat` describes distribution/runtime, not
+gameplay. Phase 1/2 supports only `androidApk`; `inApp` is reserved and must not be
+served or activated until a separately approved runtime contract exists. The
+current FE `BrowseFormat` maps `all` to no delivery filter, `install` to
+`deliveryFormat=androidApk`, and `inApp` to reserved `deliveryFormat=inApp`.
+While unsupported, FE hides that option and the server returns `400 BAD_REQUEST`
+for an explicit `deliveryFormat=inApp` filter, never an invented instant game.
+Orientation is `portrait|landscape|both|null`;
 booleans are `boolean|null`; sessionMinutes is `{min,max}|null` with nonnegative
 safe integers and min <= max; preferenceTags is an array of the five IDs below or
-null (empty only when reviewed and intentionally untagged); playFormats is an array of
+null (empty only when reviewed and intentionally untagged); playModes is an array of
 `singlePlayer|localMultiplayer|onlineMultiplayer` or null. These are reviewed
 publisher declarations with `capabilitiesProvenance:{source:"publisherDeclaration",
 revisionId,updatedAt}` or null, not measured telemetry or independent QA guarantees.
@@ -251,12 +263,16 @@ when none match. Preferences, local inventory and play history are not sent to t
 server. Category filters retain their existing category IDs; categories and taste
 tags are distinct. A later semantic mapping change requires a versioned contract.
 
-Proposed public `GET /v1/catalog/search?text=&category=&orientation=&offline=&oneHanded=&playFormat=&cursor=&limit=`
+Proposed public `GET /v1/catalog/search?text=&category=&deliveryFormat=&orientation=&offline=&oneHanded=&playMode=&sort=&cursor=&limit=`
 intersects supplied explicit metadata filters. Trimmed case-insensitive text
 matches name, description and authoritative maker only, with no semantic promise.
-Unknown capability does not match a true/false capability filter. Proposed sort
-is `relevance` for text (documented matched field priority name, maker, description;
-then normalized name and slug), otherwise `name` (normalized name, then slug).
+Unknown capability does not match a true/false capability filter. `playMode` accepts
+one of `singlePlayer|localMultiplayer|onlineMultiplayer`, independently of the
+delivery filter. `sort` accepts only `relevance|name`. Omitted sort defaults to
+`relevance` for nonempty trimmed text, otherwise `name`; explicit `relevance`
+without nonempty text is `400 BAD_REQUEST`. Relevance uses matched field priority
+name, maker, description, then normalized name and slug; name sort uses normalized
+name then slug. Unsupported delivery/play-mode/sort values are `400 BAD_REQUEST`.
 Quick links target explicit supported filters or curated collection IDs; literal
 text links remain literal text search until this new route is implemented.
 The old `/catalog/games?text=&category=` behavior remains unchanged.
@@ -264,7 +280,7 @@ The old `/catalog/games?text=&category=` behavior remains unchanged.
 ### Detail metadata, ratings and reviews (frames 09-13)
 
 Proposed details response is `{gameId,slug,snapshotId,asOf,availability,descriptionLong,
-trailer,supportUrl,relatedGameSlugs,awards,copyright,capabilities,capabilitiesProvenance}`.
+trailer,supportUrl,relatedGameSlugs,awards,copyright,deliveryFormat,capabilities,capabilitiesProvenance}`.
 Trailer is `{url,posterUrl,durationSeconds}|null`, using approved HTTPS media and
 rights-recorded source; missing trailer never activates a play control. Support URL
 is approved HTTPS or null. Related games are editor-approved live slugs, not an
@@ -325,6 +341,13 @@ transaction, including idempotent reads. Unknown/foreign review writes are 403
 without revealing another user's private text. Public cursors freeze ordering and candidates, not authorization or moderation
 visibility: recheck current moderation before emitting each
 page and omit newly hidden rows, never resurrect hidden/deleted text from cache.
+Review page and summary ETags must bind their current moderation/visibility
+generation as well as snapshot, filters and sort. Public review reads use
+`Cache-Control:no-cache, must-revalidate`; recheck current visibility before a
+`304`, and never return `304` for a representation whose visible content changed.
+On revalidation failure, FE does not redisplay cached review text as current.
+These rules stop subsequent reads from restoring hidden text; they cannot recall
+public content already delivered or copied by a client.
 Order is selected rating direction, then createdAt and reviewId descending; newest
 uses createdAt/reviewId descending. Rating summary has its own `asOf` coverage.
 
@@ -339,7 +362,9 @@ Synthetic empty-review example, **not current dev support**:
 Proposed Player `GET /v1/me/activity?cursor=&limit=` returns a private page of
 `{gameId,slug,lastAcceptedRoundAt,acceptedActiveDurationMs,durationCoverage,progress}`.
 `acceptedActiveDurationMs` is a nonnegative safe integer sum of SDK duration claims
-on accepted qualifying rounds, not actual OS usage or an independently measured
+on terminal `confirmed` or `capReached` rounds, counting each sessionId once even
+after retries/replay; exclude `open` and `rejected`. Reward amount and daily cap
+do not determine duration. This is not actual OS usage or an independently measured
 playtime clock. `durationCoverage` is `{source:"acceptedSdkRounds",from,to,
 complete:false}` or null. Use null duration/coverage if no authoritative source;
 zero is permitted only with a configured, explicitly empty coverage window.
@@ -354,11 +379,14 @@ catalog slug server-side and returns `{gameId,slug,snapshotId,asOf,availability,
 items,nextCursor}`. The game must be public; unknown is 404. Non-SGT returns
 `notProvided` and items null. Available items are
 `{achievementId,title,description,badge,artwork,criteriaVersion,progress,unlockState,unlockedAt,
-rarity}`. Badge/artwork are approved URL images or null; unlockedAt is UTC or null
-when the provider has no timestamp. Only `unlockState` establishes whether an
-item is unknown, locked or unlocked; unlocked requires a nonnull timestamp. Progress uses the
-versioned rule shape above or null. Unknown unlock status must instead be explicit
-`unlockState:"unknown"|"locked"|"unlocked"`; `unlockedAt:null` never alone means locked.
+rarity}`. Badge/artwork are approved URL images or null. `unlockState` is exactly
+`unknown|locked|unlocked`, from the authoritative adjudicated-unlock source.
+For a known adjudicated unlock, use `unlocked` even when its source lacks an exact
+timestamp; `unlockedAt` is that source's ISO UTC timestamp or null. For `locked`
+and `unknown`, `unlockedAt` is null. Unknown/missing unlock evidence means `unknown`,
+never a guessed locked/unlocked state, and null time alone determines no state.
+Do not substitute round time, import time or current time for an absent unlock
+timestamp. Progress uses the versioned rule shape above or null.
 No fabricated unlock timestamp, progress, badge, rarity tier or placeholder artwork.
 Definitions, adjudicated unlocks and independent aggregate jobs are separate sources;
 current confirmed round alone is not proof of any achievement criterion.
