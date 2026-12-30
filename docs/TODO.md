@@ -23,6 +23,8 @@
 
 - #486: Lobby retries network failures on foreground and with a bounded active schedule. Offline cards and Library use device-only successful launch order, filtered by current installation evidence. Seeker retest pending.
 
+- #500: Confirming Disconnect Wallet returns to the guest Lobby without reopening Sign in. Cancel stays on Profile. Seeker retest pending.
+
 - #498: Bundled Lobby art uses in-process image caching to prevent stale Android drawable IDs after updates. Remote artwork retains disk caching. Adjusted Preferences and Sign in bottom spacing. Seeker upgrade retest pending.
 
 - #496: Expo primaryColor now matches the Lobby accent for Android native controls. Integrated resource and Seeker checks pending.
