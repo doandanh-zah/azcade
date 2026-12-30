@@ -5,60 +5,39 @@ import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
-import { useInstalledAzcadeGames, matchesInstalledGame } from '@/features/install/use-apk-install'
+import { TBD } from '@/features/data/types'
 import { searchFilters } from '@/features/library/catalog'
-import { Status, useCategories } from '@/features/library/shared'
-import {
-  BrowseFormats,
-  BrowseGame,
-  BrowseGlyph,
-  CategoryGrid,
-  SearchOtherFormat,
-  SearchQuickSuggestions,
-  instantQuery,
-  quickSearches,
-  browseStyles,
-  browseTone,
-} from '@/features/store/browse-ui'
-import { type BrowseFormat, gamesForFormat } from '@/features/store/catalog'
+import { Status } from '@/features/library/shared'
+import { BrowseGame, BrowseGlyph, CategoryGrid, browseStyles, browseTone } from '@/features/store/browse-ui'
+import { catalogCategories } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { colors, radius, spacing, typography } from '@/theme'
 
 export default function Search() {
-  const { slug, quick } = useLocalSearchParams<{ slug?: string; quick?: string }>()
-  const [text, setText] = useState<string>(() => (!slug && quickSearches.find((label) => label === quick)) || '')
-  const [format, setFormat] = useState<BrowseFormat>('all')
+  const { slug } = useLocalSearchParams<{ slug?: string }>()
+  const [text, setText] = useState('')
   const query = searchFilters(text, text ? undefined : slug)
   function editSearch(value: string) {
     if (slug) router.setParams({ slug: '' })
-    if (quick) router.setParams({ quick: '' })
     setText(value)
-    if (!value.trim()) setFormat('all')
   }
-  const browse = !query.text && !query.category && format === 'all'
-  const categories = useCategories()
-  const installed = useInstalledAzcadeGames()
-  const results = useQuery({ queryKey: ['search', query], queryFn: () => getClient().searchGames(query), retry: false })
+  const browse = !query.text && !query.category
+  const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
+  const categories = catalogCategories(catalog.data ?? [])
+  const needle = query.text?.toLowerCase() ?? ''
+  const games = (catalog.data ?? []).filter(
+    (game) =>
+      (!query.category || query.category === game.category) &&
+      (!needle ||
+        [game.name, game.description, game.maker === TBD ? '' : game.maker].some((value) =>
+          value.toLowerCase().includes(needle),
+        )),
+  )
   const select = (key: string) => {
     setText('')
     router.setParams({ slug: key })
   }
-  const matches = results.data ?? []
-  const games = gamesForFormat(matches, format)
-  const other =
-    query.text &&
-    format === 'inApp' &&
-    matches.length === 1 &&
-    installed.isSuccess &&
-    installed.fetchStatus === 'idle' &&
-    !installed.data.some((entry) => matchesInstalledGame(matches[0], entry))
-      ? matches[0]
-      : undefined
-  const failed = categories.isError || results.isError
-  const retry = () => {
-    void categories.refetch()
-    void results.refetch()
-  }
+  const retry = () => void catalog.refetch()
 
   return (
     <SafeAreaView style={browseStyles.page}>
@@ -66,7 +45,7 @@ export default function Search() {
         <Pressable
           accessibilityRole="button"
           accessibilityLabel="Back"
-          onPress={() => router.back()}
+          onPress={() => (router.canGoBack() ? router.back() : router.replace('/categories'))}
           style={browseStyles.hit}
         >
           <View style={styles.back}>
@@ -85,13 +64,7 @@ export default function Search() {
             accessibilityLabel="Search games"
             value={text}
             onChangeText={editSearch}
-            placeholder={
-              query.category
-                ? STAGE1_CATEGORY_LABELS[query.category]
-                : format === 'inApp'
-                  ? instantQuery
-                  : 'Games, Makers, and More'
-            }
+            placeholder={query.category ? STAGE1_CATEGORY_LABELS[query.category] : 'Games, Makers, and More'}
             returnKeyType="search"
             placeholderTextColor={browseTone.muted}
             selectionColor={browseTone.selection}
@@ -111,21 +84,10 @@ export default function Search() {
             </Pressable>
           )}
         </View>
-        {!browse && <BrowseFormats selected={format} select={setFormat} />}
-        {failed || categories.isPending || results.isPending ? (
-          <Status retry={failed ? retry : undefined} />
+        {catalog.isError || catalog.isPending ? (
+          <Status retry={catalog.isError ? retry : undefined} />
         ) : browse ? (
           <>
-            <SearchQuickSuggestions
-              select={(suggestion) => {
-                if (suggestion === instantQuery) {
-                  editSearch('')
-                  setFormat('inApp')
-                } else {
-                  editSearch(suggestion)
-                }
-              }}
-            />
             {games.length > 0 && (
               <View style={browseStyles.section}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
@@ -140,15 +102,19 @@ export default function Search() {
                 </View>
               </View>
             )}
-            <View style={browseStyles.section}>
-              <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
-                Browse Categories
+            {categories.length > 0 ? (
+              <View style={browseStyles.section}>
+                <Text variant="mobileLobby.heading" accessibilityRole="header" color={browseTone.text}>
+                  Browse Categories
+                </Text>
+                <CategoryGrid categories={categories} select={select} />
+              </View>
+            ) : (
+              <Text variant="ui.title" color={browseTone.text}>
+                No games published yet
               </Text>
-              <CategoryGrid categories={categories.data ?? []} select={select} />
-            </View>
+            )}
           </>
-        ) : other ? (
-          <SearchOtherFormat game={other} showAll={() => setFormat('all')} />
         ) : games.length ? (
           games.map((game) => <BrowseGame game={game} key={game.id} result />)
         ) : (
