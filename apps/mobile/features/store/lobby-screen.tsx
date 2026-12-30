@@ -44,6 +44,7 @@ const tabs = [
 interface LocalGame {
   entry: DiscoveredAzcadeGame
   game?: Game
+  art?: Pick<Game, 'name'> & Partial<Pick<Game, 'icon' | 'keyArt'>>
   packageName?: string
 }
 
@@ -88,17 +89,17 @@ function Artwork({ source, square }: { source?: ImageSource; square?: boolean })
 }
 
 function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolean; launch: LobbyProps['launch'] }) {
-  const { game, entry, packageName } = row
+  const { game, entry, art = game, packageName } = row
   const details = online && game ? openGame(game) : undefined
   const label = online ? 'Play' : 'Open'
   return (
     <View style={styles.installedCard}>
       {details ? (
         <Pressable accessibilityRole="link" accessibilityLabel={game?.name} onPress={details}>
-          <Artwork source={imageSource(game?.keyArt ?? game?.icon)} />
+          <Artwork source={imageSource(art?.keyArt ?? art?.icon)} />
         </Pressable>
       ) : (
-        <Artwork source={imageSource(game?.keyArt ?? game?.icon)} />
+        <Artwork source={imageSource(art?.keyArt ?? art?.icon)} />
       )}
       <View pointerEvents="none" style={styles.heroFade} />
       <View pointerEvents="box-none" style={styles.heroOverlay}>
@@ -109,7 +110,7 @@ function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolea
           style={styles.heroText}
         >
           <Text variant="mobileLobby.heroName" color={lobby.heroTitle} numberOfLines={1}>
-            {game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'}
+            {art?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'}
           </Text>
           <Text variant="mobileLobby.heroMeta" color={lobby.heroMeta}>
             Installed
@@ -132,8 +133,8 @@ function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolea
 function LocalTiles({ rows, offline, launch }: { rows: LocalGame[]; offline: boolean; launch: LobbyProps['launch'] }) {
   return (
     <View style={styles.tiles}>
-      {rows.map(({ entry, game, packageName }) => {
-        const title = game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'
+      {rows.map(({ entry, game, art = game, packageName }) => {
+        const title = art?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'
         const onPress = packageName ? () => launch(packageName) : game && !offline ? openGame(game) : undefined
         return (
           <Pressable
@@ -144,7 +145,7 @@ function LocalTiles({ rows, offline, launch }: { rows: LocalGame[]; offline: boo
             style={styles.tile}
             onPress={onPress}
           >
-            <Image source={imageSource(game?.keyArt ?? game?.icon)} contentFit="cover" style={styles.tileArt} />
+            <Image source={imageSource(art?.keyArt ?? art?.icon)} contentFit="cover" style={styles.tileArt} />
             <View style={styles.tileCaption}>
               <Text
                 variant={offline ? 'ui.title' : 'mobileLobby.smallTitle'}
