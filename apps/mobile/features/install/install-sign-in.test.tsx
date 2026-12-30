@@ -123,6 +123,7 @@ it.each([
     await fireEvent.press(await screen.findByRole('button', { name: label }))
     expect(screen.getByTestId('install-sign-in-modal')).toBeTruthy()
     expect(screen.getByText('Welcome back')).toBeTruthy()
+    expect(screen.getByText('Connect your wallet to install games.')).toBeTruthy()
     await fireEvent.press(screen.getByRole('button', { name: 'Browse without a wallet' }))
     expect(screen.queryByTestId('install-sign-in-modal')).toBeNull()
     expect(screen.getByRole('button', { name: label })).toBeTruthy()
