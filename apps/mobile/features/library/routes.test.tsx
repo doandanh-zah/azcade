@@ -434,3 +434,31 @@ it('never triggers remote art requests for device games and keeps empty category
   expect(back.colors.base).toBe(colors.category.sports.cardTop)
   expect(front.colors.base).toBe(colors.category.sports.card)
 })
+
+it('shows each recently launched game once and keeps List available with no other installs', async () => {
+  const client = createApiClient({
+    apiBaseUrl: DEFAULT_API_BASE,
+    fetch: vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 })),
+  })
+  setClient(client)
+  const query = vi
+    .spyOn(getApkInstaller(), 'queryAzcadeGames')
+    .mockResolvedValue([
+      { packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery', recentlyPlayed: true },
+    ])
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Library />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Recently played')).toBeTruthy()
+    expect(screen.queryByText('More games')).toBeNull()
+    expect(screen.getByText('Local game')).toBeTruthy()
+    await fireEvent.press(screen.getByRole('button', { name: 'List' }))
+    expect(screen.queryByText('Recently played')).toBeNull()
+    expect(screen.getByText('Local game')).toBeTruthy()
+  } finally {
+    query.mockRestore()
+  }
+})

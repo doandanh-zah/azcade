@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { getClient } from '@/features/data/client'
@@ -7,9 +7,10 @@ import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/instal
 import { visibleGames } from '@/features/library/catalog'
 import { LibraryScreen, type LibraryItem, type LibraryLayout } from '@/features/library/library-screen'
 import { openGame, useDeviceGames } from '@/features/library/shared'
-import { imageSource } from '@/features/store/catalog'
+import { imageSource, profileInitial } from '@/features/store/catalog'
 
 export default function Library() {
+  const initial = profileInitial(useQueryClient())
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const device = useDeviceGames()
@@ -32,7 +33,8 @@ export default function Library() {
     }
   }
 
-  const installed: LibraryItem[] = (library.data ?? []).map((entry) => {
+  const entries = library.data ?? []
+  const installed: LibraryItem[] = entries.map((entry) => {
     const game = catalog.data?.find((candidate) => matchesInstalledGame(candidate, entry))
     const packageName = entry.packageName ?? game?.packageName
     return {
@@ -55,6 +57,8 @@ export default function Library() {
     <LibraryScreen
       tab={tab}
       layout={layout}
+      profileInitial={initial || 'G'}
+      recent={isDevice ? [] : installed.filter((_, index) => entries[index].recentlyPlayed)}
       rows={isDevice ? deviceRows : installed}
       pending={isDevice ? device.isPending : library.isPending}
       error={

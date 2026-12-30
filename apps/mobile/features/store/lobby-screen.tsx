@@ -109,7 +109,7 @@ function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolea
           style={styles.heroText}
         >
           <Text variant="mobileLobby.heroName" color={lobby.heroTitle} numberOfLines={1}>
-            {game?.name ?? entry.name ?? 'Installed game'}
+            {game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'}
           </Text>
           <Text variant="mobileLobby.heroMeta" color={lobby.heroMeta}>
             Installed
@@ -133,7 +133,7 @@ function LocalTiles({ rows, offline, launch }: { rows: LocalGame[]; offline: boo
   return (
     <View style={styles.tiles}>
       {rows.map(({ entry, game, packageName }) => {
-        const title = game?.name ?? entry.name ?? 'Installed game'
+        const title = game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game'
         const onPress = packageName ? () => launch(packageName) : game && !offline ? openGame(game) : undefined
         return (
           <Pressable
@@ -314,6 +314,7 @@ export function LobbyScreen({
   navigateTab,
 }: LobbyProps) {
   const [primaryLocal, ...otherLocal] = local
+  const offlineExtras = otherLocal.filter((row) => !recentlyPlayed.includes(row))
   const [featured] = browse
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.page}>
@@ -373,6 +374,7 @@ export function LobbyScreen({
               </Pressable>
             </View>
             <InstalledCard row={primaryLocal} online={!offline} launch={launch} />
+            {offline && offlineExtras.length > 0 && <LocalTiles rows={offlineExtras} offline launch={launch} />}
             {!offline && otherLocal.length > 0 && (
               <LocalTiles rows={otherLocal.slice(0, 2)} offline={false} launch={launch} />
             )}
@@ -597,7 +599,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.mobileLobby.card,
     backgroundColor: lobby.warningBg,
   },
-  tiles: { flexDirection: 'row', gap: spacing[4] },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing[4] },
   tile: { width: '48%', gap: spacing[1] },
   tileArt: { width: '100%', aspectRatio: 8 / 5, borderRadius: radius.button, backgroundColor: tone.panel },
   tileCaption: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[2] },

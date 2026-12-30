@@ -262,3 +262,72 @@ it('resolves remote URL artwork only', () => {
   })
   expect(imageSource(undefined)).toBeUndefined()
 })
+
+it('keeps all four offline games accessible, separates real recent launches and refreshes on resume', async () => {
+  const installer = getApkInstaller()
+  const read = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValue(
+    ['One', 'Two', 'Three', 'Four'].map((name, index) => ({
+      packageName: 'com.example.' + name.toLowerCase(),
+      name,
+      source: 'intentQuery' as const,
+      recentlyPlayed: index < 2,
+    })),
+  )
+  const fetchMock = vi
+    .fn<typeof fetch>()
+    .mockRejectedValueOnce(new TypeError('Network request failed'))
+    .mockImplementation(async () => new Response('[]', { status: 200 }))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const { AppState } = await import('react-native')
+  const listen = vi.spyOn(AppState, 'addEventListener')
+  try {
+    const screen = await render(
+      <QueryClientProvider client={new QueryClient()}>
+        <Home />
+      </QueryClientProvider>,
+    )
+    expect(await screen.findByText('Available offline')).toBeTruthy()
+    expect(screen.getByText('Recently played')).toBeTruthy()
+    for (const title of ['One', 'Two', 'Three', 'Four']) expect(screen.getByText(title)).toBeTruthy()
+    const calls = [...listen.mock.calls]
+    await act(async () => {
+      for (const [event, callback] of calls) if (event === 'change') callback('active')
+    })
+    expect(await screen.findByText('Jump back in')).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  } finally {
+    read.mockRestore()
+    listen.mockRestore()
+  }
+})
+
+it('bounds automatic active recovery to three attempts per outage', async () => {
+  const { AppState } = await import('react-native')
+  const previous = AppState.currentState
+  AppState.currentState = 'active'
+  const schedule = vi.spyOn(globalThis, 'setTimeout')
+  const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Network request failed'))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const cache = new QueryClient()
+  try {
+    await render(
+      <QueryClientProvider client={cache}>
+        <Home />
+      </QueryClientProvider>,
+    )
+    for (const delay of [5000, 15000, 30000]) {
+      await vi.waitFor(() => expect(schedule.mock.calls.some(([, ms]) => ms === delay)).toBe(true))
+      const task = schedule.mock.calls.find(([, ms]) => ms === delay)?.[0]
+      if (typeof task !== 'function') throw new Error('Missing recovery timer')
+      await act(async () => {
+        task()
+      })
+    }
+    await vi.waitFor(() => expect(cache.getQueryState(['catalog'])?.errorUpdateCount).toBe(4))
+    expect(fetchMock).toHaveBeenCalledTimes(4)
+    expect(schedule.mock.calls.filter(([, ms]) => [5000, 15000, 30000].includes(Number(ms)))).toHaveLength(3)
+  } finally {
+    AppState.currentState = previous
+    schedule.mockRestore()
+  }
+})

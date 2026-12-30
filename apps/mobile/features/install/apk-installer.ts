@@ -41,6 +41,8 @@ function notifyInstallChanges() {
   for (const listener of installChangeListeners) listener()
 }
 
+const RECENT_PACKAGES_KEY = 'azcade.recentPackages.v1'
+const RECENT_LIMIT = 3
 export const INSTALLED_GAMES_STORAGE_KEY = 'azcade.installedGames.v1'
 
 export type InstallStage =
@@ -61,6 +63,7 @@ export interface DiscoveredAzcadeGame {
   packageName?: string
   name?: string
   publishedRevisionId?: string
+  recentlyPlayed?: boolean
   source: 'packageInstaller' | 'intentQuery' | 'both'
 }
 
@@ -224,6 +227,16 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
   const hasher = options.hasher ?? defaultSha256Hex
   const now = options.now ?? (() => new Date())
   const resolveBaseUrl = () => options.apiBaseUrl ?? getApiBaseUrl()
+
+  // Device-only ordering. Never use launch history to infer installation or ownership.
+  async function recentPackages(): Promise<string[]> {
+    const raw = await storage.getItem(RECENT_PACKAGES_KEY)
+    if (!raw) return []
+    const packages: unknown = JSON.parse(raw)
+    return Array.isArray(packages)
+      ? packages.filter((entry): entry is string => typeof entry === 'string').slice(0, RECENT_LIMIT)
+      : []
+  }
 
   async function readTracked(): Promise<TrackedInstalledGame[]> {
     try {
@@ -469,7 +482,15 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
       }
     }
 
-    return result
+    const recent: string[] = await recentPackages().catch(() => [])
+    const rank = (game: DiscoveredAzcadeGame) => {
+      const position = game.packageName ? recent.indexOf(game.packageName) : -1
+      return position < 0 ? RECENT_LIMIT : position
+    }
+    for (const game of result) {
+      if (rank(game) < RECENT_LIMIT) game.recentlyPlayed = true
+    }
+    return result.sort((a, b) => rank(a) - rank(b))
   }
 
   async function isGameInstalled(slug: string, packageName?: string): Promise<boolean> {
@@ -492,7 +513,16 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
     async launchGame(packageName) {
       const observedVersion = version
       try {
-        return await nativeInstaller.launchPackage(packageName)
+        const opened = await nativeInstaller.launchPackage(packageName)
+        if (opened) {
+          // A storage fault must not turn a successful Android launch into an error.
+          await mutate(async () => {
+            const previous = await recentPackages().catch(() => [])
+            const next = [packageName, ...previous.filter((name) => name !== packageName)].slice(0, RECENT_LIMIT)
+            await storage.setItem(RECENT_PACKAGES_KEY, JSON.stringify(next))
+          }).catch(() => undefined)
+        }
+        return opened
       } catch (error) {
         if (isApkInstallerError(error) && error.code === 'LAUNCH_UNAVAILABLE') {
           await mutate(async () => {
