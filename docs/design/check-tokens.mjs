@@ -29,7 +29,10 @@ const CATEGORIES = ["gameFi", "action", "racing", "casual", "sports", "puzzle", 
 const SURFACES = ["color.base.bg", "color.surface.default", "color.surface.raised", "color.surface.elevated", "color.surface.overlay"];
 const PAIRS = [
   ["Lobby featured caption", "color.mobileLobby.ink", "color.mobileLobby.paper", 4.5],
-  ["Lobby featured CTA", "color.mobileLobby.ink", "color.mobileLean.accent", 4.5],
+  ["Lobby featured CTA", "color.mobileLobby.core.text", "color.mobileLobby.core.accent", 4.5],
+  ["Lobby hero CTA", "color.mobileLobby.heroActionInk", "color.mobileLobby.heroAction", 4.5],
+  ["Lobby active icon", "color.mobileLobby.core.accent", "color.mobileLobby.core.background", 3.0],
+  ["Lobby secondary text", "color.mobileLobby.core.muted", ["color.mobileLobby.core.background", "color.mobileLobby.core.raised"], 4.5],
   ["Lobby offline notice", "color.mobileLobby.warning", "color.mobileLobby.warningBg", 4.5],
 ];
 for (const bg of SURFACES) {

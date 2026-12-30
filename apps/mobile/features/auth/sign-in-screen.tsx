@@ -134,6 +134,7 @@ export function SignIn({
         <ScrollView contentContainerStyle={styles.scroll}>
           <Image
             testID="azcade-logo"
+            tintColor={theme.text}
             source={require('../../assets/brand/profile-sign-in-logo.png')}
             style={styles.logo}
             contentFit="contain"
@@ -162,7 +163,7 @@ export function SignIn({
             style={styles.primary}
             onPress={() => void advance()}
           >
-            <Text variant="ui.pill" color={theme.background}>
+            <Text variant="ui.pill" color={theme.text}>
               {label}
             </Text>
           </Pressable>

@@ -64,14 +64,15 @@ export interface LibraryProps {
 
 function Glyph({ name }: { name: keyof typeof glyphs }) {
   const [source, width, height] = glyphs[name]
-  return <Image source={source} contentFit="contain" style={{ width, height }} />
+  const tintColor = name === 'library' ? tone.accent : name === 'lobby' || name === 'discover' ? tone.muted : tone.text
+  return <Image source={source} tintColor={tintColor} contentFit="contain" style={{ width, height }} />
 }
 
 function Action({ label, action, quiet = false }: { label: string; action: () => void; quiet?: boolean }) {
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={action} style={styles.actionHit}>
       <View style={[styles.action, quiet && styles.quiet]}>
-        <Text variant="ui.eyebrow" color={quiet ? tone.accent : lobby.ink}>
+        <Text variant="ui.eyebrow" color={tone.text}>
           {label}
         </Text>
       </View>
@@ -94,7 +95,7 @@ function ItemCopy({ item }: { item: LibraryItem }) {
         </View>
       ) : item.hasUpdate ? (
         <View style={styles.updateTag}>
-          <Text variant="ui.caption" color={tone.accent}>
+          <Text variant="ui.caption" color={tone.text}>
             Update ready
           </Text>
         </View>
@@ -227,7 +228,17 @@ export function LibraryScreen({
       <ScrollView
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={styles.content}
-        refreshControl={refresh ? <RefreshControl refreshing={refreshing} onRefresh={refresh} /> : undefined}
+        refreshControl={
+          refresh ? (
+            <RefreshControl
+              colors={[tone.accent]}
+              progressBackgroundColor={tone.background}
+              tintColor={tone.text}
+              refreshing={refreshing}
+              onRefresh={refresh}
+            />
+          ) : undefined
+        }
       >
         <View style={styles.header}>
           <Text variant="mobileLobby.libraryTitle" color={tone.text} accessibilityRole="header">
@@ -266,7 +277,7 @@ export function LibraryScreen({
         {!showingUpdates && hasUpdates && (
           <Pressable accessibilityRole="button" onPress={() => selectLayout('updates')} style={styles.notice}>
             <Glyph name="notice" />
-            <Text variant="ui.bodyStrong" color={tone.accent} style={styles.copy}>
+            <Text variant="ui.bodyStrong" color={tone.text} style={styles.copy}>
               Updates · {updates.length}
             </Text>
             <Glyph name="next" />

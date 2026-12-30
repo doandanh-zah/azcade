@@ -33,7 +33,23 @@ export type Effects = Tree<Raw['effect'], Effect>
 
 const root = raw as unknown as TokenTree
 
-export const colors = buildColors(root) as unknown as Colors
+// Keep the v4.1 and Lean variable snapshots intact. The Lobby uses the approved
+// three-color overrides, including shared text, navigation and feedback roles.
+const original = buildColors(root) as unknown as Colors
+const { core, trailerOverlay, heroFadeEnd } = original.mobileLobby
+export const colors: Colors = {
+  ...original,
+  mobileLean: core,
+  base: { bg: core.background },
+  text: { ...original.text, primary: core.text, muted: core.muted, onArt: core.text, onArtMuted: core.muted },
+  material: { ...original.material, header: heroFadeEnd },
+  status: { success: core.text, warning: core.text, error: core.text },
+  action: { ...original.action, text: core.text, onTint: core.text },
+  tint: { ...original.tint, action: core.selection, actionPressed: core.border },
+  border: { ...original.border, default: original.mobileLobby.line },
+  surface: { ...original.surface, raised: core.raised },
+  scrim: { ...original.scrim, modal: trailerOverlay },
+}
 export const typography = buildTypography(root) as Record<TextVariant, TextStyle>
 export const spacing = buildDimensions(root, 'spacing') as unknown as Spacing
 export const radius = buildDimensions(root, 'radius') as unknown as Radius

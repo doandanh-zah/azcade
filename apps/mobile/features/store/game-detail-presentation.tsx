@@ -93,7 +93,7 @@ export function ReviewCard({ review }: { review: GameReview }) {
         </Text>
       </View>
       <View style={styles.row}>
-        <Text variant="ui.caption" color={colors.achievement.gold}>
+        <Text variant="ui.caption" color={tone.text}>
           {'★'.repeat(review.stars)}
           {'☆'.repeat(5 - review.stars)}
         </Text>
@@ -339,7 +339,7 @@ const styles = StyleSheet.create({
     gap: spacing[2],
   },
   track: { height: spacing[2], backgroundColor: tone.panel, flex: 1, overflow: 'hidden' },
-  fill: { height: '100%', backgroundColor: colors.achievement.gold },
+  fill: { height: '100%', backgroundColor: tone.accent },
   ratingFill: { height: '100%', backgroundColor: tone.muted },
   reviewRail: { gap: spacing[4] },
   review: { width: spacing.mobileLobby.gameMediaWidth },

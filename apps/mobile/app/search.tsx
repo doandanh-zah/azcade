@@ -58,6 +58,9 @@ export default function Search() {
             placeholder="Games, Makers, and More"
             returnKeyType="search"
             placeholderTextColor={browseTone.muted}
+            selectionColor={browseTone.selection}
+            cursorColor={browseTone.accent}
+            selectionHandleColor={browseTone.accent}
             style={styles.input}
           />
           {!!text && (
