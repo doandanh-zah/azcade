@@ -1,7 +1,7 @@
-import { Image, type ImageSource } from 'expo-image'
+import { Image, type ImageSource } from '@/components/ui/lobby-image'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
 import { colors, metrics, radius, spacing } from '@/theme'
@@ -274,6 +274,7 @@ function WalletStage({
 }
 
 export function OnboardingScreen({ screen, completionFailed }: { screen: Screen; completionFailed?: boolean }) {
+  const { bottom } = useSafeAreaInsets()
   const welcome = screen.kind === 'welcome'
   return (
     <View style={styles.page}>
@@ -284,7 +285,13 @@ export function OnboardingScreen({ screen, completionFailed }: { screen: Screen;
         </View>
       )}
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={[styles.body, welcome && styles.welcomeBody]}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.body,
+            welcome && styles.welcomeBody,
+            screen.kind === 'taste' && { paddingBottom: Math.max(0, size.profileBottom - bottom) },
+          ]}
+        >
           {screen.kind === 'welcome' ? (
             <>
               <Image
@@ -431,5 +438,5 @@ const styles = StyleSheet.create({
   },
   checkSelected: { backgroundColor: tone.accent, borderColor: tone.accent },
   choiceTitle: { paddingHorizontal: spacing[4], paddingVertical: size.searchHitInset },
-  tasteActions: { paddingTop: spacing[7] },
+  tasteActions: { flexGrow: 1, justifyContent: 'flex-end', paddingTop: spacing[4] },
 })

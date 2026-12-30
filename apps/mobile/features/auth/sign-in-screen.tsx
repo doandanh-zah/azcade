@@ -1,8 +1,8 @@
-import { Image } from 'expo-image'
+import { Image } from '@/components/ui/lobby-image'
 import { router } from 'expo-router'
 import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
-import { SafeAreaView } from 'react-native-safe-area-context'
+import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
 import { setAuthToken } from '@/features/data/auth-token'
@@ -46,6 +46,7 @@ export function SignIn({
   onBrowse?: () => void
   onDismissBlockedChange?: (blocked: boolean) => void
 }) {
+  const { bottom } = useSafeAreaInsets()
   const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
@@ -131,7 +132,9 @@ export function SignIn({
         <View style={styles.fade} />
       </View>
       <SafeAreaView style={styles.safe}>
-        <ScrollView contentContainerStyle={styles.scroll}>
+        <ScrollView
+          contentContainerStyle={[styles.scroll, { paddingBottom: Math.max(0, size.profileBottom - bottom) }]}
+        >
           <Image
             testID="azcade-logo"
             tintColor={theme.text}
@@ -207,7 +210,6 @@ const styles = StyleSheet.create({
     justifyContent: 'flex-end',
     paddingHorizontal: spacing[6],
     paddingTop: spacing[10],
-    paddingBottom: size.profileBottom,
     gap: spacing[5],
   },
   logo: { width: size.profileWordmarkWidth, height: size.profileWordmarkHeight },

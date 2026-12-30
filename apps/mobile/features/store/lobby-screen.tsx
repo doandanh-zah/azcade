@@ -1,4 +1,4 @@
-import { Image, type ImageSource } from 'expo-image'
+import { Image, type ImageSource } from '@/components/ui/lobby-image'
 import type { Href } from 'expo-router'
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
