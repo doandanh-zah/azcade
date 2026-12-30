@@ -3,7 +3,8 @@ import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { getClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
-import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/install/use-apk-install'
+import { useInstalledCards } from '@/features/store/installed-artwork'
+import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
 import { visibleGames } from '@/features/library/catalog'
 import { LibraryScreen, type LibraryItem, type LibraryLayout } from '@/features/library/library-screen'
 import { openGame, useDeviceGames } from '@/features/library/shared'
@@ -33,15 +34,13 @@ export default function Library() {
     }
   }
 
-  const entries = library.data ?? []
-  const installed: LibraryItem[] = entries.map((entry) => {
-    const game = catalog.data?.find((candidate) => matchesInstalledGame(candidate, entry))
-    const packageName = entry.packageName ?? game?.packageName
+  const cards = useInstalledCards(library.data, catalog.data)
+  const installed: LibraryItem[] = cards.map(({ entry, game, art, packageName }) => {
     return {
       id: entry.packageName ?? entry.gameId ?? '',
-      name: game?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game',
-      image: imageSource(game?.icon),
-      cover: imageSource(game?.keyArt ?? game?.icon),
+      name: art?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game',
+      image: imageSource(art?.icon),
+      cover: imageSource(art?.keyArt ?? art?.icon),
       detail: game ? openGame(game) : undefined,
       action: packageName ? { label: 'Open', run: () => void launch(packageName) } : undefined,
     }
@@ -58,7 +57,7 @@ export default function Library() {
       tab={tab}
       layout={layout}
       profileInitial={initial || 'G'}
-      recent={isDevice ? [] : installed.filter((_, index) => entries[index].recentlyPlayed)}
+      recent={isDevice ? [] : installed.filter((_, index) => cards[index].entry.recentlyPlayed)}
       rows={isDevice ? deviceRows : installed}
       pending={isDevice ? device.isPending : library.isPending}
       error={

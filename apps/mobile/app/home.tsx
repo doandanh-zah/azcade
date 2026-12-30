@@ -8,7 +8,8 @@ import { isClientError } from '@/features/data/client-error'
 import { profileInitial } from '@/features/store/catalog'
 import { openGame } from '@/features/library/shared'
 import { getApkInstaller } from '@/features/install/apk-installer'
-import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/install/use-apk-install'
+import { useInstalledCards } from '@/features/store/installed-artwork'
+import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
 
 export default function Home() {
   const cache = useQueryClient()
@@ -16,10 +17,7 @@ export default function Home() {
   const installed = useInstalledAzcadeGames()
   const [launchError, setLaunchError] = useState(false)
   const games = catalog.data ?? []
-  const local = (installed.data ?? []).map((entry) => {
-    const game = games.find((candidate) => matchesInstalledGame(candidate, entry))
-    return { entry, game, packageName: entry.packageName ?? game?.packageName }
-  })
+  const local = useInstalledCards(installed.data, catalog.data)
   const { offline, refresh } = useOfflineRecovery(catalog)
   const browse = games.filter((game) => !local.some((row) => row.game?.id === game.id))
 
