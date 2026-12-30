@@ -46,7 +46,6 @@ vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
   router: {
     canGoBack: vi.fn(() => false),
-    replace: vi.fn(),
     setParams: vi.fn((next) => Object.assign(params, next)),
     push: vi.fn(({ params: next }) => Object.assign(params, next)),
     replace: vi.fn(),
