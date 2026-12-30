@@ -24,6 +24,9 @@ export interface TasteChoice {
 export interface TastePreview {
   choices: TasteChoice[]
   selected?: string[]
+  editing?: boolean
+  saving?: boolean
+  saveFailed?: boolean
   onSelectionChange?: (ids: string[]) => void
   skip: () => void
   continueWith: (ids: string[]) => void
@@ -85,7 +88,7 @@ function Taste({ taste }: { taste: TastePreview }) {
       <Step
         first
         right={
-          <Pressable accessibilityRole="button" onPress={taste.skip} style={styles.plainAction}>
+          <Pressable accessibilityRole="button" disabled={taste.saving} onPress={taste.skip} style={styles.plainAction}>
             <Text variant="mobileLobby.profileMeta" color={tone.primary}>
               Skip
             </Text>
@@ -97,7 +100,7 @@ function Taste({ taste }: { taste: TastePreview }) {
           What do you like to play?
         </Text>
         <Text variant="mobileLobby.profileMeta" color={palette.profileHint}>
-          Pick any.
+          Pick any. You can change it later.
         </Text>
       </View>
       <View style={styles.tastes}>
@@ -108,7 +111,8 @@ function Taste({ taste }: { taste: TastePreview }) {
               key={id}
               accessibilityRole="checkbox"
               accessibilityLabel={label}
-              accessibilityState={{ checked: active }}
+              disabled={taste.saving}
+              accessibilityState={{ checked: active, disabled: taste.saving }}
               onPress={() => {
                 const next = active ? selected.filter((item) => item !== id) : [...selected, id]
                 setSelected(next)
@@ -128,9 +132,14 @@ function Taste({ taste }: { taste: TastePreview }) {
         })}
       </View>
       <View style={styles.tasteActions}>
+        {taste.saveFailed && (
+          <Text variant="ui.caption" color={palette.profileHint} accessibilityRole="alert">
+            Could not save your preferences. Try again.
+          </Text>
+        )}
         <Button
           label={`Continue with ${selected.length}`}
-          disabled={!selected.length}
+          disabled={taste.saving || (!taste.editing && !selected.length)}
           onPress={() => taste.continueWith(selected)}
         />
       </View>

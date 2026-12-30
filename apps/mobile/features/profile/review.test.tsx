@@ -2,6 +2,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, waitFor } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readOnboarding, saveOnboarding } from '@/features/onboarding/storage'
 import CanvasScreen from '@/app/canvas'
 import Profile from '@/app/profile'
 import Purchase from '@/app/purchase'
@@ -121,4 +122,47 @@ it('renders Profile cleanly for non-SGT players without claiming Seeker verified
   expect(await screen.findByText('Seeker wallet')).toBeTruthy()
   expect(await screen.findByText('Seeker not verified')).toBeTruthy()
   expect(screen.queryByText('Seeker verified')).toBeNull()
+})
+
+it.each([Profile, Settings])('edits local preferences from %s without reopening onboarding', async (Component) => {
+  session.signedIn = Component === Profile
+  await saveOnboarding({ version: 1, stage: 'complete', preferences: ['puzzles'] })
+  const screen = await screenFor(Component)
+  const edit = async () => {
+    await fireEvent.press(await screen.findByText('Game Preferences'))
+    return screen.findByRole('checkbox', { name: 'Puzzles' })
+  }
+  expect((await edit()).props.accessibilityState.checked).toBe(true)
+  await fireEvent.press(screen.getByText('Racing'))
+  await fireEvent.press(screen.getByText('Skip'))
+  await waitFor(() => expect(screen.queryByTestId('game-preferences')).toBeNull())
+  expect((await readOnboarding()).preferences).toEqual(['puzzles'])
+  await fireEvent.press(await edit())
+  await fireEvent.press(screen.getByText('Continue with 0'))
+  await waitFor(() => expect(screen.queryByTestId('game-preferences')).toBeNull())
+  expect(await readOnboarding()).toEqual({ version: 1, stage: 'complete', preferences: [] })
+  await edit()
+  await fireEvent.press(screen.getByText('Racing'))
+  await fireEvent.press(screen.getByText('Continue with 1'))
+  await waitFor(() => expect(screen.queryByTestId('game-preferences')).toBeNull())
+  expect(await readOnboarding()).toEqual({ version: 1, stage: 'complete', preferences: ['racing'] })
+  expect(session.enter).not.toHaveBeenCalled()
+})
+
+it('preserves the completed stage on read and write errors and retries the same draft', async () => {
+  await saveOnboarding({ version: 1, stage: 'complete', preferences: ['puzzles'] })
+  const screen = await screenFor(Settings)
+  vi.spyOn(AsyncStorage, 'getItem').mockRejectedValueOnce(new Error('read'))
+  await fireEvent.press(screen.getByText('Game Preferences'))
+  await screen.findByText('Could not load your preferences. Try again.')
+  expect(screen.queryByTestId('game-preferences')).toBeNull()
+  await fireEvent.press(screen.getByText('Game Preferences'))
+  await fireEvent.press(await screen.findByText('Racing'))
+  vi.spyOn(AsyncStorage, 'setItem').mockRejectedValueOnce(new Error('write'))
+  await fireEvent.press(screen.getByText('Continue with 2'))
+  await screen.findByText('Could not save your preferences. Try again.')
+  expect(await readOnboarding()).toEqual({ version: 1, stage: 'complete', preferences: ['puzzles'] })
+  await fireEvent.press(screen.getByText('Continue with 2'))
+  await waitFor(() => expect(screen.queryByTestId('game-preferences')).toBeNull())
+  expect((await readOnboarding()).preferences).toEqual(['puzzles', 'racing'])
 })

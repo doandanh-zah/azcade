@@ -14,7 +14,7 @@ const profile = colors.mobileLobby
 const size = spacing.mobileLobby
 
 const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> = {
-  idle: ['Connect wallet', 'Connect your wallet to sign in.'],
+  idle: ['Connect wallet', 'Connect your wallet to install games.'],
   connecting: ['Approve in wallet', 'Your wallet app is open. Come back here when you approve.'],
   cancelled: ['Try again', 'No problem. Connect again when you are ready.'],
   unavailable: [
