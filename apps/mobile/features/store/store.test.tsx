@@ -61,7 +61,10 @@ afterEach(async () => {
 })
 
 it('renders published catalog games on Home and hides Canvas and Purchase entry points', async () => {
-  const catalog = [makeCatalogGame('comet-courier', 'Comet Courier'), makeCatalogGame('block-bloom', 'Block Bloom')]
+  const catalog = [
+    { ...makeCatalogGame('comet-courier', 'Comet Courier'), maker: null },
+    makeCatalogGame('block-bloom', 'Block Bloom'),
+  ]
   const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog), { status: 200 }))
   setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
 
@@ -83,6 +86,10 @@ it('renders published catalog games on Home and hides Canvas and Purchase entry 
   expect(router.push).toHaveBeenCalledWith({ pathname: '/game', params: { slug: 'comet-courier' } })
   await fireEvent.press(screen.getByRole('link', { name: /Comet Courier/ }))
   expect(router.push).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(router.push).toHaveBeenLastCalledWith({ pathname: '/game', params: { slug: 'comet-courier' } })
+  expect(router.push).toHaveBeenCalledTimes(3)
 })
 
 it('shows an honest error state on Home when the catalog API returns 404', async () => {
@@ -158,7 +165,7 @@ it('renders editorial and Watch controls only when the Lobby receives those slot
       navigateTab={vi.fn()}
       presentation={{
         featured: { preview: { label: 'Watch 15s', watch } },
-        weekendPicks: [{ game, quote: 'A focused test fixture.' }],
+        weekendPicks: [{ game: { ...game, maker: '[TBD]' }, quote: 'A focused test fixture.' }],
         story: {
           eyebrow: 'Made by Two Lanes',
           title: 'A racetrack made of prints',
@@ -171,6 +178,8 @@ it('renders editorial and Watch controls only when the Lobby receives those slot
   )
   expect(screen.getByText('S')).toBeTruthy()
   expect(screen.getByText('Weekend picks')).toBeTruthy()
+  expect(screen.getByText('by Orbit Studio')).toBeTruthy()
+  expect(screen.queryByText(/by \[TBD\]/)).toBeNull()
   expect(screen.getByText('A racetrack made of prints')).toBeTruthy()
   await fireEvent.press(screen.getByText('Watch 15s'))
   await fireEvent.press(screen.getByText('See the game'))

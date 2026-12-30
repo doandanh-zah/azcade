@@ -365,7 +365,11 @@ export function createApiClient(options: ApiClientOptions): AzcadeClient {
     return games.filter((game) => {
       if (query.category && game.category !== query.category) return false
       if (!needle) return true
-      return game.name.toLowerCase().includes(needle) || game.description.toLowerCase().includes(needle)
+      return (
+        game.name.toLowerCase().includes(needle) ||
+        game.description.toLowerCase().includes(needle) ||
+        (game.maker !== TBD && game.maker.toLowerCase().includes(needle))
+      )
     })
   }
 

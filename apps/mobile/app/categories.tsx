@@ -1,8 +1,9 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
+import { useState } from 'react'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
-import { Icon } from '@/components/ui/icon'
+import { type BrowseFormat, gamesForFormat, profileInitial } from '@/features/store/catalog'
 import { Text } from '@/components/ui/text'
 import { getClient } from '@/features/data/client'
 import { Status, useCategories } from '@/features/library/shared'
@@ -27,7 +28,9 @@ const tabs = [
 export default function Categories() {
   const categories = useCategories()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
-  const [feature, ...games] = catalog.data ?? []
+  const [format, setFormat] = useState<BrowseFormat>('all')
+  const games = gamesForFormat(catalog.data ?? [], format)
+  const initial = profileInitial(useQueryClient())
   const retry = () => {
     void catalog.refetch()
     void categories.refetch()
@@ -35,7 +38,7 @@ export default function Categories() {
 
   return (
     <SafeAreaView style={browseStyles.page}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={browseStyles.content}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[browseStyles.content, styles.content]}>
         <View style={styles.header}>
           <Text variant="display.md" color={browseTone.text} style={styles.grow} accessibilityRole="header">
             Discover
@@ -51,22 +54,31 @@ export default function Categories() {
           <Pressable
             accessibilityRole="button"
             accessibilityLabel="Profile"
-            style={[browseStyles.hit, styles.profile]}
+            style={browseStyles.hit}
             onPress={() => router.push('/profile')}
           >
-            <Icon name="me" color={browseTone.text} size={metrics.icon.lg} />
+            <View style={styles.profile}>
+              <Text variant="mobileLobby.profileInitial" color={browseTone.text}>
+                {initial || 'G'}
+              </Text>
+            </View>
           </Pressable>
         </View>
-        <BrowseFormats quickSearch />
+        <BrowseFormats
+          quickSearch={format === 'all'}
+          selected={format}
+          select={setFormat}
+          search={(quick) => router.push({ pathname: '/search', params: { quick } })}
+        />
         {catalog.isError ? (
           <Status retry={retry} />
         ) : catalog.isPending ? (
           <Status />
-        ) : feature ? (
-          <DiscoverCollection games={[feature, ...games]} />
+        ) : games.length ? (
+          <DiscoverCollection games={games} />
         ) : (
           <Text variant="ui.body" color={browseTone.muted}>
-            No games published yet
+            {catalog.data?.length ? 'No results' : 'No games published yet'}
           </Text>
         )}
         <View style={browseStyles.section}>
@@ -117,9 +129,14 @@ export default function Categories() {
 }
 
 const styles = StyleSheet.create({
+  content: { paddingTop: spacing.mobileLobby.headerOffset, gap: spacing[4] },
   grow: { flex: 1, minWidth: spacing[0] },
   header: { flexDirection: 'row', alignItems: 'center', gap: spacing[2] },
   profile: {
+    width: spacing.mobileLobby.profile,
+    height: spacing.mobileLobby.profile,
+    justifyContent: 'center',
+    alignItems: 'center',
     borderRadius: radius.full,
     backgroundColor: browseTone.selection,
     backgroundImage: [

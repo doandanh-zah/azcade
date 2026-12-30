@@ -4,14 +4,13 @@ import { useState } from 'react'
 import { LobbyScreen } from '@/features/store/lobby-screen'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
-import { TBD, type Player } from '@/features/data/types'
+import { profileInitial } from '@/features/store/catalog'
+import { openGame } from '@/features/library/shared'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { matchesInstalledGame, useInstalledAzcadeGames } from '@/features/install/use-apk-install'
 
 export default function Home() {
   const cache = useQueryClient()
-  const displayName = cache.getQueryData<Player>(['player'])?.displayName
-  const profileInitial = displayName && displayName !== TBD ? [...displayName.trim()][0]?.toUpperCase() : undefined
   const played = cache.getQueryData<string[]>(['played-games']) ?? []
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const installed = useInstalledAzcadeGames()
@@ -23,6 +22,8 @@ export default function Home() {
   })
   const offline = isClientError(catalog.error) && catalog.error.code === 'NETWORK'
   const browse = games.filter((game) => !local.some((row) => row.game?.id === game.id))
+
+  const featured = browse[0]
 
   async function launch(packageName: string) {
     setLaunchError(false)
@@ -41,7 +42,12 @@ export default function Home() {
       launchError={launchError}
       refreshing={catalog.isFetching}
       local={local}
-      profileInitial={profileInitial}
+      profileInitial={profileInitial(cache)}
+      presentation={
+        featured && (featured.price.kind === 'free' || featured.owned)
+          ? { featured: { action: { label: 'Install', run: openGame(featured) } } }
+          : undefined
+      }
       recentlyPlayed={played
         .flatMap((id) => local.filter((row) => row.game?.id === id || row.entry.gameId === id))
         .slice(0, 2)}
