@@ -32,3 +32,5 @@ Record SDK and game commit, package `com.azcade.sdkverification`, versionCode, a
 Keep separate results for Unity compilation, EditMode XML, Android IL2CPP ARM64, final merged manifest, Seeker manual handoff/round and native lifecycle/trust. Java-only checks and distribution QA APKs do not substitute for any of these.
 
 Installation and compilation were still in progress when this source was first committed. No APK or device PASS is asserted here. Build logs and test XML are written to ignored Build/; inspect/redact before sharing. Never place a real handoff code, bearer, player wallet or signing password in evidence.
+
+After a successful build, run `python3 inspect_apk.py` to verify the APK signature, extract actual hashes, inspect ABI/IL2CPP and write `Build/apk-identity.json` plus `Build/merged-manifest.txt`. Source commit is captured at build start, not inferred from a later checkout. This structural inspection does not establish catalog provisioning or Seeker acceptance.

@@ -55,6 +55,9 @@ if args.step == 'tests':
     command += ['-runTests', '-testPlatform', 'EditMode', '-testResults', str(project / 'Build/EditMode.xml')]
 else:
     command += ['-quit', '-executeMethod', 'VerificationBuild.' + ('Prepare' if args.step == 'prepare' else 'BuildApk')]
-result = subprocess.run(command, env=env)
+if args.step == 'build':
+    source = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=project, text=True).strip()
+    (project / 'Build/source-commit.txt').write_text(source + '\n')
+result = subprocess.run(command, env=env, cwd=project)
 print('Unity', args.step, 'exit', result.returncode)
 raise SystemExit(result.returncode)
