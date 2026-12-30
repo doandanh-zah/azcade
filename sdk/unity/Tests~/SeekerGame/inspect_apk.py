@@ -24,7 +24,9 @@ badging = subprocess.check_output([str(aapt), 'dump', 'badging', str(apk)], env=
 manifest = subprocess.check_output([str(aapt), 'dump', 'xmltree', str(apk), 'AndroidManifest.xml'], env=env, text=True)
 signer = subprocess.check_output([str(apksigner), 'verify', '--print-certs', str(apk)], env=env, text=True)
 package = re.search(r"package: name='([^']+)' versionCode='([^']+)'", badging)
+certificates = re.findall(r'Signer #[0-9]+ certificate SHA-256 digest: ([0-9a-fA-F]+)', signer)
 certificate = re.search(r'Signer #1 certificate SHA-256 digest: ([0-9a-fA-F]+)', signer)
+if len(certificates) != 1: raise SystemExit('V1 acceptance requires exactly one current signer.')
 if package is None or certificate is None:
     raise SystemExit('APK inspection did not yield the expected package/current signer fields.')
 with zipfile.ZipFile(apk) as archive:
@@ -52,6 +54,8 @@ config = (project / 'Assets/Resources/AzcadeConfig.asset').read_text()
 host_match = re.search(r'^  GameSlug: ([a-z0-9-]+)$', config, re.MULTILINE)
 if host_match is None: raise SystemExit('Cannot verify configured game host.')
 expected_host = host_match.group(1)
+game_match = re.search(r'^  GameID: ([0-9a-fA-F-]+)$', config, re.MULTILINE)
+if game_match is None: raise SystemExit('Cannot extract built GameID.')
 filters = root.findall('.//activity/intent-filter')
 def names(filter_node, tag): return {n.get('android:name') for n in filter_node.findall(tag)}
 discovery = any('com.azcade.GAME' in names(f, 'action') and 'android.intent.category.DEFAULT' in names(f, 'category') for f in filters)
@@ -69,6 +73,7 @@ result = {
     'gameDiscoveryIntent': discovery,
     'gameScheme': deep_link,
     'configuredGameHost': expected_host,
+    'configuredGameId': game_match.group(1),
     'broadVisibilityAbsent': 'android.permission.QUERY_ALL_PACKAGES' not in manifest,
     'nativeLoginBridgeDeclared': bridge_private,
     'catalogProvisioned': False, 'seekerAcceptance': 'NOT_RUN',
