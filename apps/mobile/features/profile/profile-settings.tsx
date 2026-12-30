@@ -1,16 +1,13 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useRef, useState } from 'react'
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
-import { Toggle } from '@/components/ui/toggle'
-import { getClient } from '@/features/data/client'
 import { gamePreferences } from '@/features/onboarding/choices'
 import { OnboardingScreen } from '@/features/onboarding/screen'
 import { readOnboarding, sanitizePreferences, saveOnboarding } from '@/features/onboarding/storage'
-import { updateDeviceGames } from '@/features/profile/preferences'
 import { colors, metrics, radius, spacing } from '@/theme'
 
 const tone = colors.mobileLean
@@ -117,13 +114,7 @@ function GamePreferences() {
 }
 
 export function ProfileSettings({ accountVerified }: { accountVerified?: boolean }) {
-  const cache = useQueryClient()
   const [licenses, showLicenses] = useState(false)
-  const device = useQuery({ queryKey: ['device-games'], queryFn: getClient().deviceGames.list, retry: false })
-  const consent = useMutation({
-    scope: { id: 'device-consent' },
-    mutationFn: (enabled: boolean) => updateDeviceGames(cache, enabled),
-  })
   const close = () => showLicenses(false)
 
   return (
@@ -154,27 +145,6 @@ export function ProfileSettings({ accountVerified }: { accountVerified?: boolean
           Settings
         </Text>
         <View style={styles.card}>
-          {device.data && (
-            <Row
-              title="Show games on this device"
-              icon="library"
-              detail="The list stays on this phone."
-              trailing={
-                <Toggle
-                  accessibilityLabel="Show games on this device"
-                  value={device.data.enabled}
-                  onValueChange={(enabled) => {
-                    if (!consent.isPending) consent.mutate(enabled)
-                  }}
-                />
-              }
-            />
-          )}
-          {(device.isError || consent.isError) && (
-            <Text variant="ui.caption" accessibilityRole="alert">
-              Could not load or save your device preference.
-            </Text>
-          )}
           <GamePreferences />
           <Row title="Library" icon="library" onPress={() => router.push('/library')} />
           <Row title="Open Source Licenses" icon="doc" onPress={() => showLicenses(true)} />
