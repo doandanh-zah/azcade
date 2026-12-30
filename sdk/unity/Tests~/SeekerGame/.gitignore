@@ -1,0 +1,12 @@
+Library/
+Temp/
+Obj/
+Logs/
+UserSettings/
+Build/
+Packages/packages-lock.json
+Packages/manifest.json
+ProjectSettings/*
+!ProjectSettings/ProjectVersion.txt
+Assets/Resources/
+Assets/Verification.unity*
