@@ -190,6 +190,10 @@ export function useGameInstall(
     needsSignIn,
     dismissSignIn: () => setNeedsSignIn(false),
     installed,
+    installedByLobby:
+      (matched?.source === 'packageInstaller' || matched?.source === 'both') &&
+      matched.gameId === game.id &&
+      (!game.packageName || matched.packageName === game.packageName),
     errorMessage,
     install,
     openInstallPermissionSettings,
