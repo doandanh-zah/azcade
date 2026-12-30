@@ -62,9 +62,10 @@ describe('colors', () => {
     }
   })
 
-  it('uses the Lobby background for both splash modes and the brand accent behind adaptive icons', () => {
+  it('uses the Lobby background for both splash modes and the accent for native controls and adaptive icons', () => {
     const { expo } = JSON.parse(readFileSync(join(__dirname, '../app.json'), 'utf8'))
     const splash = expo.plugins.find(([name]: [string]) => name === 'expo-splash-screen')[1]
+    expect(expo.primaryColor).toEqual(colors.mobileLean.accent)
     expect(splash.backgroundColor).toEqual(colors.mobileLean.background)
     expect(splash.dark.backgroundColor).toEqual(colors.mobileLean.background)
     expect(expo.android.adaptiveIcon.backgroundColor).toEqual(colors.mobileLean.accent)
