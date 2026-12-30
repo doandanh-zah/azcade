@@ -33,6 +33,9 @@ const PAIRS = [
   ["Lobby hero CTA", "color.mobileLobby.heroActionInk", "color.mobileLobby.heroAction", 4.5],
   ["Lobby active icon", "color.mobileLobby.core.accent", "color.mobileLobby.core.background", 3.0],
   ["Lobby secondary text", "color.mobileLobby.core.muted", ["color.mobileLobby.core.background", "color.mobileLobby.core.raised"], 4.5],
+  ["Lobby pressed CTA", "color.mobileLobby.core.text", ["color.mobileLobby.core.background", "color.mobileLobby.actionPressed"], 4.5],
+  ["Lobby toggle track", "color.mobileLobby.core.border", ["color.mobileLobby.core.background", "color.mobileLobby.core.panel"], 3.0],
+  ["Lobby inactive thumb", "color.mobileLobby.core.text", ["color.mobileLobby.core.background", "color.mobileLobby.core.panel", "color.mobileLobby.core.border"], 3.0],
   ["Lobby offline notice", "color.mobileLobby.warning", "color.mobileLobby.warningBg", 4.5],
 ];
 for (const bg of SURFACES) {

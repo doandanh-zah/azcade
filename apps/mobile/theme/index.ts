@@ -36,23 +36,54 @@ const root = raw as unknown as TokenTree
 // Keep the v4.1 and Lean variable snapshots intact. The Lobby uses the approved
 // three-color overrides, including shared text, navigation and feedback roles.
 const original = buildColors(root) as unknown as Colors
-const { core, trailerOverlay, heroFadeEnd } = original.mobileLobby
+const lobby = original.mobileLobby
+const { core } = lobby
 export const colors: Colors = {
   ...original,
   mobileLean: core,
   base: { bg: core.background },
-  text: { ...original.text, primary: core.text, muted: core.muted, onArt: core.text, onArtMuted: core.muted },
-  material: { ...original.material, header: heroFadeEnd },
+  text: {
+    ...original.text,
+    primary: core.text,
+    onAccent: core.text,
+    muted: core.muted,
+    onArt: core.text,
+    onArtMuted: core.muted,
+  },
+  material: { ...original.material, header: lobby.heroFadeEnd },
   status: { success: core.text, warning: core.text, error: core.text },
-  action: { ...original.action, text: core.text, onTint: core.text },
+  action: {
+    primary: core.accent,
+    pressed: lobby.actionPressed,
+    glow: lobby.actionGlow,
+    text: core.text,
+    onTint: core.text,
+  },
+  control: {
+    toggleOff: core.border,
+    thumb: core.text,
+    secondary: lobby.profileGuestButton,
+    secondaryPressed: lobby.secondaryPressed,
+    segmentSelected: core.selection,
+    segmentTrack: core.panel,
+    tabSelected: core.raised,
+  },
+  paint: { ...original.paint, text: core.text },
   tint: { ...original.tint, action: core.selection, actionPressed: core.border },
-  border: { ...original.border, default: original.mobileLobby.line },
-  surface: { ...original.surface, raised: core.raised },
-  scrim: { ...original.scrim, modal: trailerOverlay },
+  border: { ...original.border, default: lobby.line },
+  surface: { ...original.surface, default: core.panel, elevated: core.background, raised: core.raised },
+  scrim: { ...original.scrim, modal: lobby.trailerOverlay },
 }
 export const typography = buildTypography(root) as Record<TextVariant, TextStyle>
 export const spacing = buildDimensions(root, 'spacing') as unknown as Spacing
 export const radius = buildDimensions(root, 'radius') as unknown as Radius
+// Retain Figma shadow geometry. Resolved effects otherwise keep the archived colors.
+function recolor(effect: Effect, color: string): Effect {
+  return { ...effect, boxShadow: effect.boxShadow.map((shadow) => ({ ...shadow, color })) }
+}
+
 export const effects = buildEffects(root) as unknown as Effects
+effects.v3.glow.primary = recolor(effects.v3.glow.primary, colors.action.glow)
+effects.v3.material.sheet = recolor(effects.v3.material.sheet, lobby.sheetShadow)
 
 export { cardMetrics, metrics } from '@/theme/metrics'

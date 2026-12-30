@@ -30,11 +30,28 @@ describe('colors', () => {
       header: colors.material.header,
       text: colors.text.primary,
       muted: colors.text.muted,
-      link: colors.action.text,
+      action: colors.action,
+      controls: colors.control,
+      onAccent: colors.text.onAccent,
+      paintLabel: colors.paint.text,
+      sheet: colors.surface.elevated,
+      disabled: colors.surface.raised,
+      primaryGlow: effects.v3.glow.primary.boxShadow.map((shadow) => shadow.color),
+      sheetShadow: effects.v3.material.sheet.boxShadow.map((shadow) => shadow.color),
       scrim: colors.scrim.modal,
     })) {
       expect(brand, path).toContain(String(color).slice(0, 7))
     }
+  })
+
+  it('keeps the Settings switch and consent actions distinct in each state', () => {
+    expect(colors.action.primary).toBe(colors.mobileLean.accent)
+    expect(colors.action.pressed).not.toBe(colors.action.primary)
+    expect(colors.control.toggleOff).not.toBe(colors.action.primary)
+    expect(colors.control.thumb).toBe(colors.mobileLean.text)
+    expect(colors.text.onAccent).toBe(colors.mobileLean.text)
+    expect(colors.control.secondaryPressed).not.toBe(colors.control.secondary)
+    expect(colors.surface.elevated).toBe(colors.mobileLean.background)
   })
 
   it('retains contrasting cutouts on active Lobby and Discover glyphs', () => {
