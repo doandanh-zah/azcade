@@ -3,6 +3,12 @@
 // To make one a token: add it to the `AZCADE dimension (dp)` collection in Figma, export tokens.json,
 // then replace it here.
 export const metrics = {
+  /** Intrinsic SVG sizes and slots from 3305:1423, 3305:1867 and 3305:1899. */
+  gameInfo: {
+    android: { width: 9.8, height: 10.9667 },
+    shield: { width: 10.5, height: 12.375 },
+    shieldSlot: 15,
+  },
   icon: {
     /** On device badge inline glyph (2254:6674). */
     xs: 12,

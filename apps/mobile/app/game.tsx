@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Image } from 'expo-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
-import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native'
+import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
 import { LeanAction, lean } from '@/components/ui/lean'
@@ -20,7 +20,8 @@ import { RelatedGameRow } from '@/features/store/game-detail-actions'
 import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
-import { colors, radius, spacing } from '@/theme'
+import { AppConfig } from '@/constants/app-config'
+import { colors, metrics, radius, spacing } from '@/theme'
 
 export default function GameScreen() {
   const { slug } = useLocalSearchParams<{ slug?: string }>()
@@ -65,6 +66,17 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
   const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
+  const [shareFailed, setShareFailed] = useState(false)
+  // Only live public catalog routes use the built-in APK install flow.
+  const catalogApk = !presentation && game.price.kind === 'free'
+  async function shareCatalog() {
+    setShareFailed(false)
+    try {
+      await Share.share({ message: `${AppConfig.identity.uri}/catalog?text=${encodeURIComponent(game.name)}` })
+    } catch {
+      setShareFailed(true)
+    }
+  }
   const pending =
     installer.checkingSession ||
     installer.stage === 'downloading' ||
@@ -100,12 +112,17 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
       <ScrollView contentContainerStyle={styles.scroll}>
         <GameMedia
           items={presentation?.media ?? media.map((image) => ({ image }))}
-          onShare={presentation?.onShare}
+          onShare={presentation?.onShare ?? (catalogApk ? shareCatalog : undefined)}
           portrait={portrait}
           width={width}
           onBack={() => (router.canGoBack() ? router.back() : router.replace('/home'))}
         />
         <View style={styles.content}>
+          {shareFailed && (
+            <Text variant="ui.caption" accessibilityRole="alert">
+              Could not share this game.
+            </Text>
+          )}
           <View style={styles.identity}>
             <Image source={imageSource(game.icon)} style={styles.icon} contentFit="cover" />
             <View style={styles.grow}>
@@ -122,14 +139,35 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
           <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
+          {catalogApk && !installer.installed && (
+            <View style={styles.inline}>
+              <View style={styles.shieldSlot}>
+                <Image
+                  source={require('../assets/game/check-notice.svg')}
+                  tintColor={lean.muted}
+                  style={styles.shield}
+                />
+              </View>
+              <Text variant="ui.caption" color={lean.muted} style={styles.flexible}>
+                AZCADE checks the game before installation.
+              </Text>
+            </View>
+          )}
           {presentation && <GameExtras data={presentation} installed={installer.installed} />}
           <View style={styles.section}>
             <Text variant="mobileLobby.heading" color={lean.text} accessibilityRole="header">
               Information
             </Text>
             {game.maker !== TBD && <Information label="Developer" value={game.maker} />}
-            <Information label="Format" value={presentation?.format ?? 'Android game'} />
+            <Information
+              label="Format"
+              glyph={catalogApk ? 'android' : undefined}
+              value={presentation?.format ?? 'Android game'}
+            />
             <Information label="Category" value={STAGE1_CATEGORY_LABELS[game.category]} />
+            {catalogApk && installer.installedByLobby && (
+              <Information label="Install source" glyph="shield" value="AZCADE, file checked" />
+            )}
             {presentation?.information?.map((row) => (
               <Information key={row.label} label={row.label} value={row.value} />
             ))}
@@ -163,7 +201,7 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
           )}
         </View>
         <View style={styles.footer}>
-          <Text variant="ui.caption" color={lean.muted}>
+          <Text variant="ui.caption" color={lean.muted} style={styles.flexible}>
             {presentation?.footerCaption ?? (presentation?.progress ? `${presentation.progress.played} played` : price)}
           </Text>
           <Pressable
@@ -201,15 +239,27 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
   )
 }
 
-function Information({ label, value }: { label: string; value: string }) {
+function Information({ label, value, glyph }: { label: string; value: string; glyph?: 'android' | 'shield' }) {
   return (
     <View style={styles.information}>
       <Text variant="mobileLobby.gameInfo" color={lean.muted}>
         {label}
       </Text>
-      <Text variant="mobileLobby.gameInfo" color={lean.text}>
-        {value}
-      </Text>
+      <View style={styles.inline}>
+        {glyph === 'android' && (
+          <View style={styles.androidSlot}>
+            <Image source={require('../assets/game/android-format.svg')} tintColor={lean.text} style={styles.android} />
+          </View>
+        )}
+        {glyph === 'shield' && (
+          <View style={styles.shieldSlot}>
+            <Image source={require('../assets/game/check-source.svg')} tintColor={lean.text} style={styles.shield} />
+          </View>
+        )}
+        <Text variant="mobileLobby.gameInfo" color={lean.text} style={styles.value}>
+          {value}
+        </Text>
+      </View>
     </View>
   )
 }
@@ -226,6 +276,18 @@ const styles = StyleSheet.create({
     backgroundColor: lean.panel,
   },
   grow: { flex: 1 },
+  flexible: { flexShrink: 1 },
+  value: { flexShrink: 1, textAlign: 'right' },
+  inline: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: metrics.iconGapTight },
+  androidSlot: { width: metrics.icon.sm, height: metrics.icon.sm, alignItems: 'center', justifyContent: 'center' },
+  android: metrics.gameInfo.android,
+  shieldSlot: {
+    width: metrics.gameInfo.shieldSlot,
+    height: metrics.gameInfo.shieldSlot,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  shield: metrics.gameInfo.shield,
   section: {
     gap: spacing[4],
     borderTopWidth: StyleSheet.hairlineWidth,
@@ -243,6 +305,7 @@ const styles = StyleSheet.create({
   actionRegion: { backgroundColor: lean.panel },
   feedback: { paddingHorizontal: spacing[6] },
   footer: {
+    gap: spacing[3],
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',

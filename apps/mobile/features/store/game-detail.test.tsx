@@ -1,3 +1,4 @@
+import { Share } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -8,6 +9,7 @@ import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/featu
 const { installer } = vi.hoisted(() => ({
   installer: {
     installed: false,
+    installedByLobby: false,
     stage: 'idle',
     errorMessage: null as string | null,
     launch: vi.fn(),
@@ -38,6 +40,7 @@ const game = {
   owned: true,
 }
 beforeEach(() => {
+  installer.installedByLobby = false
   installer.installed = false
   installer.stage = 'idle'
   installer.errorMessage = null
@@ -51,6 +54,7 @@ beforeEach(() => {
   )
 })
 afterEach(async () => {
+  vi.restoreAllMocks()
   await cleanup()
   setClient(undefined)
 })
@@ -129,4 +133,71 @@ it('offers Share only through an explicitly supplied full-detail callback', asyn
   expect(onShare).toHaveBeenCalledOnce()
   expect(installer.install).not.toHaveBeenCalled()
   expect(installer.launch).not.toHaveBeenCalled()
+})
+
+it('shares the public catalog URL and shows a preinstall check without claiming verified installation', async () => {
+  const share = vi.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined })
+  const screen = await detail()
+  expect(screen.getByText('AZCADE checks the game before installation.')).toBeTruthy()
+  expect(screen.queryByText('Install source')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Share' }))
+  expect(share).toHaveBeenCalledWith({ message: 'https://azcade.zahdoan.space/catalog?text=Published%20Game' })
+  expect(installer.install).not.toHaveBeenCalled()
+})
+
+it('keeps private native errors out of the UI when sharing fails', async () => {
+  vi.spyOn(Share, 'share').mockRejectedValue(new Error('private native detail'))
+  const screen = await detail()
+  await fireEvent.press(screen.getByRole('button', { name: 'Share' }))
+  await screen.findByText('Could not share this game.')
+  expect(screen.queryByText('private native detail')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy()
+})
+
+it.each([true, false])('requires installer attribution before showing the file check (tracked=%s)', async (tracked) => {
+  installer.installed = true
+  installer.installedByLobby = tracked
+  const screen = await detail()
+  expect(Boolean(screen.queryByText('AZCADE, file checked'))).toBe(tracked)
+  expect(screen.queryByText('AZCADE checks the game before installation.')).toBeNull()
+})
+
+it('builds a public Stage 1 link from the name only, encoding reserved characters', async () => {
+  const share = vi.spyOn(Share, 'share').mockResolvedValue({ action: Share.sharedAction, activityType: undefined })
+  const stage1 = {
+    id: game.id,
+    maker: game.maker,
+    description: game.description,
+    category: game.category,
+    themeKey: game.themeKey,
+    icon: game.icon,
+    keyArt: game.keyArt,
+    name: 'Café & Chill #1',
+    screenshots: [game.keyArt],
+    publishedRevisionId: 'rev-1',
+    launch: {
+      packageName: 'invalid.example',
+      versionCode: 1,
+      versionName: '1.0',
+      sha256: '1'.repeat(64),
+      signingCertificateSha256: '2'.repeat(64),
+      destination: { kind: 'azcadeApk', artifactId: 'a1', publishedRevisionId: 'rev-1' },
+    },
+    rewardEligibility: { eligible: false },
+  }
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(stage1))),
+    }),
+  )
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <GameScreen />
+    </QueryClientProvider>,
+  )
+  await fireEvent.press(await screen.findByRole('button', { name: 'Share' }))
+  expect(share).toHaveBeenCalledWith({
+    message: 'https://azcade.zahdoan.space/catalog?text=Caf%C3%A9%20%26%20Chill%20%231',
+  })
 })
