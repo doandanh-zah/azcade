@@ -7,8 +7,6 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { TabBar, type TabKey } from '@/components/ui/chrome'
 import { getAuthSessionId, setAuthToken } from '@/features/data/auth-token'
 import { spacing } from '@/theme'
-import { restoreDeviceGames, setDeviceGamesEnabled } from './device-games'
-import { DeviceGamesSheet } from './device-games-sheet'
 
 type EnterOptions = { deferDeviceConsent?: boolean }
 
@@ -46,22 +44,15 @@ const playerQueries = [
 ]
 
 export function SessionProvider({ children }: PropsWithChildren) {
-  const [status, setStatus] = useState<'out' | 'ask' | 'in'>('out')
+  const [status, setStatus] = useState<'out' | 'in'>('out')
   const cache = useQueryClient()
   const seekerWallet = useSeekerWallet()
   const signedIn = status !== 'out'
 
-  async function enter(mode: 'create' | 'returning', options?: EnterOptions) {
-    const choice = await restoreDeviceGames()
+  async function enter(mode: 'create' | 'returning') {
     if (mode === 'create') {
       cache.setQueryData(['played-games'], [])
     }
-    setStatus(choice === null && !options?.deferDeviceConsent ? 'ask' : 'in')
-  }
-
-  async function choose(enabled: boolean) {
-    await setDeviceGamesEnabled(enabled)
-    await cache.invalidateQueries({ queryKey: ['device-games'] })
     setStatus('in')
   }
 
@@ -85,7 +76,6 @@ export function SessionProvider({ children }: PropsWithChildren) {
     <SessionContext.Provider value={{ signedIn, enter, disconnect, invalidate }}>
       {children}
       <LobbyTabs />
-      {status === 'ask' && <DeviceGamesSheet onChoice={choose} />}
     </SessionContext.Provider>
   )
 }

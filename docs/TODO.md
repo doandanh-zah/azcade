@@ -68,3 +68,5 @@
 - #485/#504: Lobby omits missing bylines and links Install to Game Detail. Discover and Search share one public catalog query and offer only categories with published games. Unsupported instant-play formats and semantic quick searches are hidden. Maker search, category clearing, retry and Back recovery remain available. Editorial/semantic metadata and instant runtime remain blocked on backend/SDK; Seeker recheck pending.
 
 - #456: present the existing wallet sign-in screen before guest Install in Game Detail and Search. Preserve the selected game in memory and require a new explicit Install after sign-in; guest browsing and native Open remain available. Seeker acceptance pending.
+
+- #505: Active Library now lists installed AZCADE games with direct guest Manage access. Removed empty device list, consent sheet and toggle from active flows. SIWS returns directly to Profile/game or the onboarding result. Empty Library links to Discover. Device discovery outside supported installer/SDK evidence remains unavailable. Source tests complete, integrated Seeker acceptance pending.

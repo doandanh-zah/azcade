@@ -64,49 +64,11 @@ afterEach(async () => {
   session.disconnect.mockReset()
 })
 
-it('revokes device access from the redesigned Profile settings', async () => {
-  await getClient().deviceGames.setEnabled(true)
-  const screen = await screenFor(Profile)
-  await fireEvent.press(await screen.findByLabelText('Show games on this device'))
-  await waitFor(async () => expect(await getClient().deviceGames.list()).toEqual({ enabled: false, games: [] }))
-})
-
-it('does not show Off after a failed initial preference read', async () => {
-  vi.spyOn(getClient().deviceGames, 'list').mockRejectedValueOnce(new Error('Failed'))
-  const screen = await screenFor(Profile)
-  expect(await screen.findByText('Could not load or save your device preference.')).toBeTruthy()
-  expect(screen.queryByLabelText('Show games on this device')).toBeNull()
-})
-
 it('redirects hidden Lean v1 routes (/purchase and /canvas) safely back to /home', async () => {
   await screenFor(Purchase)
   expect(redirected).toHaveBeenLastCalledWith('/home')
   await screenFor(CanvasScreen)
   expect(redirected).toHaveBeenLastCalledWith('/home')
-})
-
-it('lets a guest disable opted-in device access from the Library Manage target', async () => {
-  session.signedIn = false
-  const client = getClient()
-  await client.deviceGames.setEnabled(true)
-  const screen = await screenFor(Settings)
-  expect(await screen.findByText('Settings')).toBeTruthy()
-  expect(screen.queryByText('Connect wallet')).toBeNull()
-  expect(screen.queryByText('Disconnect')).toBeNull()
-  await fireEvent.press(await screen.findByLabelText('Show games on this device'))
-  await waitFor(async () => expect(await client.deviceGames.list()).toEqual({ enabled: false, games: [] }))
-  expect(client.getPlayer).not.toHaveBeenCalled()
-  expect(client.getWalletBalance).not.toHaveBeenCalled()
-})
-
-it('preserves device preference when the wallet profile cannot be read', async () => {
-  const client = getClient()
-  await client.deviceGames.setEnabled(true)
-  vi.mocked(client.getPlayer).mockRejectedValueOnce(new Error('Failed'))
-  const screen = await screenFor(Profile)
-  expect(await screen.findByText('Could not load your profile.')).toBeTruthy()
-  await fireEvent.press(await screen.findByLabelText('Show games on this device'))
-  await waitFor(async () => expect(await client.deviceGames.list()).toEqual({ enabled: false, games: [] }))
 })
 
 it('renders Profile cleanly for non-SGT players without claiming Seeker verified', async () => {
@@ -194,4 +156,14 @@ it('keeps Cancel on Profile and exits to guest Lobby on confirmed disconnect wit
   expect(redirected).toHaveBeenLastCalledWith('/home')
   expect(screen.queryByTestId('profile-sign-in-modal')).toBeNull()
   expect(await readOnboarding()).toEqual(record)
+})
+
+it('keeps guest settings useful without offering unsupported device discovery', async () => {
+  session.signedIn = false
+  const list = vi.spyOn(getClient().deviceGames, 'list')
+  const screen = await screenFor(Settings)
+  expect(await screen.findByText('Game Preferences')).toBeTruthy()
+  expect(screen.getByText('Open Source Licenses')).toBeTruthy()
+  expect(screen.queryByLabelText('Show games on this device')).toBeNull()
+  expect(list).not.toHaveBeenCalled()
 })

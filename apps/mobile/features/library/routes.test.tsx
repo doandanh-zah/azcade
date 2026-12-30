@@ -46,9 +46,9 @@ vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
   router: {
     canGoBack: vi.fn(() => false),
-    replace: vi.fn(),
     setParams: vi.fn((next) => Object.assign(params, next)),
     push: vi.fn(({ params: next }) => Object.assign(params, next)),
+    replace: vi.fn(),
   },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => params,
@@ -288,8 +288,13 @@ it('shows clean empty states in Library when no games are installed yet', async 
       <Library />
     </QueryClientProvider>,
   )
-  expect(await screen.findByText('More games')).toBeTruthy()
-  expect(screen.queryByRole('button', { name: 'Browse Store' })).toBeNull()
+  expect(await screen.findByText('No games installed yet.')).toBeTruthy()
+  expect(screen.queryByText('More games')).toBeNull()
+  expect(screen.queryByText('Grid')).toBeNull()
+  expect(screen.queryByRole('tab', { name: 'On This Device' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Manage' })).toBeTruthy()
+  await fireEvent.press(screen.getByRole('link', { name: 'Discover games' }))
+  expect(router.replace).toHaveBeenCalledWith('/categories')
 })
 
 it('shows and opens an SDK-visible game when the public catalog is empty', async () => {

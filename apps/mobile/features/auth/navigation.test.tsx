@@ -167,8 +167,9 @@ it('uses only the revised navigation on Library while keeping its own source sel
       </SessionProvider>
     </QueryClientProvider>,
   )
-  expect(screen.getAllByRole('tab')).toHaveLength(5)
-  expect(screen.getByRole('tab', { name: 'From AZCADE', selected: true })).toBeTruthy()
+  expect(screen.getAllByRole('tab')).toHaveLength(3)
+  expect(screen.queryByRole('tab', { name: 'On This Device' })).toBeNull()
+  expect(screen.getByRole('link', { name: 'Manage' })).toBeTruthy()
   expect(screen.getByRole('tab', { name: 'Library', selected: true })).toBeTruthy()
   expect(screen.queryByRole('tab', { name: 'Rewards' })).toBeNull()
   await fireEvent.press(screen.getByRole('tab', { name: 'Discover' }))
@@ -188,7 +189,6 @@ it('reaches onboarding Verified and Lobby without asking for device opt-in', asy
   await fireEvent.press(await screen.findByRole('button', { name: 'Connect wallet' }))
   await fireEvent.press(screen.getAllByRole('button', { name: 'Connect wallet' }).at(-1)!)
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
-  await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
   expect(await screen.findByText('You’re all set')).toBeTruthy()
   expect(screen.queryByTestId('device-games-phone')).toBeNull()
   await fireEvent.press(screen.getByRole('button', { name: 'Go to the Lobby' }))
@@ -199,27 +199,14 @@ it('reaches onboarding Verified and Lobby without asking for device opt-in', asy
   expect(await AsyncStorage.getItem('azcade.deviceGames.enabled')).toBeNull()
 })
 
-it.each(['Allow', 'Not now'])(
-  'completes optional SIWS + SGT sign-in in Profile after %s and unlocks player profile',
-  async (choice) => {
-    const screen = await renderProfile()
-    expect(screen.queryByTestId('signin-map')).toBeNull()
-    expect(screen.getByText('Welcome back')).toBeTruthy()
-    const calledBeforeSignIn = fetchSpy.mock.calls.map(([url]) => String(url))
-    expect(calledBeforeSignIn.some((url) => url.includes('/v1/me'))).toBe(false)
-
-    await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
-    await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
-    await fireEvent.press(await screen.findByRole('button', { name: 'Continue to lobby' }))
-    expect(screen.getByTestId('device-games-phone').props.resizeMode).toBe('contain')
-    await fireEvent.press(screen.getByRole('button', { name: choice }))
-
-    expect(await screen.findByText('Seeker verified')).toBeTruthy()
-    expect(screen.queryByText('Canvas')).toBeNull()
-    expect(screen.queryByRole('tab')).toBeNull()
-    expect((await getClient().deviceGames.list()).enabled).toBe(choice === 'Allow')
-  },
-)
+it('enters Profile after SIWS without an empty device consent sheet', async () => {
+  const screen = await renderProfile()
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findByText('Seeker verified')).toBeTruthy()
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
+  expect((await getClient().deviceGames.list()).enabled).toBe(false)
+})
 
 it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', async () => {
   walletConnect
@@ -230,12 +217,8 @@ it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', a
   await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   expect(await screen.findByText('NoSg...1111')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
-  expect(await screen.findByText('Seeker required')).toBeTruthy()
-  expect(
-    screen.getByText(
-      'This wallet does not hold a Seeker Genesis Token. You can still browse and install games; SGT is only needed for $AZC rewards.',
-    ),
-  ).toBeTruthy()
+  expect(await screen.findByText('Wallet not verified')).toBeTruthy()
+  expect(screen.getByText('This wallet could not be verified. Try another wallet or continue browsing.')).toBeTruthy()
   expect(getAuthToken()).toBeNull()
   expect(screen.queryByRole('tab')).toBeNull()
 
@@ -244,7 +227,7 @@ it('fails closed on 403 NO_SGT while keeping tabs and Browse games available', a
   await fireEvent.press(screen.getByRole('button', { name: 'Try another wallet' }))
   expect(await screen.findByText('Seek...1111')).toBeTruthy()
   await fireEvent.press(screen.getByRole('button', { name: 'Confirm login' }))
-  expect(await screen.findByRole('button', { name: 'Continue to lobby' })).toBeTruthy()
+  expect(await screen.findByText('Seeker verified')).toBeTruthy()
 })
 
 it('fails closed when the auth API is unavailable and still allows browsing games', async () => {
@@ -266,7 +249,7 @@ it('fails closed when the auth API is unavailable and still allows browsing game
   expect(replace).toHaveBeenLastCalledWith('/home')
 })
 
-it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session confirmation', async () => {
+it('keeps wallet sign-in open during MWA and SIWS until session entry', async () => {
   await setDeviceGamesEnabled(false)
   const connection = Promise.withResolvers<{ address: string; label: string }>()
   const signature = Promise.withResolvers<Uint8Array>()
@@ -287,9 +270,6 @@ it('keeps wallet sign-in open during MWA, SIWS signing, and provisional session 
   await dismissWhileBlocked()
   await act(async () => signature.resolve(new Uint8Array(64).fill(1)))
 
-  await screen.findByRole('button', { name: 'Continue to lobby' })
-  await dismissWhileBlocked()
-  await fireEvent.press(screen.getByRole('button', { name: 'Continue to lobby' }))
   expect(await screen.findByText('Seeker verified')).toBeTruthy()
   expect(screen.queryByTestId('wallet-sign-in')).toBeNull()
 })
@@ -343,14 +323,17 @@ it('completes non-SGT SIWS sign-in in Profile and shows neutral Wallet connected
   const screen = await renderProfile()
   await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
   await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
-  expect(await screen.findByText('Wallet connected')).toBeTruthy()
-  expect(screen.getAllByText(/Signed in without SGT/).length).toBeGreaterThanOrEqual(1)
-  expect(screen.queryByText('Seeker verified')).toBeNull()
-
-  await fireEvent.press(screen.getByRole('button', { name: 'Continue to lobby' }))
-  await fireEvent.press(screen.getByRole('button', { name: 'Not now' }))
 
   expect(await screen.findByText('Seeker wallet')).toBeTruthy()
   expect(screen.getByText('Seeker not verified')).toBeTruthy()
   expect(screen.queryByText('Seeker verified')).toBeNull()
+})
+
+it('enters verified Profile immediately after SIWS without provisional confirmation or empty device consent', async () => {
+  const screen = await renderProfile()
+  await fireEvent.press(screen.getByRole('button', { name: 'Connect wallet' }))
+  await fireEvent.press(await screen.findByRole('button', { name: 'Confirm login' }))
+  expect(await screen.findByText('Seeker wallet')).toBeTruthy()
+  expect(screen.queryByRole('button', { name: 'Continue to lobby' })).toBeNull()
+  expect(screen.queryByTestId('device-games-phone')).toBeNull()
 })

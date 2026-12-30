@@ -45,6 +45,7 @@ export interface LibraryItem {
 
 export interface LibraryProps {
   tab: Tab
+  deviceAvailable?: boolean
   layout: LibraryLayout
   rows: LibraryItem[]
   recent?: LibraryItem[]
@@ -196,6 +197,7 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
 
 export function LibraryScreen({
   tab,
+  deviceAvailable = true,
   layout,
   rows,
   recent = [],
@@ -260,21 +262,29 @@ export function LibraryScreen({
             )}
           </Pressable>
         </View>
-        <View accessibilityRole="tablist" style={styles.source}>
-          {(['azcade', 'device'] as const).map((key) => (
-            <Pressable
-              key={key}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: tab === key }}
-              style={[styles.sourceTab, tab === key && styles.selectedSource]}
-              onPress={() => selectTab(key)}
-            >
-              <Text variant="ui.caption" color={tone.text}>
-                {key === 'azcade' ? 'From AZCADE' : 'On This Device'}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+        {deviceAvailable ? (
+          <View accessibilityRole="tablist" style={styles.source}>
+            {(['azcade', 'device'] as const).map((key) => (
+              <Pressable
+                key={key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: tab === key }}
+                style={[styles.sourceTab, tab === key && styles.selectedSource]}
+                onPress={() => selectTab(key)}
+              >
+                <Text variant="ui.caption" color={tone.text}>
+                  {key === 'azcade' ? 'From AZCADE' : 'On This Device'}
+                </Text>
+              </Pressable>
+            ))}
+          </View>
+        ) : manage ? (
+          <Pressable accessibilityRole="link" onPress={manage}>
+            <Text variant="ui.body" color={tone.primary}>
+              Manage
+            </Text>
+          </Pressable>
+        ) : null}
         {!showingUpdates && hasUpdates && (
           <Pressable accessibilityRole="button" onPress={() => selectLayout('updates')} style={styles.notice}>
             <Glyph name="notice" />
@@ -321,6 +331,17 @@ export function LibraryScreen({
             {rows.map((item) => (
               <LibraryRow key={item.id} item={item} device />
             ))}
+          </View>
+        ) : !rows.length ? (
+          <View style={styles.stack}>
+            <Text variant="ui.body" color={tone.muted}>
+              No games installed yet.
+            </Text>
+            <Pressable accessibilityRole="link" onPress={() => goTo('/categories')}>
+              <Text variant="ui.body" color={tone.primary}>
+                Discover games
+              </Text>
+            </Pressable>
           </View>
         ) : (
           <>

@@ -5,17 +5,14 @@ import { getClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { useInstalledCards } from '@/features/store/installed-artwork'
 import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
-import { visibleGames } from '@/features/library/catalog'
 import { LibraryScreen, type LibraryItem, type LibraryLayout } from '@/features/library/library-screen'
-import { openGame, useDeviceGames } from '@/features/library/shared'
+import { openGame } from '@/features/library/shared'
 import { imageSource, profileInitial } from '@/features/store/catalog'
 
 export default function Library() {
   const initial = profileInitial(useQueryClient())
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
-  const device = useDeviceGames()
-  const [tab, setTab] = useState<'azcade' | 'device'>('azcade')
   const [layout, setLayout] = useState<LibraryLayout>('grid')
   const [launchError, setLaunchError] = useState(false)
   const { refetch } = library
@@ -46,34 +43,21 @@ export default function Library() {
     }
   })
 
-  // Device list is opt-in, and the current source does not provide an Open contract.
-  const deviceRows: LibraryItem[] = visibleGames(device.isError ? undefined : device.data).map((item) => ({
-    id: item.packageName,
-    name: item.name,
-  }))
-  const isDevice = tab === 'device'
   return (
     <LibraryScreen
-      tab={tab}
+      tab="azcade"
+      deviceAvailable={false}
       layout={layout}
       profileInitial={initial || 'G'}
-      recent={isDevice ? [] : installed.filter((_, index) => cards[index].entry.recentlyPlayed)}
-      rows={isDevice ? deviceRows : installed}
-      pending={isDevice ? device.isPending : library.isPending}
-      error={
-        isDevice
-          ? device.isError
-            ? 'Could not load device games'
-            : undefined
-          : library.isError
-            ? 'Could not load installed games'
-            : undefined
-      }
-      launchError={!isDevice && launchError}
-      refreshing={isDevice ? device.isRefetching : library.isRefetching}
-      refresh={isDevice ? () => void device.refetch() : () => void refetch()}
+      recent={installed.filter((_, index) => cards[index].entry.recentlyPlayed)}
+      rows={installed}
+      pending={library.isPending}
+      error={library.isError ? 'Could not load installed games' : undefined}
+      launchError={launchError}
+      refreshing={library.isRefetching}
+      refresh={() => void refetch()}
       manage={() => router.push('/settings')}
-      selectTab={setTab}
+      selectTab={() => undefined}
       selectLayout={setLayout}
       goTo={router.replace}
       goToProfile={() => router.push('/profile')}

@@ -32,8 +32,8 @@ const actions: Record<Exclude<SignInStep, 'error'>, [string, string, string?]> =
   ],
   noSeeker: [
     'Try another wallet',
-    'This wallet does not hold a Seeker Genesis Token. You can still browse and install games; SGT is only needed for $AZC rewards.',
-    'Seeker required',
+    'This wallet could not be verified. Try another wallet or continue browsing.',
+    'Wallet not verified',
   ],
 }
 
@@ -50,7 +50,6 @@ export function SignIn({
   const seekerWallet = useSeekerWallet()
   const [step, setStep] = useState<SignInStep>('idle')
   const [wallet, setWallet] = useState('')
-  const [seekerVerified, setSeekerVerified] = useState(false)
   const [errorMessage, setErrorMessage] = useState('Check your connection and try again.')
   const [busy, setBusy] = useState(false)
   const browseGames = onBrowse ?? (() => router.replace('/home'))
@@ -59,11 +58,8 @@ export function SignIn({
     if (busy) return
     onDismissBlockedChange?.(true)
     setBusy(true)
-    let awaitingConfirmation = false
     try {
-      if (step === 'create') {
-        await enter('create')
-      } else if (step === 'connected') {
+      if (step === 'connected') {
         setStep('checking')
         const result = await completeSiwsSignIn({
           wallet,
@@ -73,27 +69,19 @@ export function SignIn({
         })
         if (result.status === 'authenticated') {
           setAuthToken(result.token)
-          setSeekerVerified(result.player.seekerVerified)
-          if (result.mode === 'returning') await enter('returning')
-          else {
-            awaitingConfirmation = true
-            setStep('create')
-          }
+          await enter(result.mode)
         } else if (result.status === 'noSeeker') {
           setAuthToken(null)
-          setSeekerVerified(false)
           setStep('noSeeker')
         } else if (result.status === 'cancelled') {
           setStep('cancelled')
         } else {
           setAuthToken(null)
-          setSeekerVerified(false)
           setErrorMessage(result.message)
           setStep('error')
         }
       } else {
         setAuthToken(null)
-        setSeekerVerified(false)
         setWallet('')
         setStep('connecting')
         try {
@@ -111,19 +99,14 @@ export function SignIn({
       setErrorMessage('Check your connection and try again.')
       setStep('error')
     } finally {
-      onDismissBlockedChange?.(awaitingConfirmation)
+      onDismissBlockedChange?.(false)
       setBusy(false)
     }
   }
 
-  const [label, hint, title] =
-    step === 'error'
-      ? ['Try again', errorMessage, 'Could not sign in']
-      : step === 'create' && !seekerVerified
-        ? ['Continue to lobby', 'Signed in without SGT. SGT is only needed for $AZC rewards.', 'Wallet connected']
-        : actions[step]
+  const [label, hint, title] = step === 'error' ? ['Try again', errorMessage, 'Could not sign in'] : actions[step]
 
-  const dismissBlocked = busy || step === 'create'
+  const dismissBlocked = busy
 
   return (
     <View style={styles.page} testID="wallet-sign-in">
