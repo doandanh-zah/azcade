@@ -23,6 +23,8 @@
 
 - #486: Lobby retries network failures on foreground and with a bounded active schedule. Offline cards and Library use device-only successful launch order, filtered by current installation evidence. Seeker retest pending.
 
+- #496: Expo primaryColor now matches the Lobby accent for Android native controls. Integrated resource and Seeker checks pending.
+
 - #448: redesigned Profile/settings, Achievements and Sign in frames; preserve live MWA/SIWS/guest behavior. Provider-backed profile activity and Seeker visual acceptance remain separate.
 
 - #449: five revised onboarding states and working guest/MWA route. #455 adds startup, supported local preference IDs and resumable progress. #487 adds Game Preferences via shared Profile and Manage settings with local save and cancel, and aligns the Sign in subtitle. Live recommendation mapping and Seeker acceptance remain pending.

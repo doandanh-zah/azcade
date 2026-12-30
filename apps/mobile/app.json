@@ -7,6 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "azcade",
     "userInterfaceStyle": "dark",
+    "primaryColor": "#D61723",
     "ios": {
       "supportsTablet": true
     },
