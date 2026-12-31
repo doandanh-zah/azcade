@@ -95,26 +95,57 @@ The adapter supplies the current season ID where required. Refresh season contex
 - `PaintStatus` has `{balance, earnedToday, dailyCap}`. Use the program's current UTC day and authoritative mint accounting. Show zero earned after UTC rollover until the first mint of the new day. Burning never restores allowance. Rounds and achievements share one daily cap enforced atomically onchain at mint, preserved across season changes. Read the program UTC day from the Solana clock; do not reset allowance when a season changes.
 - `PaintGrant` has `{requested, awarded, capReached, paint: PaintStatus}`. Use the server-configured request and the actual confirmed amount after clamping. A positive partial grant is success. `capReached` means no allowance remains after the operation. Only confirmed Paint from verified rounds contributes to a game's Season Pass dev pool share. Exclude all achievement Paint from both `GameSeasonStats.paint_generated` and `SeasonState.total_paint_generated`. Season Pass config stays 60% dev pool and 40% platform.
 
-## Lobby data contract addendum (#502, proposal for FE agreement)
+## Lobby data contract addendum (#502, accepted contract with staged providers)
 
-This section proposes Phase 1/2 data for the revised Lobby frames. It is not an
-endpoint deployment report. No new endpoint, schema, review policy, telemetry,
-editorial selection or achievement is activated by this docs change. FE and
-maintainer must agree to the proposed product policies below before dependent
-implementation. Decision 0011 wins over the older Season/on-chain proposals.
-`LoginAsync` stays gated; `programs/azcade/` and SKU commerce remain out of scope.
+This section records the Phase 1/2 Lobby contract accepted in #509. Deployment
+status is recorded separately below; contract acceptance does not activate a route,
+editorial selection, review policy, telemetry or achievement source. Remaining
+proposed product policies require explicit agreement before implementation.
+Decision 0011 wins over older Season/on-chain proposals. `LoginAsync` stays gated;
+`programs/azcade/` and SKU commerce remain out of scope.
 
-### Existing surface and identifier boundary
+### Historical baseline and current implementation status
 
-Source audit at main `b0637a8` and dev audit supplied in #503 distinguish:
+Historical baseline: the 2026-12-30 audit at main `b0637a8` and dev evidence in
+#503 found only the existing catalog/download/player surfaces. There were no
+mounted release, Discovery, Details, review, activity or achievement providers at
+that baseline. It is historical evidence, not the current deployment report.
 
 | Surface | Existing behavior | Integration boundary |
 |---|---|---|
-| `GET /v1/catalog/games` and `/:slug` | Public `GameDto`, including nullable maker | No release identity, publication tombstone, editorial, review or personalized achievement data |
-| `POST /v1/catalog/games/:slug/downloads` | Exact current revision resolver returning `gameId,publishedRevisionId,downloadUrl,sha256,byteLength,contentType` | `gameId` here is the catalog slug; confirmed R2 bytes are not a verified APK manifest/certificate |
+| `GET /v1/catalog/games` and `/:slug` | Public `GameDto`, including nullable maker | Separate from the new release and optional metadata providers |
+| `POST /v1/catalog/games/:slug/downloads` | Exact current revision resolver returning `gameId,publishedRevisionId,downloadUrl,sha256,byteLength,contentType` | `gameId` here is the catalog slug; legacy descriptor fields do not establish verified APK identity |
 | `GET /v1/me` | Player identity and off-chain AZC summary | No measured playtime, progress or achievement history |
-| `GET /v1/games/:slug/achievements` | Named by older proposal, but no mounted route in current app; dev returns `404 NOT_FOUND` | Not currently supported on dev, not an empty achievement list |
-| Collections, reviews and activity routes below | No mounted implementation in current app | Examples below are proposed shapes, not responses from live providers |
+| `GET /v1/catalog/releases`, `/v1/catalog/games/:slug/release`, `/v1/catalog/games/:slug/versions` | Live on dev API v45 after #524/#523 | Frozen release snapshots, current release and public revision history; five baseline APK identities remain unverified |
+| `GET /v1/catalog/games/:slug/details` | Live on dev API v45 after #527/#532 | Configured source currently returns `notProvided` and null metadata; no approved production curation |
+| `GET /v1/catalog/discovery` | Live on dev API v45; SQL #531 and HTTP #535 (issue #533) | No approved editorial publication; configured HTTP provider returns `notProvided`, null collections/stories and the exact v1 preference vocabulary |
+| Proposed search, review, activity and achievement routes | Not newly implemented or deployed by these changes | Existing catalog search is not the proposed metadata search; unimplemented achievements return `404 NOT_FOUND`, not an authoritative empty list |
+
+Dev verification on 2026-12-31: API v43 established release/Details behavior;
+API v45 retained those providers and activated Discovery. Release evidence: release feed returned five items across three pages; ETag
+revalidation returned 304, malformed query 400, invalid/expired snapshot 409,
+current release and version history 200. Details returned configured
+`notProvided`/null metadata with 200 and ETag 304; HEAD 200, OPTIONS 204, invalid
+query 400 and draft-game lookup 404. At v45, all 42 hosted source files byte-matched merged source `cbc35fb`.
+Discovery GET returned 200 with `availability:notProvided`, null collections and
+stories, and the exact v1 preference vocabulary; ETag revalidation returned 304,
+HEAD 200, OPTIONS 204 and unsupported query 400. Catalog, release/version and
+Details reads remained 200; draft SDK release/Details reads returned 404,
+unauthenticated `/v1/me` returned 401, and proposed catalog search and achievement
+routes returned 404. All three public provider flags were enabled; the native
+login flag remained disabled. These HTTP/source checks do not establish real-device update acceptance,
+verified baseline APK identity or approved metadata. Successful `notProvided` is
+not a load failure; errors retain their error envelope.
+
+SDK verification phase 1 in #528/#511 established a real draft game/revision
+identity only, with no artifact, publication or native registration. Deployed
+runtime defaults are minimum 5000 ms, requested 10 AZC, UTC daily cap 500 and
+hourly limit 30; corresponding override names were absent in the verified runtime
+configuration. Actual award may be zero. Rebuilt APK/source-hash verification,
+review/publication, a manual genuine-SGT round and native device acceptance remain
+pending. Candidate APK inspection is not proof that a baseline public release is
+verified. Native login remains disabled (`503` with its flag off); `LoginAsync`
+remains gated by the separate runtime and Seeker acceptance requirements.
 
 `GameDto.id` is a **catalog slug**, even when it looks like a UUID. It is not the
 stable Postgres game UUID. Preserve the current `GameDto` shape and ID semantics;
@@ -460,21 +491,22 @@ Synthetic unavailable-achievement example, **not a live endpoint response**:
 
 ### Delivery and acceptance order
 
-1. Agree the release/status snapshot and identity-verification admission first;
-   implement private durable publication history and public read projections, then
-   update the QA fixture pair through the user-consent Android install path.
+1. Release/status contracts and their public read projections are accepted and
+   deployed as recorded above. QA fixture update through the user-consent Android
+   install path remains separate device acceptance, not inferred from HTTP checks.
 2. Supply owner-approved maker/detail/capability metadata and editor-curated
    collections/stories with provenance. Public browse data must work for guests;
    preference scoring remains local. Unknown data stays absent/null.
-3. Review the proposed ratings eligibility/moderation/privacy policies before
-   implementing any read/write/aggregate/reply route or displaying rating counts.
+3. Review create/update eligibility is approved as specified above; remaining
+   moderation/privacy policies and proposed write budget need agreement before
+   implementing review read/write/aggregate/reply routes or displaying counts.
 4. Approve activity/achievement sources, ingestion and isolated QA fixtures, then
    implement reads. Verify known-empty, notProvided, offline/stale, unauthorized,
    provider failure, pagination, concurrent moderation and publication tombstones.
-   Rarity/privacy threshold and review eligibility are proposed product decisions.
+   Rarity remains null until its aggregate privacy policy is approved.
 5. Keep backend contract approval, deployed endpoint evidence, fixture artifacts,
    device acceptance and real data provenance separate in every handoff. Report
-   actual endpoint HTTP statuses and never use this section as a deployment report.
+   actual endpoint HTTP statuses; never infer deployment from contract examples.
 
 ## Verified SDK operations
 
