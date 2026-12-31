@@ -21,6 +21,8 @@ import { createReleaseRepository } from '../../catalog/releases-postgres.ts'
 import type { ReleaseHttpOptions } from '../../catalog/releases.ts'
 import { createDetailsRepository } from '../../catalog/details-postgres.ts'
 import type { DetailsHttpOptions } from '../../catalog/details.ts'
+import { createDiscoveryRepository } from '../../catalog/discovery-postgres.ts'
+import type { DiscoveryHttpOptions } from '../../catalog/discovery.ts'
 import { createCheckoutRepository } from '../../checkout/postgres.ts'
 import type { CheckoutHttpOptions } from '../../checkout/routes.ts'
 import { isValidPublicKey } from '../../checkout/solana-tx.ts'
@@ -819,6 +821,19 @@ export async function createBuilderRuntime(
       detailsRepo = undefined
     }
   }
+  let discoveryRepo: ReturnType<typeof createDiscoveryRepository> | undefined
+  let discoveryOptions: DiscoveryHttpOptions = { enabled: false }
+  if (read('LOBBY_DISCOVERY_ENABLED') === 'true' && databaseUrl) {
+    try {
+      discoveryRepo = createDiscoveryRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      discoveryOptions = { enabled: true, repository: discoveryRepo }
+    } catch {
+      await discoveryRepo?.close().catch(() => {})
+      discoveryRepo = undefined
+    }
+  }
   const app = createApp(
     environment,
     builderOptions,
@@ -832,6 +847,7 @@ export async function createBuilderRuntime(
     sdkOptions,
     releaseOptions,
     detailsOptions,
+    discoveryOptions,
   )
 
   return {
@@ -871,6 +887,7 @@ export async function createBuilderRuntime(
         sdkRepo?.close(),
         releaseRepo?.close(),
         detailsRepo?.close(),
+        discoveryRepo?.close(),
       ])
     },
   }
