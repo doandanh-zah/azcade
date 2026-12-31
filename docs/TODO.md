@@ -72,3 +72,7 @@
 - #505: Active Library now lists installed AZCADE games with direct guest Manage access. Removed empty device list, consent sheet and toggle from active flows. SIWS returns directly to Profile/game or the onboarding result. Empty Library links to Discover. Device discovery outside supported installer/SDK evidence remains unavailable. Source tests complete. Seeker acceptance passed on 6abbd33 (production-equivalent to 6f55037): guest Manage/preferences, SIWS direct verified Profile without consent or extra confirmation, QA4 launch and Back. No-SGT and empty Library remain source-tested only.
 
 - #510: Shared avatar initial uses cached player identity when displayName is absent: S for verified Seeker, P for other authenticated players. No cached player retains guest fallback. Source regression complete; Seeker recheck pending.
+
+## Backend validation notes
+
+- #516: prepares the single canonical `https://azcade.fun` web context for Builder CORS/SIWS and Admin issuer, preserving keys, ownership, Privy subjects and mobile/player settings. Old browser origins and issuer-bound wallet sessions are rejected after cutover. Deployment, explicit runtime settings and real new-domain login/upload acceptance remain pending maintainer approval.

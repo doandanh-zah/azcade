@@ -752,13 +752,22 @@ The named azcade-dev hosted acceptance profile is an explicit development-only
 exception to manual configuration. It applies only to the pinned provider project
 URL, never production or an unknown project/mode. Explicit settings, including
 auth disabled, take precedence. Public defaults select devnet and the project
-HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`,
-`BUILDER_SIWS_URI=https://azcade.zahdoan.space/` and exact browser origin
-`https://azcade.zahdoan.space`, as requested in #213/#215. The former
-`https://azcade-builder.vercel.app`
-origin is rejected, with no allow-origin header. Changing this issuer requires
+HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.fun`,
+`BUILDER_SIWS_URI=https://azcade.fun/` and exact browser origin
+`https://azcade.fun`, as requested in #515/#516. The former
+`https://azcade.zahdoan.space` and `https://azcade-builder.vercel.app`
+origins are rejected, with no allow-origin header. Changing this issuer requires
 fresh wallet login: old-context tokens fail even with the unchanged signing key.
 Builder IDs and existing game, revision and receipt ownership are preserved.
+Privy subjects and audience remain unchanged; the same verified Privy user maps
+to the same builder identity after signing in on the new origin. Mobile/player
+SIWS contexts, signing secrets and session records are unchanged. The web API
+base URL is unchanged. Explicit runtime overrides must be aligned with these
+canonical values during cutover; source defaults never override an explicit
+old or malformed setting. Deploy the approved frontend first, then switch the
+backend configuration and deploy its approved source, then redirect the old browser host to the HTTPS apex while preserving path and
+query. No parallel backend CORS origin or wildcard is introduced. Recording
+this contract does not establish hosted login or upload acceptance.
 Database credentials remain provider environment values.
 A missing independent builder key may be derived with HKDF-SHA256 from a verified
 private provider secret environment value, with project/builder-purpose separation.
@@ -987,10 +996,13 @@ platform-switch mutation, SDK verification or season operation is added here.
 
 #### Independent admin authentication and capabilities
 
-Canonical dev browser origin is exactly `https://azcade.zahdoan.space`, domain
-`azcade.zahdoan.space`, admin URI and JWT issuer
-`https://azcade.zahdoan.space/admin`, audience `azcade-admin`, fixed SIWS chain
-context `solana:devnet`. These values are server-selected; no redirects or
+Canonical dev browser origin is exactly `https://azcade.fun`, domain
+`azcade.fun`, admin URI and JWT issuer
+`https://azcade.fun/admin`, audience `azcade-admin`, fixed SIWS chain
+context `solana:devnet`. The former `https://azcade.zahdoan.space` browser
+origin and `/admin` issuer are rejected after the #516 cutover; existing
+admin JWTs require fresh authentication, without rotating the signing key or
+changing current identity/role records. These values are server-selected; no redirects or
 caller-selected origin, URI, environment, roles or audience. The admin URI is
 an identity namespace, not a requirement to change the FE hash router. SIWS
 statement is exactly `Sign in to AZCADE Admin. This does not authorize distribution.`

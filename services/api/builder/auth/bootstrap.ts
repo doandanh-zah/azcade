@@ -49,7 +49,7 @@ import {
 } from './postgres.ts'
 import type { BuilderHttpOptions } from './routes.ts'
 
-const ADMIN_JWT_ISSUER = 'https://azcade.zahdoan.space/admin'
+const ADMIN_JWT_ISSUER = 'https://azcade.fun/admin'
 const ADMIN_JWT_AUDIENCE = 'azcade-admin'
 const ADMIN_JWT_MAX_BYTES = 8192
 const ADMIN_JWT_CLOCK_SKEW_SEC = 30

@@ -141,10 +141,10 @@ Deno.test('pinned dev profile uses provider environment without leaking raw root
   const b = await createHostedReader(reader(values))
   assert(a('SOLANA_CLUSTER') === 'devnet' && a('AZCADE_ENV') === 'dev')
   assert(a('BUILDER_AUTH_ENABLED') === 'true')
-  assert(a('BUILDER_PORTAL_ORIGIN') === 'https://azcade.zahdoan.space')
-  assert(a('BUILDER_SIWS_DOMAIN') === 'azcade.zahdoan.space')
+  assert(a('BUILDER_PORTAL_ORIGIN') === 'https://azcade.fun')
+  assert(a('BUILDER_SIWS_DOMAIN') === 'azcade.fun')
   assert(
-    a('BUILDER_SIWS_URI') === 'https://azcade.zahdoan.space/',
+    a('BUILDER_SIWS_URI') === 'https://azcade.fun/',
   )
   assert(a('BUILDER_DATABASE_URL') === values.SUPABASE_DB_URL)
   assert(/^[a-f0-9]{64}$/.test(a('BUILDER_SESSION_SECRET') ?? ''))
@@ -288,7 +288,14 @@ Deno.test('missing malformed or public-only roots leave auth unconfigured', asyn
 })
 
 Deno.test('explicit legacy and invalid context settings are never silently migrated', async () => {
-  for (const value of ['https://azcade-builder.vercel.app', '', 'invalid']) {
+  for (
+    const value of [
+      'https://azcade.zahdoan.space',
+      'https://azcade-builder.vercel.app',
+      '',
+      'invalid',
+    ]
+  ) {
     const values = {
       SUPABASE_URL: AZCADE_DEV_URL,
       BUILDER_PORTAL_ORIGIN: value,
@@ -305,5 +312,34 @@ Deno.test('explicit legacy and invalid context settings are never silently migra
     ) {
       assert(read(key) === value)
     }
+  }
+})
+
+Deno.test('portal migration preserves signing key and independent player settings', async () => {
+  const values = {
+    SUPABASE_URL: AZCADE_DEV_URL,
+    SUPABASE_SECRET_KEYS: JSON.stringify({ default: root() }),
+    PLAYER_SIWS_DOMAIN: 'play.example.invalid',
+    PLAYER_SIWS_URI: 'https://play.example.invalid/auth',
+    PLAYER_SESSION_SECRET: 'synthetic-player-secret'.repeat(3),
+  }
+  const current = await createHostedReader(reader(values))
+  const previous = await createHostedReader(reader({
+    ...values,
+    BUILDER_PORTAL_ORIGIN: 'https://azcade.zahdoan.space',
+    BUILDER_SIWS_DOMAIN: 'azcade.zahdoan.space',
+    BUILDER_SIWS_URI: 'https://azcade.zahdoan.space/',
+  }))
+  assert(
+    current('BUILDER_SESSION_SECRET') === previous('BUILDER_SESSION_SECRET'),
+  )
+  for (
+    const name of [
+      'PLAYER_SIWS_DOMAIN',
+      'PLAYER_SIWS_URI',
+      'PLAYER_SESSION_SECRET',
+    ]
+  ) {
+    assert(current(name) === reader(values)(name))
   }
 })
