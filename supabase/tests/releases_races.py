@@ -72,3 +72,30 @@ assert query("select consumed_at is null from azcade_sdk.handoffs where code=rep
 assert query("select azcade_sdk.read_android_registration(md5('release513game1')::uuid) is null").stdout.strip() == 't'
 assert json.loads(query("select azcade_releases.get_game_release('release513-1')").stdout)['publicationVersion'] == 6
 print('PASS: two-game publication/snapshot ordering and native withdrawal/exchange/republish race')
+
+# Replacing the APK must fence an in-flight round before any submit/award, too.
+query("select azcade_sdk.provision_android_registration(md5('release513game1')::uuid,md5('release513revision1')::uuid,repeat('a',64),'com.example.synthetic',repeat('c',64),'Synthetic replacement race','synthetic replacement evidence');")
+version = query("select azcade_sdk.read_android_registration(md5('release513game1')::uuid)->>'registrationVersion'").stdout.strip()
+started = json.loads(query("select azcade_sdk.start_native_round(md5('release513game1')::uuid,repeat('3',32),null,repeat('7',32),%s)" % version).stdout)
+query("select azcade_sdk.create_native_handoff(repeat('8',64),md5('release513game1')::uuid,repeat('3',32),null,'{}',%s)" % version)
+query("""do $$
+declare g uuid:=md5('release513game1')::uuid; r uuid:=md5('release513replacement')::uuid; a record;
+begin
+ insert into azcade_builder.revisions(id,game_id,metadata) values(r,g,'{"name":"Synthetic replacement"}');
+ update azcade_builder.games set draft_revision_id=r where id=g;
+ select * into a from azcade_builder.create_r2_upload(md5('release513owner')::uuid,g,r,'apks/'||g||'/'||r||'/'||repeat('b',64)||'.apk',11,repeat('b',64));
+ perform * from azcade_builder.confirm_r2_upload(md5('release513owner')::uuid,a.id);
+ update azcade_builder.revisions set review_state='inReview',submitted_at=clock_timestamp() where id=r;
+end $$;""")
+a = start("begin;select * from azcade_admin.approve_and_publish_revision(md5('release513reviewer')::uuid,md5('release513game1')::uuid,md5('release513replacement')::uuid);select pg_sleep(1);commit;", 'release513replace')
+sleeping('release513replace')
+b = start("select azcade_sdk.submit_native_round('%s',md5('release513game1')::uuid,repeat('3',32),repeat('7',32),'complete',0,0,null,0,25,500,%s)" % (started['round_id'], version), 'release513submit')
+finish(a)
+out, err = b.communicate(timeout=10)
+assert b.returncode != 0 and 'LOGIN_REGISTRATION_CHANGED' in err, err
+assert query("select submitted_at is null from azcade_sdk.rounds where id='%s'" % started['round_id']).stdout.strip() == 't'
+assert query("select consumed_at is null from azcade_sdk.handoffs where code=repeat('8',64)").stdout.strip() == 't'
+current = json.loads(query("select azcade_releases.get_game_release('release513-1')").stdout)
+assert current['publicationVersion'] == 7 and current['release']['byteLength'] is None
+assert current['release']['identityVerification']['status'] == 'unverified'
+print('PASS: same-game APK replacement fences native round submit and retains exact proof binding')

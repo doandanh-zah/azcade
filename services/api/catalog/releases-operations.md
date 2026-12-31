@@ -110,7 +110,8 @@ For races, use a third fresh database with all migrations applied, export its
 local `PGHOST`, `PGPORT`, `PGDATABASE`, and run
 `python3 supabase/tests/releases_races.py` from repo root. It commits only synthetic
 fixtures in that disposable database and exercises two different game publishers
-against snapshot capture and withdrawal against native exchange, including no
+against snapshot capture, withdrawal against native exchange and APK replacement
+against native round submit, including no
 old-code consumption/reactivation on republish. Tests use installed psql and Python
 standard library. Local SQL evidence does not establish hosted migration, Edge
 runtime, real APK identity, Android upgrade or Seeker acceptance.
