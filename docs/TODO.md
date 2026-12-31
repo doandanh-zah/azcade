@@ -73,6 +73,8 @@
 
 - #510: Shared avatar initial uses cached player identity when displayName is absent: S for verified Seeker, P for other authenticated players. No cached player retains guest fallback. Source regression complete; Seeker recheck pending.
 
+- #515: FE prepares `azcade.fun` canonical metadata, waitlist QR and exact builder/admin origin support, retaining old origins during migration. Build and all 176 frontend checks pass. DNS, Pages Active/SSL and www 301 path/query redirect verified; Privy origins and R2 CORS saved. Zah approved merge/deployment. API v38 and all four web runtime settings are active: Builder/Admin new-origin preflights return 204, old/lookalike origins return 403. Frontend production deployment and real login/upload acceptance remain pending.
+
 ## Backend validation notes
 
 - #516: prepares the single canonical `https://azcade.fun` web context for Builder CORS/SIWS and Admin issuer, preserving keys, ownership, Privy subjects and mobile/player settings. Old browser origins and issuer-bound wallet sessions are rejected after cutover. Deployment, explicit runtime settings and real new-domain login/upload acceptance remain pending maintainer approval.

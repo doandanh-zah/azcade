@@ -1,6 +1,6 @@
 import { renderQrSvg } from './qr.mjs';
 
-export const PUBLIC_WAITLIST_URL = 'https://azcade.zahdoan.space/#waitlist';
+export const PUBLIC_WAITLIST_URL = 'https://azcade.fun/#waitlist';
 export const PUBLIC_CATALOG_API_BASE = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api';
 
 const CATALOG_CATEGORY_LIST = [

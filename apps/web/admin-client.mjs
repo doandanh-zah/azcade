@@ -7,6 +7,7 @@ export const adminApiBaseUrl =
 export const MAX_ADMIN_REASON_LENGTH = 1000;
 
 export const isAdminOrigin = (origin) =>
+  origin === "https://azcade.fun" ||
   origin === "https://azcade.zahdoan.space" ||
   origin === "https://azcade-builder.vercel.app";
 

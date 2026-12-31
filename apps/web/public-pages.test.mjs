@@ -87,19 +87,19 @@ test('root index.html exposes OpenGraph, Twitter Card, and canonical metadata wi
   assert.match(html, /<meta property="og:site_name" content="AZCADE" \/>/);
   assert.match(html, /<meta property="og:title" content="[^"]+" \/>/);
   assert.match(html, /<meta\s+property="og:description"\s+content="[^"]+"\s*\/>/);
-  assert.match(html, /<meta property="og:url" content="https:\/\/azcade\.zahdoan\.space\/" \/>/);
-  const ogImage = html.match(/<meta property="og:image" content="https:\/\/azcade\.zahdoan\.space\/([^"]+)" \/>/);
-  assert.ok(ogImage, 'og:image must point to a real asset under https://azcade.zahdoan.space/');
+  assert.match(html, /<meta property="og:url" content="https:\/\/azcade\.fun\/" \/>/);
+  const ogImage = html.match(/<meta property="og:image" content="https:\/\/azcade\.fun\/([^"]+)" \/>/);
+  assert.ok(ogImage, 'og:image must point to a real asset under https://azcade.fun/');
   assert.ok((await stat(new URL(`./${ogImage[1]}`, import.meta.url))).size > 0);
   assert.match(html, /<meta name="twitter:card" content="(?:summary|summary_large_image)" \/>/);
   assert.match(html, /<meta name="twitter:title" content="[^"]+" \/>/);
   assert.match(html, /<meta\s+name="twitter:description"\s+content="[^"]+"\s*\/>/);
-  assert.match(html, new RegExp(`<meta name="twitter:image" content="https://azcade\\.zahdoan\\.space/${ogImage[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" />`));
-  assert.match(html, /<link rel="canonical" href="https:\/\/azcade\.zahdoan\.space\/" \/>/);
+  assert.match(html, new RegExp(`<meta name="twitter:image" content="https://azcade\\.fun/${ogImage[1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}" />`));
+  assert.match(html, /<link rel="canonical" href="https:\/\/azcade\.fun\/" \/>/);
 });
 
 test('landing QR waitlist section renders a valid QR matrix SVG and canonical waitlist URL', () => {
-  assert.equal(PUBLIC_WAITLIST_URL, 'https://azcade.zahdoan.space/#waitlist');
+  assert.equal(PUBLIC_WAITLIST_URL, 'https://azcade.fun/#waitlist');
   const matrix = createQrMatrix(PUBLIC_WAITLIST_URL);
   assert.equal(matrix.version, 3);
   assert.equal(matrix.size, 29);
@@ -126,8 +126,8 @@ test('landing QR waitlist section renders a valid QR matrix SVG and canonical wa
   const homeHtml = renderPublic('home');
   assert.match(homeHtml, /id="waitlist"/);
   assert.match(homeHtml, /class="cs-qr-svg" viewBox="0 0 37 37" role="img"/);
-  assert.match(homeHtml, /href="https:\/\/azcade\.zahdoan\.space\/#waitlist"/);
-  assert.match(homeHtml, /data-waitlist-copy="https:\/\/azcade\.zahdoan\.space\/#waitlist"/);
+  assert.match(homeHtml, /href="https:\/\/azcade\.fun\/#waitlist"/);
+  assert.match(homeHtml, /data-waitlist-copy="https:\/\/azcade\.fun\/#waitlist"/);
 });
 
 test('live public catalog client fetches read-only API, escapes XSS, validates image URLs, and handles empty/error honestly', async () => {
@@ -307,7 +307,7 @@ test('app composition wires live catalog only on canonical origins and keeps non
   // Canonical origin: fetches live catalog, handles error + explicit retry -> empty state, never shows MOCK
   let canonicalCalls = 0;
   const canonical = mountApp({
-    origin: 'https://azcade.zahdoan.space',
+    origin: 'https://azcade.fun',
     fetchImpl: async (url) => {
       canonicalCalls++;
       assert.equal(url, `${PUBLIC_CATALOG_API_BASE}/v1/catalog/games`);
