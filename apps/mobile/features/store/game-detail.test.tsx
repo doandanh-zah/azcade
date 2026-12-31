@@ -6,6 +6,19 @@ import GameScreen, { GameDetail } from '@/app/game'
 import type { GamePresentation } from './game-detail-presentation'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 
+const permission = vi.hoisted(() => ({ continue: undefined as (() => void) | undefined }))
+vi.mock('@/features/install/install-permission-sheet', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/features/install/install-permission-sheet')>()
+  const { createElement } = await import('react')
+  return {
+    InstallPermissionSheet: (
+      props: import('@/features/install/install-permission-sheet').InstallPermissionSheetProps,
+    ) => {
+      permission.continue = props.onContinue
+      return createElement(original.InstallPermissionSheet, props)
+    },
+  }
+})
 const providers = vi.hoisted(() => ({ details: vi.fn(), release: vi.fn() }))
 vi.mock('@/features/data/game-providers', () => ({ getGameProviders: () => providers }))
 const { installer } = vi.hoisted(() => ({
@@ -275,3 +288,22 @@ it.each(['different-game', 'different-revision'])(
     expect(installer.install).toHaveBeenCalledOnce()
   },
 )
+
+it('does not offer installation for a withdrawn game that is no longer installed', async () => {
+  const screen = await render(<GameDetail game={await getClient().getGame(game.id)} removedFromCatalog />)
+  expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
+  expect(screen.queryByText('No longer on AZCADE. Your installed copy can still open.')).toBeNull()
+  expect(installer.install).not.toHaveBeenCalled()
+})
+it('closes an obsolete permission guide and gates its retained Continue callback after withdrawal', async () => {
+  installer.stage = 'permissionRequired'
+  installer.dismissPermissionGuide.mockClear()
+  const item = await getClient().getGame(game.id)
+  const screen = await render(<GameDetail game={item} />)
+  const continueInstall = permission.continue!
+  await screen.rerender(<GameDetail game={item} removedFromCatalog />)
+  expect(screen.queryByRole('button', { name: 'I enabled it, continue' })).toBeNull()
+  expect(installer.dismissPermissionGuide).toHaveBeenCalledOnce()
+  await continueInstall()
+  expect(installer.install).not.toHaveBeenCalled()
+})

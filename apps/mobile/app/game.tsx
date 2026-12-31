@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image } from '@/components/ui/lobby-image'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
@@ -126,6 +126,17 @@ export function GameDetail({
   const { account } = useSeekerWallet()
   const invalidateSession = useSessionInvalidation()
   const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
+  const installBlocked = !!removedFromCatalog && !installer.installed
+  const blocked = useRef(installBlocked)
+  const { stage, needsSignIn, dismissPermissionGuide, dismissSignIn } = installer
+  useLayoutEffect(() => {
+    blocked.current = installBlocked
+    if (installBlocked && stage === 'permissionRequired') dismissPermissionGuide()
+    if (installBlocked && needsSignIn) dismissSignIn()
+  }, [installBlocked, stage, needsSignIn, dismissPermissionGuide, dismissSignIn])
+  const install = () => {
+    if (!blocked.current) void installer.install()
+  }
   const { width } = useWindowDimensions()
   const [launchError, setLaunchError] = useState(false)
   const [shareFailed, setShareFailed] = useState(false)
@@ -201,7 +212,7 @@ export function GameDetail({
           <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
-          {catalogApk && !installer.installed && (
+          {catalogApk && !installer.installed && !installBlocked && (
             <View style={styles.inline}>
               <View style={styles.shieldSlot}>
                 <Image
@@ -217,7 +228,11 @@ export function GameDetail({
           )}
           {extra && <GameExtras data={extra} installed={installer.installed} />}
           {removedFromCatalog && (
-            <Text variant="ui.caption">No longer on AZCADE. Your installed copy can still open.</Text>
+            <Text variant="ui.caption">
+              {installer.installed
+                ? 'No longer on AZCADE. Your installed copy can still open.'
+                : 'No longer on AZCADE. This game is unavailable to install.'}
+            </Text>
           )}
           {metadataFailed && (
             <View>
@@ -275,35 +290,40 @@ export function GameDetail({
           <Text variant="ui.caption" color={lean.muted} style={styles.flexible}>
             {presentation?.footerCaption ?? (presentation?.progress ? `${presentation.progress.played} played` : price)}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={suppliedAction ? visibleLabel : installer.installed ? 'Open game' : label}
-            accessibilityState={{
-              disabled: actionPending || (!!suppliedAction && !suppliedAction.onPress),
-              busy: actionPending,
-            }}
-            disabled={actionPending || (!!suppliedAction && !suppliedAction.onPress)}
-            onPress={
-              suppliedAction
-                ? suppliedAction.onPress
-                : () => void (installer.installed ? launch() : installer.install())
-            }
-            style={styles.primary}
-          >
-            <Text variant="mobileLobby.gameAction" color={lean.text}>
-              {visibleLabel}
-            </Text>
-          </Pressable>
+          {!installBlocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={suppliedAction ? visibleLabel : installer.installed ? 'Open game' : label}
+              accessibilityState={{
+                disabled: actionPending || (!!suppliedAction && !suppliedAction.onPress),
+                busy: actionPending,
+              }}
+              disabled={actionPending || (!!suppliedAction && !suppliedAction.onPress)}
+              onPress={() => {
+                if (blocked.current) return
+                if (suppliedAction) suppliedAction.onPress?.()
+                else if (installer.installed) void launch()
+                else install()
+              }}
+              style={styles.primary}
+            >
+              <Text variant="mobileLobby.gameAction" color={lean.text}>
+                {visibleLabel}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
-      {installer.needsSignIn && (
+      {!installBlocked && installer.needsSignIn && (
         <InstallSignIn onClose={installer.dismissSignIn} onAuthenticated={installer.dismissSignIn} />
       )}
       <InstallPermissionSheet
-        visible={!suppliedAction && installer.stage === 'permissionRequired'}
+        visible={!installBlocked && !suppliedAction && installer.stage === 'permissionRequired'}
         gameName={game.name}
-        onOpenSettings={() => void installer.openInstallPermissionSettings()}
-        onContinue={() => void installer.install()}
+        onOpenSettings={() => {
+          if (!blocked.current) void installer.openInstallPermissionSettings()
+        }}
+        onContinue={install}
         onDismiss={installer.dismissPermissionGuide}
       />
     </>
