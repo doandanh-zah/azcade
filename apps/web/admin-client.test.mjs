@@ -29,7 +29,11 @@ test("admin-client stays strictly isolated from builder client and browser stora
     source,
     /builder-client|builder-wallet|localStorage|sessionStorage/,
   );
+  assert.equal(isAdminOrigin("https://azcade.fun"), true);
   assert.equal(isAdminOrigin("https://azcade.zahdoan.space"), true);
+  for (const origin of ["http://azcade.fun", "https://azcade.fun/", "https://azcade.fun:443", "https://azcade.fun.evil.invalid", "https://www.azcade.fun"]) {
+    assert.equal(isAdminOrigin(origin), false);
+  }
   assert.equal(isAdminOrigin("https://azcade-builder.vercel.app"), true);
   assert.equal(isAdminOrigin("http://127.0.0.1:8065"), false);
   assert.equal(isAdminOrigin("https://preview.azcade.zahdoan.space"), false);
