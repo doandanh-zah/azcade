@@ -388,9 +388,22 @@ Activation checklist (not established by source changes or tests):
 The earlier domain sections describe the prior deployment. Keep the existing
 site available until these checks pass; do not redirect it ahead of activation.
 
-Deployment preparation on 2026-12-31: the AZCADE Cloudflare account now has
-zone `azcade.fun` on Free. Hostinger confirmed delegation to
-`asa.ns.cloudflare.com` and `jonah.ns.cloudflare.com`. The apex CNAME targets
-`azcade-web.pages.dev`; the existing www CNAME and MX/SPF/DMARC records are
-preserved. Pages attachment is waiting for the zone to activate. New-domain
-HTTPS, Privy/API/upload acceptance and the www redirect are still pending.
+Deployment evidence on 2026-12-31: the AZCADE Cloudflare account has zone
+`azcade.fun` on Free. Hostinger confirmed delegation to
+`asa.ns.cloudflare.com` and `jonah.ns.cloudflare.com`; public resolvers confirm
+the new nameservers. The apex CNAME targets `azcade-web.pages.dev`; MX/SPF/DMARC
+records are preserved. Pages reports the apex Active with SSL enabled. HTTPS
+root, catalog and login return 200 through curl; Coccoc renders the landing page.
+The enabled www rule returns 301 to the HTTPS apex, retaining path and query.
+
+Privy allowed origins now include the exact new apex and both frontend legacy
+origins. Social OAuth providers remain disabled as before. The R2 APK bucket
+CORS now includes the new apex beside the old portal, retaining existing
+methods, headers, exposed ETag and max age. A saved policy is not real upload
+acceptance.
+
+The current production artifact still has old canonical URLs and treats the
+new origin as MOCK until this frontend PR is approved and deployed. The API
+rejects the new origin's builder preflights with 403 while the old origin returns
+204. Backend alignment is tracked in #516; new-domain login/API/upload acceptance
+remains incomplete. Keep the old domain available during this transition.
