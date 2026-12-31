@@ -22,7 +22,7 @@ Batch command from the host project (keep logs and results on SSD):
 "$UNITY_EDITOR" -batchmode -projectPath "$UNITY_PROJECT" -runTests -testPlatform EditMode -testResults "$UNITY_PROJECT/TestResults.xml" -logFile "$UNITY_PROJECT/TestRun.log"
 ```
 
-Build Android with IL2CPP and ARM64, inspect the merged manifest, then test cold/warm deep links on a Seeker. No Unity Editor is available in the current worker environment, so compilation, EditMode tests and IL2CPP/device acceptance are pending. Manual exchange and rounds are implemented in source; native login and SKU commerce remain unavailable.
+Build Android with IL2CPP and ARM64, inspect the merged manifest, then test cold/warm deep links on a Seeker. Unity 6000.3.31f1 compilation, EditMode 30/30, IL2CPP ARM64, final manifest/signature and Seeker technical install/cold startup have passed; see Tests~/SeekerGame/ACCEPTANCE.md. Real handoff/round and native device acceptance remain pending. Manual exchange and rounds are implemented in source; native login and SKU commerce remain unavailable.
 
 ## Runtime rules
 
@@ -32,7 +32,7 @@ Async APIs return Task. Never block Unity's main thread. Tokens and server nonce
 
 The approved contract is docs/API.md (#398, #423). `Azcade(config)` supports explicit `AcceptHandoffAsync(code)` with an injected ISdkTransport for tests. LoginAsync, PurchaseAsync and HasOwnedAsync return typed unsupported errors with cancellation checked first. Native login remains disabled until full BE/FE/native/device acceptance. No automatic URI sign-in exists.
 
-Invoke from Unity's main thread. UnitySdkTransport disables redirects, sends the public game header, keeps bearer only in memory and does not retry exchange/start. Concurrent same-code calls share one exchange; uncertain/used codes require a fresh handoff. Current source includes runtime tests but they have not been executed in Unity.
+Invoke from Unity's main thread. UnitySdkTransport disables redirects, sends the public game header, keeps bearer only in memory and does not retry exchange/start. Concurrent same-code calls share one exchange; uncertain/used codes require a fresh handoff. The current EditMode suite has executed in Unity, 30/30 passed. These tests do not establish live round or native lifecycle acceptance.
 
 ## Editor tools
 
@@ -48,7 +48,7 @@ The Android library and internal C# candidate-channel adapter implement the #423
 
 Pending requests live in a process coordinator. A recreated Activity retains the same attempt ID and OS result channel. A fresh process has no pending request; cancel/expiry invalidates it; late or duplicate results cannot replace the candidate. These are source behaviors, not measured Android lifecycle results. Android API 26+ is required by the bridge's java.time parsing.
 
-Executed: javac compilation against Android API 36 plus pure PendingLogin assertions, see Tests~/Native/README.md. Not executed: Unity import/compilation, EditMode, Gradle/IL2CPP ARM64, actual Activity lifecycle or Seeker tests. Public LoginAsync remains LOGIN_HANDOFF_UNAVAILABLE.
+Executed: javac compilation against Android API 36 plus pure PendingLogin assertions, see Tests~/Native/README.md. Executed follow-up: Unity compilation, EditMode 30/30, IL2CPP ARM64 and Seeker technical startup. Not executed: real handoff/round and native Activity lifecycle/trust acceptance. Public LoginAsync remains LOGIN_HANDOFF_UNAVAILABLE.
 
 Native bridge minification is currently unsupported: preflight rejects minifyDebug/minifyRelease until JNI keep rules are integrated and validated. C# and Java deadlines both use Android elapsedRealtime, including device sleep. No public LoginAsync enablement is added.
 
@@ -56,4 +56,4 @@ Native bridge minification is currently unsupported: preflight rejects minifyDeb
 
 Backend #434/#435 is live, but SDK_NATIVE_LOGIN_ENABLED remains false. The SDK final-registration integration is source-only in #436: no operator registration, real Lobby pin, signed SDK game build or FE Activity acceptance has been established here. Manual AcceptHandoff still rejects native-bound codes and cannot downgrade them.
 
-Unity Editor/source game paths have been requested because /Volumes/UnityEditors is not mounted. Java compilation and pending-state assertions pass; C# compilation, EditMode, IL2CPP, actual APK certificate verification, provisioning and Seeker trust/lifecycle remain unrun. Do not use the old Chill Night APK as evidence.
+A new SSD Unity host and real SDK game have now been built; see Tests~/SeekerGame/ACCEPTANCE.md for commit and actual APK/certificate hashes. Unity compilation, EditMode, IL2CPP, manifest/signature and technical Seeker startup pass. Real-identity versionCode2 has now been built and inspected, preserving the signing key. R2 review/publication, provisioning, live rounds and native Seeker trust/lifecycle remain pending. See the v2 acceptance report; do not substitute the archived placeholder APK.

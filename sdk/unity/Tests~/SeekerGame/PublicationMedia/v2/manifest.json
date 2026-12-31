@@ -1,0 +1,77 @@
+{
+  "gameId": "ec87f9d6-18af-4d77-acca-3750620eb903",
+  "gameSlug": "sdk-target-verification",
+  "package": "com.azcade.sdkverification",
+  "versionCode": 2,
+  "apkSha256": "0e103ffa947f7c4b41de71a2a26bec3d3726a1030313db33fb1362783b5691c7",
+  "apkSourceCommit": "a3a3b946e38706d0a40c95a27b43a009621d3005",
+  "screenshotCapturedAtUtc": "2026-12-31T11:10:23.860888+00:00",
+  "screenshotState": "unauthenticated initial screen; not live gameplay/round/native acceptance",
+  "thirdPartyImagesUsed": false,
+  "rightsSource": "See ../README.md; original project geometric art and actual owned-game capture, no font files distributed",
+  "assets": [
+    {
+      "file": "icon.png",
+      "kind": "icon",
+      "mime": "image/png",
+      "width": 512,
+      "height": 512,
+      "bytes": 25545,
+      "sha256": "8078de3475909a649c6666953a3f3d1ea3d8590e18c8b0962f0aab24642f8ce7",
+      "source": "original geometric Objective-C/AppKit vector composition",
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/icon-8078de3475909a649c6666953a3f3d1ea3d8590e18c8b0962f0aab24642f8ce7.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
+    },
+    {
+      "file": "key-art.png",
+      "kind": "keyArt",
+      "mime": "image/png",
+      "width": 1280,
+      "height": 720,
+      "bytes": 66301,
+      "sha256": "fe49148d97951031da5b3c0d9aeef90a88cb5b69ef7547c84c97667c5dd46cab",
+      "source": "original promotional composition, not gameplay capture",
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/key-art-fe49148d97951031da5b3c0d9aeef90a88cb5b69ef7547c84c97667c5dd46cab.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
+    },
+    {
+      "file": "screenshot-v2.png",
+      "kind": "screenshot",
+      "mime": "image/png",
+      "width": 1200,
+      "height": 2670,
+      "bytes": 55419,
+      "sha256": "83e0f91f5fd7dee4ffa67ac757eb0da20bf55786da2ffe21778148baed4ffc72",
+      "source": "unedited Seeker adb screencap of verified installed versionCode2",
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/screenshot-83e0f91f5fd7dee4ffa67ac757eb0da20bf55786da2ffe21778148baed4ffc72.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
+    }
+  ],
+  "hostingCommit": "c065aec7a0592aad8723b59fc063acbe3515d608",
+  "hostingVerifiedAtUtc": "2026-12-31T18:27:11.683098+00:00",
+  "transportNote": "Python urllib default request to icon was rejected by Cloudflare1010 (403); unmodified curl GET verified all3. This is separate from authenticated owner API403."
+}
