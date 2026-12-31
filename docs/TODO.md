@@ -54,6 +54,8 @@
 
 ## Frontend validation notes
 
+- #548: Host the three owner-approved SDK verification v2 PNGs from #511 (media source `1c6f1fb`) byte-for-byte at content-addressed public asset paths. Icon/key art are original geometric artwork; key art is promotional and the screenshot shows the unauthenticated initial Seeker screen. Build verifies every approved SHA-256 before writing serving bytes. This is hosting preparation for #545, not asset-registry approval, owner draft access, APK upload/confirmation, review/publication or gameplay acceptance. Live URL/hash readback follows deployment. LoginAsync remains unavailable and native login flag stays OFF.
+
 - #482: host original, clearly labelled QA placeholder artwork for four temporary APK fixtures. Asset registration, review, public catalog and Seeker acceptance remain separate.
 
 - #393: repair legacy/Lean token source classification; device and R2 acceptance statuses remain unchanged.
