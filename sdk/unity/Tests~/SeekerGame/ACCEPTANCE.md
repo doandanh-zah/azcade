@@ -1,40 +1,52 @@
-# SDK verification game acceptance
+# Real-identity APK v2 handoff
 
-APK SDK/game source commit: `906fa45e9ee4eafebbcf88f1ce8ac79cc7cc9e3d` (same repository).
-Editor: Unity 6000.3.31f1 Apple Silicon installed on external SSD; Personal license active.
+SDK/game source commit (same monorepo): `a3a3b946e38706d0a40c95a27b43a009621d3005`.
+Unity 6000.3.31f1 Apple Silicon, IL2CPP ARM64, external SSD. Existing private test signing key retained.
 
-| Check | Result | Evidence |
-|---|---|---|
-| Unity compilation | PASS after fix | First attempt failed missing Newtonsoft test reference; fixed, prepare exited 0 |
-| EditMode | PASS | 30 passed, 0 failed, 0 skipped |
-| IL2CPP ARM64 APK | PASS | Build result Success; only arm64-v8a; libil2cpp.so present |
-| APK signature / merged manifest | PASS | Single current signer, correct scheme/host/categories, non-exported bridge, no QUERY_ALL_PACKAGES |
-| Seeker intent discovery | PASS, technical only | Android com.azcade.GAME query includes verification package |
-| Seeker install and cold startup | PASS, technical only | adb install Success; launch Status ok; process running, focused/resumed; screenshot; startup exception scan 0 |
-| Real handoff/exchange/start/submit | NOT RUN | Maintainer confirmed no real GameID/slug yet |
-| SGT award and FE /v1/me refresh | NOT RUN | No accepted real round |
-| Native Activity recreation / process death | NOT RUN | No activated/provisioned native login request |
-| Cancel / timeout / late / duplicate / unsolicited | NOT RUN on Seeker | Unit/Java checks are separate evidence |
-| Wrong package/certificate, stale/revoked registration | NOT RUN on Seeker | No real registration provisioned |
+## Actual rebuilt artifact
 
-## Actual APK identity
-
+- GameID: `ec87f9d6-18af-4d77-acca-3750620eb903`
+- GameSlug: `sdk-target-verification`
+- BE draft revision: `cde8dd7d-0a30-4461-ac50-ffb8d5b0b970`
 - Package: `com.azcade.sdkverification`
-- versionCode: `1`
-- APK SHA-256: `af62ca04dd51266d848dad55cf517b5a49af4756180566fda5d5d72f33150c90`
-- Current certificate SHA-256: `05b3343b8d8748348d415fa824837a5e20abd0a3c24ce520b30f3674dd28a571`
-- Configured slug: `sdk-target-verification`
-- Configured GameID: `00000000-0000-4000-8000-000000000001`, BUILD-ONLY PLACEHOLDER.
+- versionCode: **2**, versionName **0.1.1**
+- APK bytes: **25880830**
+- APK SHA-256: `0e103ffa947f7c4b41de71a2a26bec3d3726a1030313db33fb1362783b5691c7`
+- Current certificate SHA-256 measured from this APK: `05b3343b8d8748348d415fa824837a5e20abd0a3c24ce520b30f3674dd28a571`
+- Same current signer as technical v1: PASS. APK hash differs from v1: PASS.
+- Real GameID directly found in APK data entry `assets/bin/Data/429060b7d906648599c859c40e35f55e`.
 
-Do not provision this placeholder-configured artifact for live round acceptance. BE must first create a real draft game identity, then rebuild with that GameID/slug, verify its new APK hash/current signer and publish/provision the exact new artifact through the normal flow. Keep the same private external signing key unless a separately reviewed registration change is intended.
+## Executed v2 checks
 
-Public LoginAsync remains unavailable; no backend native flag was changed. SKU purchase/ownership unsupported. No real handoff, token, wallet balance or reward was fabricated.
+| Check | Result |
+|---|---|
+| Unity compilation / build | PASS, Unity exit 0, Build result Success |
+| EditMode rerun at this source | PASS, 30 passed, 0 failed, 0 skipped |
+| IL2CPP ARM64 | PASS, only arm64-v8a, libil2cpp.so present |
+| Signature | PASS, exactly one current signer, same certificate as v1 |
+| Merged manifest | PASS, discovery action + DEFAULT, VIEW/DEFAULT/BROWSABLE and exact game host, bridge exported=false, no QUERY_ALL_PACKAGES |
+| Upload / review / publish / provisioning | NOT DONE, owning BE/Admin flow next |
+| Seeker manual handoff / actual round / SGT and /v1/me | NOT RUN with v2, wait for exact-artifact publication and private handoff |
+| Native Activity Result lifecycle/trust | NOT RUN, public LoginAsync unavailable |
 
-## Local SSD artifacts (ignored by Git)
+## Stable local SSD release folder
 
-- `Build/azcade-sdk-verification.apk`
-- `Build/apk-identity.json`, `Build/merged-manifest.txt`, `Build/acceptance-summary.json`
-- `Build/seeker-startup.png`, `Build/device-startup.json`
-- `Build/sanitized/EditMode.xml`, `prepare-first-fail.log`, `prepare.log`, `tests.log`, `build.log`, `device-install.log`, `device-launch.log`, `device-app.log`
+`Build/releases/v2-0e103ffa/`
 
-Raw logs may contain environment/licensing metadata; share only sanitized evidence after review. No signing keys/passwords are committed. The cold-start observation is not SDK happy-path or native trust acceptance.
+- `azcade-sdk-verification-v2.apk`
+- `apk-identity.json`
+- `signature-verification.txt`
+- `merged-manifest.txt`
+- `build-sanitized.log`
+- `EditMode-sanitized.xml`
+- `tests-sanitized.log`
+
+The release folder is an ignored local build artifact, not a GitHub-hosted download. No private key/password/bearer/handoff code/player data is included.
+
+BE independently verifies the exact APK bytes/current signer, uploads via R2, reviews/publishes the immutable revision, then performs any separately required operator provisioning. Do not substitute old APK/hash or infer publication from a configured GameID. Native flag unchanged by this work; public LoginAsync and SKU methods remain unavailable.
+
+Round policy from BE handoff: minDurationMs5000 on both server and SDK active time, JS-safe integer score, explicit actual outcome, evidence within both4096-byte bounds and request16384, requested reward10AZC, daily cap500,30starts/hour. No app economy override. Actual award may be0/capReached. Play actual targets over the minimum active duration, retain private nonce/frozen submit and verify identical retry without double-credit after publication.
+
+## Historical v1 technical observation
+
+Placeholder v1 at source906fa45 previously passed Seeker install/cold startup/focus/discovery with no observed startup exception. Its APK/hash/config were archived under Build/archive-placeholder-v1. Those device observations are NOT presented as v2 live-round or native acceptance.
