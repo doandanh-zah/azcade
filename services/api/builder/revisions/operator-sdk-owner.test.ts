@@ -336,6 +336,38 @@ Deno.test({
           assert(await guard() === original)
         }
       })
+      await test.step('session expiry during a game-lock wait refuses transfer', async () => {
+        const f = await reset()
+        const [session] =
+          await sql`update azcade_builder.sessions set issued_at=statement_timestamp()-interval '3598 seconds',expires_at=statement_timestamp()+interval '2 seconds' where id=${f.actor.session.jti} returning issued_at`
+        f.input.targetSessionIssuedAt = session.issued_at.toISOString()
+        let release = () => {}
+        let acquired = () => {}
+        const locked = new Promise<void>((resolve) => {
+          acquired = resolve
+        })
+        const holder = sql.begin(async (tx) => {
+          await tx`lock table azcade_builder.games in access exclusive mode`
+          acquired()
+          await new Promise<void>((resolve) => {
+            release = resolve
+          })
+        })
+        await locked
+        const attempt = run(f.input)
+        try {
+          await new Promise((resolve) => setTimeout(resolve, 2200))
+        } finally {
+          release()
+        }
+        await holder
+        await fails(() => attempt)
+        assert(
+          (await sql`select owner_id from azcade_builder.games where id=${gameId}`)[
+            0
+          ].owner_id === f.old.builderId,
+        )
+      })
       await test.step('failure after guard replacement rolls back DDL and data', async () => {
         const f = await reset()
         const original = await guard()

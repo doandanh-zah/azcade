@@ -49,6 +49,7 @@ begin
  lock table azcade_builder.games in access exclusive mode;
  select * into strict g from azcade_builder.games where id=game_id for update;
  select * into strict r from azcade_builder.revisions where id=revision_id and revisions.game_id=g.id for update;
+ if s.expires_at<=clock_timestamp() then raise exception 'Target session expired while waiting'; end if;
  manifest_hash:=encode(sha256(convert_to(m::text,'UTF8')),'hex');
  select * into receipt from azcade_builder.game_operations
   where builder_id=target and game_operations.route=op_route and idempotency_key=operation_key;
@@ -90,6 +91,7 @@ begin
    or exists(select 1 from azcade_builder.approved_assets where owner_id=target and url=asset.url)
   then raise exception 'Exact original media approval or new owner scope conflict'; end if;
  end loop;
+ if s.expires_at<=clock_timestamp() then raise exception 'Target session expired before transfer'; end if;
  select pg_get_functiondef(p.oid),p.prosrc,jsonb_build_object('owner',p.proowner,'acl',p.proacl)
   into strict original_guard,original_body,original_properties
   from pg_proc p join pg_namespace n on n.oid=p.pronamespace
@@ -137,6 +139,7 @@ $original$) or not exists(select 1 from pg_trigger where tgrelid='azcade_builder
    values(target,item->>'kind',item->>'url','issue550-owner-'||manifest_hash,clock_timestamp()) returning id into new_id;
   ids:=ids||jsonb_build_array(jsonb_build_object('kind',item->>'kind','assetId',new_id,'url',item->>'url'));
  end loop;
+ if s.expires_at<=clock_timestamp() then raise exception 'Target session expired before completion'; end if;
  insert into azcade_builder.game_audit(actor_builder_id,action,game_id,revision_id,data)
   values(target,'operatorTransferOwnerIssue550',g.id,r.id,jsonb_build_object('executionMode','operator','inputSha256',manifest_hash,
    'previousOwnerId',previous_owner,'targetOwnerId',target,'targetSessionId',session_id,'assetIds',ids,

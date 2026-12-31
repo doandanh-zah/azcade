@@ -1,10 +1,11 @@
 # SDK v2 owner migration operator runbook (#550)
 
 This procedure is not an API endpoint or schema migration. It commits only the
-explicitly approved one-game data transition, three target-owned media approvals,
-one audit and one idempotency receipt. Transactional DDL is restored byte-for-byte
-before commit, so no persistent ownership exception is installed. No trigger is
-disabled, privilege changed or original approval/history rewritten.
+explicitly approved one-game data transition, three target-owned media
+approvals, one audit and one idempotency receipt. Transactional DDL is restored
+byte-for-byte before commit, so no persistent ownership exception is installed.
+No trigger is disabled, privilege changed or original approval/history
+rewritten.
 
 ## Prerequisites and private input
 
@@ -17,17 +18,18 @@ authenticated or service role may execute this operator procedure.
 
 After actual canonical Builder SIWS and account-screen verification of the
 maintainer-selected full wallet, read its exact server-side identity/session
-privately. Do not extract a bearer, use a different wallet, manufacture a session
-or infer the target from a masked prefix or a merely known address. Pin its
-session ID and exact issued-at, identity ID and wallet SHA-256. The procedure
-rechecks canonical issuer, Builder audience, current validity, revocation and
-wallet provider/hash under the session lock.
+privately. Do not extract a bearer, use a different wallet, manufacture a
+session or infer the target from a masked prefix or a merely known address. Pin
+its session ID and exact issued-at, identity ID and wallet SHA-256. The
+procedure rechecks canonical issuer, Builder audience, current validity,
+revocation and wallet provider/hash under the session lock.
 
 Prepare private JSON outside the repo with exactly these keys:
 
 `status`, `projectRef`, `gameId`, `revisionId`, `apkSha256`, `sourceOwnerId`,
-`targetOwnerId`, `targetSessionId`, `targetWalletSha256`, `targetSessionIssuedAt`,
-`authorizationProofSha256`, `walletReadbackProofSha256`.
+`targetOwnerId`, `targetSessionId`, `targetWalletSha256`,
+`targetSessionIssuedAt`, `authorizationProofSha256`,
+`walletReadbackProofSha256`.
 
 Status must be `APPROVED_FOR_OWNER_TRANSFER`. Project/game/revision/APK values
 must match Decision 0012 exactly. Proof fields hash actual maintainer approval
@@ -72,9 +74,9 @@ rows are unchanged and exactly three new owner-scoped rows/audit/receipt exist.
 Do not disclose owner/session mappings. Prove genuine target-wallet GET200 and
 stale If-Match409, then use the existing authenticated R2/metadata/submit/Admin
 flow. Former-owner denial is covered by isolated repository tests and the live
-current-owner predicate. If no original Privy session is available, report actual
-old-owner HTTP GET/replay as NOT RUN; never forge a session to obtain that proof.
-Do not update a publication pointer in SQL.
+current-owner predicate. If no original Privy session is available, report
+actual old-owner HTTP GET/replay as NOT RUN; never forge a session to obtain
+that proof. Do not update a publication pointer in SQL.
 
 `LoginAsync` unavailable and native flag OFF remain mandatory. Media/owner
 migration is not publication, provisioning or manual-round acceptance.
