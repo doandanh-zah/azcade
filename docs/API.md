@@ -1265,6 +1265,40 @@ and admin tokens are not Builder credentials. These routes require a configured
 Builder verifier, repository and HTTPS portal origin, including in Privy-only
 configurations; disabled or unavailable configuration remains fail-closed.
 
+#### One-time SDK verification draft owner migration (#550)
+
+Zah explicitly approved the development-only exception in
+[Decision 0012](decisions/0012-sdk-verification-owner-migration.md).
+Only game `ec87f9d6-18af-4d77-acca-3750620eb903`, slug
+`sdk-target-verification`, and pristine draft
+`cde8dd7d-0a30-4461-ac50-ffb8d5b0b970` may move from the original Privy
+identity to the maintainer-confirmed, freshly SIWS-authenticated Builder wallet.
+There is no HTTP ownership transfer, account linking or recovery endpoint.
+The independently reviewed operator transaction pins the private source/target,
+current session, approval/readback evidence and exact APK v2 hash. It requires
+the expected empty version-1 draft, no artifact, submission, publication,
+SDK round/handoff or native registration; otherwise it stops without repair.
+
+The procedure locks the target session before the game, keeps the identity
+trigger enabled, and uses a transaction-local exception for only this exact
+old/new owner transition. The original guard definition is restored and checked
+before commit. Failure rolls back both DDL and data. Game/revision IDs, slug,
+APK and historical records remain unchanged. Revision version becomes 2, so the
+old ETag cannot authorize a mutation. Existing media approvals remain owned by
+the old identity; exactly three separately audited target-owner approvals are
+created for the reviewed v2 canonical URLs. An identical operator retry returns
+the original receipt and asset IDs without another version increment or write,
+including after later ordinary draft/publication progress. Changed input fails.
+
+Every Builder read/mutation still checks current game ownership. Replaying a
+`POST /v1/dev/games` receipt also rechecks the returned game's current owner,
+returning `403 FORBIDDEN` to the former owner rather than its cached snapshot.
+No identity or session is forged, repurposed, linked or transferred. Upload,
+metadata, submit and Admin publication continue through existing authenticated
+routes only after genuine new-owner reads succeed. This operation neither
+uploads/publishes the APK nor provisions native login. `LoginAsync` remains
+unavailable and `SDK_NATIVE_LOGIN_ENABLED=false`.
+
 `POST /v1/dev/games` accepts only `{name}` and creates metadata
 `{name: normalizedName, description:"", maker:null, category:null, themeKey:null,
 icon:null, keyArt:null, screenshots:[]}`. `PATCH` accepts only `{metadata}` and

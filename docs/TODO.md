@@ -83,6 +83,8 @@
 
 ## Backend validation notes
 
+- #550: maintainer-approved one-time SDK verification draft owner migration preserves game/revision/APK identity, requires current genuine canonical wallet SIWS, pristine original draft and private exact-input review, restores the unchanged identity guard before commit, versions the draft and audits separately scoped media approvals. Former-owner createGame receipt replay now rechecks current ownership. Operator execution, authenticated upload/publication and Seeker acceptance remain separate, pending evidence. LoginAsync unavailable and native flag OFF.
+
 - #516: prepares the single canonical `https://azcade.fun` web context for Builder CORS/SIWS and Admin issuer, preserving keys, ownership, Privy subjects and mobile/player settings. Old browser origins and issuer-bound wallet sessions are rejected after cutover. Deployment, explicit runtime settings and real new-domain login/upload acceptance remain pending maintainer approval.
 
 ## Documentation migration notes
