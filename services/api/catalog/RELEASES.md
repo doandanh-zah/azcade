@@ -23,9 +23,10 @@ Unknown baseline publication dates remain `null`; journal observation times are
 separate. Missing APK identity and certificate evidence stays unverified and
 nullable. A verified identity requires all package, version, certificate and
 verification provenance fields and independently measured positive byte length.
-Unverified release byte length is `null`: the legacy R2 confirmation stores a
-client descriptor and does not observe the object length. No client installation
-inventory is accepted.
+Unverified release byte length is `null`: R2 HEAD verification is wired during
+confirmation, but the stored descriptor is not durable full-byte identity proof.
+The release projection requires independently measured exact-byte operator proof
+before exposing positive length. No client installation inventory is accepted.
 
 From the external SSD checkout, with the required SSD cache environment set:
 
