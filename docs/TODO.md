@@ -84,3 +84,5 @@
 ## Documentation migration notes
 
 - #518: DOC prepares the `azcade.fun` Builder/Admin environment guide and coordinated four-setting cutover, alongside backend #516 and frontend #517. Mobile/player identity and keys remain unchanged. Maintainer approval, runtime cutover and real login/API/upload acceptance remain pending.
+
+- #538: Live Discovery provider wired into Lobby/Discover. `notProvided` retains null sources and hides curated sections without a load error. Only approved collections/stories joined to currently live catalog slugs appear; no fabricated editorial fallback. Source tests complete, Seeker and real approved curation acceptance pending.

@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
+import type { CuratedDiscovery } from '@/features/data/discovery'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
@@ -12,6 +13,11 @@ import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/feature
 import { colors } from '@/theme'
 import { LibraryScreen, type LibraryItem } from './library-screen'
 import { categoryIcons, deviceIcon } from './shared'
+
+const curated = vi.hoisted(() => ({ data: undefined as CuratedDiscovery | undefined }))
+vi.mock('@/features/data/discovery', () => ({
+  useCuratedDiscovery: () => ({ data: curated.data, isError: false, refetch: vi.fn() }),
+}))
 
 const HASH_A = 'a'.repeat(64)
 const HASH_B = 'b'.repeat(64)
@@ -57,6 +63,7 @@ vi.mock('expo-router', () => ({
 afterEach(async () => {
   await cleanup()
   setClient(undefined)
+  curated.data = undefined
   params.slug = ''
   params.quick = ''
   vi.clearAllMocks()
@@ -485,4 +492,41 @@ it('recovers from a failed catalog request without a separate category request',
   expect(fetchMock).toHaveBeenCalledTimes(2)
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
   expect(router.replace).toHaveBeenCalledWith('/categories')
+})
+
+it('renders approved collections without duplicating the generic catalog group', async () => {
+  const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn().mockResolvedValue(new Response(JSON.stringify(catalog))),
+    }),
+  )
+  curated.data = {
+    snapshotId: 'curated',
+    asOf: '2026-12-31T00:00:00Z',
+    availability: 'available',
+    collections: [
+      {
+        id: 'picks',
+        kind: 'editorial',
+        title: 'Approved selection',
+        summary: null,
+        artwork: null,
+        gameSlugs: ['ember-run'],
+        startsAt: null,
+        endsAt: null,
+        updatedAt: null,
+      },
+    ],
+    stories: [],
+    preferenceVocabulary: { version: 1, ids: ['quick-runs', 'slow-cozy', 'puzzles', 'racing', 'tactics'] },
+  }
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Approved selection')
+  expect(screen.getAllByText('Ember Run')).toHaveLength(1)
 })
