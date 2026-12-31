@@ -1,8 +1,9 @@
 # Preparatory release reads
 
-These routes implement the release portion of proposed contract #509 and depend
-on the private `azcade_releases` functions from #513. Keep this work in draft
-until the contract is agreed and merged. It does not enable native login.
+These routes implement the release portion of merged contract #509 and depend
+on the private `azcade_releases` functions merged in #524. Keep this work in draft
+until independent final integration review completes. It does not enable native
+login.
 
 `LOBBY_RELEASES_ENABLED` must equal `true` exactly. With any other value,
 missing database configuration, or rejected database configuration, release
