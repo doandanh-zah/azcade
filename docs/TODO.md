@@ -84,3 +84,5 @@
 ## Documentation migration notes
 
 - #518: DOC prepares the `azcade.fun` Builder/Admin environment guide and coordinated four-setting cutover, alongside backend #516 and frontend #517. Mobile/player identity and keys remain unchanged. Maintainer approval, runtime cutover and real login/API/upload acceptance remain pending.
+
+- #542: Installed Library consumes one coherent global release feed and uses shared monotonic publication observations with explicit tombstones. Unknown/absent/error responses do not remove games, stable UUID and catalog slug remain distinct, native Open is preserved and Update remains gated. Source tests complete, device acceptance pending.

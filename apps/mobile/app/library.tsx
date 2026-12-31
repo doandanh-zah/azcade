@@ -1,6 +1,7 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
+import { useGlobalPublications } from '@/features/data/publication-state'
 import { getClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { useInstalledCards } from '@/features/store/installed-artwork'
@@ -11,6 +12,11 @@ import { imageSource, profileInitial } from '@/features/store/catalog'
 
 export default function Library() {
   const initial = profileInitial(useQueryClient())
+  const {
+    observations: publications,
+    refetch: refetchPublications,
+    refreshing: publicationRefreshing,
+  } = useGlobalPublications()
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const [layout, setLayout] = useState<LibraryLayout>('grid')
@@ -18,8 +24,8 @@ export default function Library() {
   const { refetch } = library
   useFocusEffect(
     useCallback(() => {
-      void refetch()
-    }, [refetch]),
+      void Promise.all([refetch(), refetchPublications()])
+    }, [refetch, refetchPublications]),
   )
 
   async function launch(packageName: string) {
@@ -33,7 +39,13 @@ export default function Library() {
 
   const cards = useInstalledCards(library.data, catalog.data)
   const installed: LibraryItem[] = cards.map(({ entry, game, art, packageName }) => {
+    const observed = publications[game?.id ?? entry.gameId ?? '']
+    const removed =
+      !!observed &&
+      observed.publication.state !== 'live' &&
+      observed.publication.publicationVersion > observed.liveVersion
     return {
+      removed,
       id: entry.packageName ?? entry.gameId ?? '',
       name: art?.name ?? entry.name ?? entry.gameId ?? packageName ?? 'Installed game',
       image: imageSource(art?.icon),
@@ -54,8 +66,8 @@ export default function Library() {
       pending={library.isPending}
       error={library.isError ? 'Could not load installed games' : undefined}
       launchError={launchError}
-      refreshing={library.isRefetching}
-      refresh={() => void refetch()}
+      refreshing={library.isRefetching || publicationRefreshing}
+      refresh={() => void Promise.all([refetch(), refetchPublications()])}
       manage={() => router.push('/settings')}
       selectTab={() => undefined}
       selectLayout={setLayout}
