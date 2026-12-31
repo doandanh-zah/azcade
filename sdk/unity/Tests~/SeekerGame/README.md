@@ -34,3 +34,7 @@ Keep separate results for Unity compilation, EditMode XML, Android IL2CPP ARM64,
 Installation and compilation were still in progress when this source was first committed. No APK or device PASS is asserted here. Build logs and test XML are written to ignored Build/; inspect/redact before sharing. Never place a real handoff code, bearer, player wallet or signing password in evidence.
 
 After a successful build, run `python3 inspect_apk.py` to verify the APK signature, extract actual hashes, inspect ABI/IL2CPP and write `Build/apk-identity.json` plus `Build/merged-manifest.txt`. Source commit is captured at build start, not inferred from a later checkout. This structural inspection does not establish catalog provisioning or Seeker acceptance.
+
+## Executed verification
+
+Unity compilation PASS after fixing the real test-assembly Newtonsoft reference; EditMode 30/30 PASS; IL2CPP ARM64, signed APK structural inspection and Seeker technical install/cold startup PASS. See ACCEPTANCE.md for exact source/hash/certificate and limitations. This placeholder-configured APK must be rebuilt against a real game identity before BE publication/provisioning or real rounds.

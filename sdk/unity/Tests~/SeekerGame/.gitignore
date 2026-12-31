@@ -10,3 +10,4 @@ ProjectSettings/*
 !ProjectSettings/ProjectVersion.txt
 Assets/Resources/
 Assets/Verification.unity*
+.utmp/

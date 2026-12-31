@@ -34,3 +34,7 @@ Actual Unity Editor and Unity game-source paths on the mounted external SSD. His
 FE owns dedicated Activity/caller verification/consent/session revalidation/result delivery. Supply the reviewed Activity integration commit plus verified Lobby package/component/current certificate evidence. BE owns verified artifact registration and controlled activation. Native login remains gated until all acceptance checks pass.
 
 Local logs contain compiler diagnostics and synthetic coordinator output only. No real player token, handoff code, wallet, key or certificate claim is included. Logs and build classes remain in ignored build/ on SSD; this report is tracked.
+
+## Follow-up: real Unity host now executed
+
+See ../SeekerGame/ACCEPTANCE.md for actual source commit, APK hashes and current matrix. Unity compilation now passes after a test-assembly reference fix; EditMode 30/30 passes; IL2CPP ARM64, final manifest/signature and Seeker technical install/cold startup pass. The earlier NOT RUN rows above describe the historical scaffold checkpoint. Real handoff/round/SGT and native lifecycle/trust remain NOT RUN; no real GameID/slug or registration exists yet. Public LoginAsync remains unavailable.
