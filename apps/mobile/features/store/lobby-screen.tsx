@@ -71,6 +71,7 @@ interface LobbyProps {
   offline: boolean
   loading: boolean
   failed: boolean
+  curationFailed?: boolean
   launchError: boolean
   refreshing: boolean
   local: LocalGame[]
@@ -283,9 +284,11 @@ function StudioStory({ story }: { story: NonNullable<LobbyPresentation['story']>
         <Image source={story.artwork} style={styles.storyArt} contentFit="cover" />
         <View style={styles.storyCopy}>
           <Text variant="mobileLobby.heading">{story.title}</Text>
-          <Text variant="mobileLobby.search" color={tone.muted}>
-            {story.description}
-          </Text>
+          {!!story.description && (
+            <Text variant="mobileLobby.search" color={tone.muted}>
+              {story.description}
+            </Text>
+          )}
           <View style={styles.storyLink}>
             <Text variant="ui.body" color={tone.primary}>
               See the game
@@ -302,6 +305,7 @@ export function LobbyScreen({
   offline,
   loading,
   failed,
+  curationFailed,
   launchError,
   refreshing,
   local,
@@ -421,6 +425,11 @@ export function LobbyScreen({
               </View>
             )
           ))}
+        {!offline && curationFailed && (
+          <Text variant="ui.caption" accessibilityRole="alert">
+            Could not load curated games. Pull to refresh.
+          </Text>
+        )}
         {!offline && !primaryLocal && !!presentation?.weekendPicks?.length && (
           <WeekendPicks picks={presentation.weekendPicks} />
         )}

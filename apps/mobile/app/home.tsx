@@ -3,6 +3,8 @@ import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { LobbyScreen } from '@/features/store/lobby-screen'
+import { useCuratedDiscovery } from '@/features/data/discovery'
+import { discoverySections } from '@/features/store/discovery-presentation'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 import { profileInitial } from '@/features/store/catalog'
@@ -14,6 +16,8 @@ import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
 export default function Home() {
   const cache = useQueryClient()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
+  const curated = useCuratedDiscovery()
+  const sections = discoverySections(curated.isError ? undefined : curated.data, catalog.data ?? [])
   const installed = useInstalledAzcadeGames()
   const [launchError, setLaunchError] = useState(false)
   const games = catalog.data ?? []
@@ -37,19 +41,35 @@ export default function Home() {
       offline={offline}
       loading={catalog.isPending}
       failed={catalog.isError}
+      curationFailed={curated.isError}
       launchError={launchError}
       refreshing={catalog.isFetching}
       local={local}
       profileInitial={profileInitial(cache)}
-      presentation={
-        featured && (featured.price.kind === 'free' || featured.owned)
-          ? { featured: { action: { label: 'Install', run: openGame(featured) } } }
-          : undefined
-      }
+      presentation={{
+        featured:
+          featured && (featured.price.kind === 'free' || featured.owned)
+            ? { action: { label: 'Install', run: openGame(featured) } }
+            : undefined,
+        weekendPicks: sections.weekendPicks,
+        story:
+          sections.story && sections.story.artwork && sections.storyGame
+            ? {
+                eyebrow: 'Studio story',
+                title: sections.story.title,
+                description: sections.story.summary ?? '',
+                artwork: { uri: sections.story.artwork.url },
+                open: openGame(sections.storyGame),
+              }
+            : undefined,
+      }}
       recentlyPlayed={local.slice(1).filter(({ entry }) => entry.recentlyPlayed)}
       browse={browse}
       launch={(packageName) => void launch(packageName)}
-      refresh={refresh}
+      refresh={() => {
+        refresh()
+        void curated.refetch()
+      }}
       navigate={router.push}
       navigateTab={router.replace}
     />

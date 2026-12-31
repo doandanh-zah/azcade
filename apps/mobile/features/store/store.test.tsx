@@ -12,6 +12,10 @@ import { imageSource, profileInitial } from './catalog'
 import { LobbyScreen } from './lobby-screen'
 import { RoundNotice } from './round'
 
+vi.mock('@/features/data/discovery', () => ({
+  useCuratedDiscovery: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
+}))
+
 const HASH_A = 'a'.repeat(64)
 const HASH_B = 'b'.repeat(64)
 
