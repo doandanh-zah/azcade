@@ -402,8 +402,14 @@ CORS now includes the new apex beside the old portal, retaining existing
 methods, headers, exposed ETag and max age. A saved policy is not real upload
 acceptance.
 
-The current production artifact still has old canonical URLs and treats the
-new origin as MOCK until this frontend PR is approved and deployed. The API
-rejects the new origin's builder preflights with 403 while the old origin returns
-204. Backend alignment is tracked in #516; new-domain login/API/upload acceptance
-remains incomplete. Keep the old domain available during this transition.
+Zah approved the coordinated merge and deployment. API v38 uses the approved
+#516 source; the four Builder/Admin web settings now use the new canonical
+context. Builder CRUD/auth/upload and Admin review preflights accept the exact
+new origin with 204. Old and lookalike origins fail closed with 403. Protected
+Builder CRUD/upload requests without a session still return 401.
+
+The current frontend production artifact still has old canonical URLs and
+treats the new origin as MOCK until this frontend PR is deployed. Real Privy
+login and APK upload acceptance remain incomplete. Keep the old domain
+available until frontend production activation, then enable the prepared
+GET/HEAD redirect while preserving path and query.

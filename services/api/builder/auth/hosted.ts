@@ -56,9 +56,9 @@ export async function createHostedReader(read: Read): Promise<Read> {
     ['SOLANA_CLUSTER', 'devnet'],
     ['AZCADE_ENV', 'dev'],
     ['BUILDER_AUTH_ENABLED', 'true'],
-    ['BUILDER_SIWS_DOMAIN', 'azcade.zahdoan.space'],
-    ['BUILDER_SIWS_URI', 'https://azcade.zahdoan.space/'],
-    ['BUILDER_PORTAL_ORIGIN', 'https://azcade.zahdoan.space'],
+    ['BUILDER_SIWS_DOMAIN', 'azcade.fun'],
+    ['BUILDER_SIWS_URI', 'https://azcade.fun/'],
+    ['BUILDER_PORTAL_ORIGIN', 'https://azcade.fun'],
   ])
   const enabled = read('BUILDER_AUTH_ENABLED') ??
     defaults.get('BUILDER_AUTH_ENABLED')
