@@ -34,7 +34,7 @@ public static class VerificationBuild
         PlayerSettings.Android.keyaliasPass = Environment.GetEnvironmentVariable("AZCADE_VERIFY_KEY_PASSWORD");
         PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.azcade.sdkverification");
         PlayerSettings.productName = "AZCADE SDK Target Verification";
-        PlayerSettings.bundleVersion = "0.1.0"; PlayerSettings.Android.bundleVersionCode = 1;
+        PlayerSettings.bundleVersion = "0.1.1"; PlayerSettings.Android.bundleVersionCode = 2;
         PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel26;
         PlayerSettings.SetScriptingBackend(BuildTargetGroup.Android, ScriptingImplementation.IL2CPP);
         PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
