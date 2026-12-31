@@ -59,9 +59,9 @@ Deno.test({
       const current = await createHostedReader(reader(provider))
       const legacy = await createHostedReader(reader({
         ...provider,
-        BUILDER_PORTAL_ORIGIN: 'https://azcade-builder.vercel.app',
-        BUILDER_SIWS_DOMAIN: 'azcade-builder.vercel.app',
-        BUILDER_SIWS_URI: 'https://azcade-builder.vercel.app/',
+        BUILDER_PORTAL_ORIGIN: 'https://azcade.zahdoan.space',
+        BUILDER_SIWS_DOMAIN: 'azcade.zahdoan.space',
+        BUILDER_SIWS_URI: 'https://azcade.zahdoan.space/',
       }))
       assert(
         current('BUILDER_SESSION_SECRET') === legacy('BUILDER_SESSION_SECRET'),
@@ -143,10 +143,13 @@ Deno.test({
       }
       for (
         const origin of [
+          'https://azcade.zahdoan.space',
           'https://azcade-builder.vercel.app',
+          'https://www.azcade.fun',
+          'http://azcade.fun',
           AZCADE_DEV_URL,
           'https://azcade-builder-preview.vercel.app',
-          'https://azcade.zahdoan.space.attacker.invalid',
+          'https://azcade.fun.attacker.invalid',
         ]
       ) {
         for (const method of ['OPTIONS', 'GET']) {
@@ -170,22 +173,22 @@ Deno.test({
       const challenge = (await fresh.client.challenge(wallet)).data
       assert(
         challenge.message.startsWith(
-          'azcade.zahdoan.space wants you to sign in',
+          'azcade.fun wants you to sign in',
         ),
       )
       assert(
-        challenge.message.includes('\nURI: https://azcade.zahdoan.space/\n'),
+        challenge.message.includes('\nURI: https://azcade.fun/\n'),
       )
       assert(challenge.message.includes('solana:devnet'))
       for (
         const message of [
           challenge.message.replace(
+            'azcade.fun wants',
             'azcade.zahdoan.space wants',
-            'azcade-builder.vercel.app wants',
           ),
           challenge.message.replace(
-            'URI: https://azcade.zahdoan.space/',
-            'URI: https://azcade.zahdoan.space/wrong',
+            'URI: https://azcade.fun/',
+            'URI: https://azcade.fun/wrong',
           ),
         ]
       ) {
