@@ -240,7 +240,14 @@ Proposed public `GET /v1/catalog/discovery` returns
 `{snapshotId,asOf,availability,collections,stories,preferenceVocabulary}`.
 Collections are `{id,kind,title,summary,artwork,gameSlugs,startsAt,endsAt,updatedAt}`,
 where kind is `editorial|weekendPicks`; stories are
-`{id,studioId,title,summary,body,artwork,gameSlugs,publishedAt}`. Slugs reference only
+`{id,studioId,title,summary,body,artwork,gameSlugs,publishedAt}`.
+Editorial `artwork` is `ImageRef|null`, where `ImageRef` is exactly
+`{kind:"url",url:string}`; no other discriminator or object shape is accepted.
+`studioId` is a public editor-managed UUID, independent of Builder, Privy, wallet
+and SGT identity. It conveys no authentication, authorization or ownership.
+`preferenceVocabulary` is exactly
+`{version:1,ids:["quick-runs","slow-cozy","puzzles","racing","tactics"]}`,
+including this ID order. Slugs reference only
 currently live catalog games from the same snapshot; filter withdrawn entries
 without inventing replacement selections. Explicit operator/editor curation is
 the source. No random/sorted catalog fallback may be labelled Weekend picks,
