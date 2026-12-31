@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image } from '@/components/ui/lobby-image'
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
@@ -10,6 +10,8 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
 import { useSessionInvalidation, useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
+import { getGameProviders, type DetailMetadata } from '@/features/data/game-providers'
+import { observePublication, publicationRemoved } from '@/features/data/publication-state'
 import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { InstallSignIn } from '@/features/install/install-sign-in'
@@ -24,6 +26,7 @@ import { AppConfig } from '@/constants/app-config'
 import { colors, metrics, radius, spacing } from '@/theme'
 
 export default function GameScreen() {
+  const cache = useQueryClient()
   const { slug } = useLocalSearchParams<{ slug?: string }>()
   const game = useQuery({
     queryKey: ['game', slug],
@@ -31,10 +34,43 @@ export default function GameScreen() {
     enabled: typeof slug === 'string' && !!slug,
     retry: false,
   })
+  const details = useQuery({
+    queryKey: ['game-details', slug],
+    queryFn: () => getGameProviders().details(slug ?? ''),
+    enabled: !!slug,
+    retry: false,
+  })
+  const release = useQuery({
+    queryKey: ['game-release', slug],
+    queryFn: async () => observePublication(cache, await getGameProviders().release(slug ?? '')),
+    enabled: !!slug,
+    retry: false,
+  })
+  const coherent =
+    !details.data ||
+    !release.data ||
+    (details.data.gameId === release.data.gameId &&
+      (!details.data.revisionId ||
+        (release.data.state === 'live' && details.data.revisionId === release.data.release?.publishedRevisionId)))
   return (
     <SafeAreaView style={styles.page}>
       {game.data ? (
-        <GameDetail key={game.data.id} game={game.data} />
+        <GameDetail
+          key={game.data.id}
+          game={game.data}
+          metadata={details.isError || !coherent ? undefined : details.data}
+          releaseNotes={
+            release.isError || release.data?.state !== 'live'
+              ? undefined
+              : (release.data.release?.releaseNotes ?? undefined)
+          }
+          removedFromCatalog={publicationRemoved(cache, slug ?? '')}
+          metadataFailed={details.isError || release.isError || !coherent}
+          retryMetadata={() => {
+            void details.refetch()
+            void release.refetch()
+          }}
+        />
       ) : (
         <View style={styles.content}>
           <BackButton />
@@ -58,8 +94,34 @@ function BackButton() {
   )
 }
 
-export function GameDetail({ game, presentation }: { game: Game; presentation?: GamePresentation }) {
-  const portrait = presentation?.layout === 'portrait'
+export function GameDetail({
+  game,
+  presentation,
+  metadata,
+  removedFromCatalog,
+  releaseNotes,
+  metadataFailed,
+  retryMetadata,
+}: {
+  game: Game
+  presentation?: GamePresentation
+  metadata?: DetailMetadata
+  removedFromCatalog?: boolean
+  releaseNotes?: string
+  metadataFailed?: boolean
+  retryMetadata?: () => void
+}) {
+  const extra =
+    presentation ??
+    (releaseNotes || (metadata?.slug === game.id && metadata.availability === 'available')
+      ? {
+          layout: metadata?.orientation === 'portrait' ? ('portrait' as const) : ('landscape' as const),
+          about: metadata?.descriptionLong ?? undefined,
+          copyright: metadata?.copyright ?? undefined,
+          release: releaseNotes ? { summary: releaseNotes } : undefined,
+        }
+      : undefined)
+  const portrait = extra?.layout === 'portrait'
   const signedIn = useSignedIn()
   const { account } = useSeekerWallet()
   const invalidateSession = useSessionInvalidation()
@@ -153,7 +215,16 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               </Text>
             </View>
           )}
-          {presentation && <GameExtras data={presentation} installed={installer.installed} />}
+          {extra && <GameExtras data={extra} installed={installer.installed} />}
+          {removedFromCatalog && (
+            <Text variant="ui.caption">No longer on AZCADE. Your installed copy can still open.</Text>
+          )}
+          {metadataFailed && (
+            <View>
+              <Text variant="ui.caption">Could not load additional game information.</Text>
+              {retryMetadata && <LeanAction label="Try again" onPress={retryMetadata} />}
+            </View>
+          )}
           <View style={styles.section}>
             <Text variant="mobileLobby.heading" color={lean.text} accessibilityRole="header">
               Information
@@ -180,9 +251,9 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               ))}
             </DetailSection>
           )}
-          {presentation?.copyright && (
+          {extra?.copyright && (
             <Text variant="ui.caption" color={lean.muted}>
-              {presentation.copyright}
+              {extra.copyright}
             </Text>
           )}
         </View>

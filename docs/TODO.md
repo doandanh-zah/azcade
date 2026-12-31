@@ -70,6 +70,8 @@
 - #456: present the existing wallet sign-in screen before guest Install in Game Detail and Search. Preserve the selected game in memory and require a new explicit Install after sign-in; guest browsing and native Open remain available. Seeker acceptance pending.
 
 - #537: Release/versions client foundation validates nullable provenance, exact-URL ETag reuse, coherent complete snapshots and verified native Update gates. Details and live route integration pending follow-up.
+- #539: Game Detail consumes explicit release and optional Details providers, keeps missing source distinct from load error and preserves native install/Open and Share. Only a newer explicit tombstone relative to the highest known publication version (unknown baseline zero) labels withdrawal, older replies cannot override it. No unverified Update, fabricated awards or inactive History links. Versions remain typed/nonvisual. Source and Seeker checks pending.
+
 
 - #505: Active Library now lists installed AZCADE games with direct guest Manage access. Removed empty device list, consent sheet and toggle from active flows. SIWS returns directly to Profile/game or the onboarding result. Empty Library links to Discover. Device discovery outside supported installer/SDK evidence remains unavailable. Source tests complete. Seeker acceptance passed on 6abbd33 (production-equivalent to 6f55037): guest Manage/preferences, SIWS direct verified Profile without consent or extra confirmation, QA4 launch and Back. No-SGT and empty Library remain source-tested only.
 
