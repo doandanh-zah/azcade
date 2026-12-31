@@ -5,9 +5,11 @@ type Observation = { publication: Publication; liveVersion: number }
 type Observations = Record<string, Observation>
 const stateKey = ['publication-state'] as const
 const publicationKey = (slug: string) => ['game-release', slug] as const
+const own = (records: Observations | undefined, slug: string) =>
+  records && Object.prototype.hasOwnProperty.call(records, slug) ? records[slug] : undefined
 
 export function getObservedPublication(cache: QueryClient, slug: string) {
-  const observed = cache.getQueryData<Observations>(stateKey)?.[slug]?.publication
+  const observed = own(cache.getQueryData<Observations>(stateKey), slug)?.publication
   const direct = cache.getQueryData<Publication>(publicationKey(slug))
   if (!observed) return direct
   return direct && direct.gameId === observed.gameId && direct.publicationVersion > observed.publicationVersion
@@ -17,7 +19,7 @@ export function getObservedPublication(cache: QueryClient, slug: string) {
 /** Public observations only. Never infer state from a missing record or local inventory. */
 export function observePublication(cache: QueryClient, item: Publication): Publication {
   const state = cache.getQueryData<Observations>(stateKey) ?? {}
-  const previous = state[item.slug]
+  const previous = own(state, item.slug)
   const old = getObservedPublication(cache, item.slug)
   if (old && old.gameId !== item.gameId) return old
   const publication = old && old.publicationVersion >= item.publicationVersion ? old : item
@@ -34,7 +36,7 @@ export function observePublication(cache: QueryClient, item: Publication): Publi
   return publication
 }
 export function publicationRemoved(cache: QueryClient, slug: string) {
-  const record = cache.getQueryData<Observations>(stateKey)?.[slug]
+  const record = own(cache.getQueryData<Observations>(stateKey), slug)
   return !!record && record.publication.state !== 'live' && record.publication.publicationVersion > record.liveVersion
 }
 let client: ReturnType<typeof createReleaseClient> | undefined

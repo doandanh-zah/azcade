@@ -39,7 +39,8 @@ export default function Library() {
 
   const cards = useInstalledCards(library.data, catalog.data)
   const installed: LibraryItem[] = cards.map(({ entry, game, art, packageName }) => {
-    const observed = publications[game?.id ?? entry.gameId ?? '']
+    const slug = game?.id ?? entry.gameId ?? ''
+    const observed = Object.prototype.hasOwnProperty.call(publications, slug) ? publications[slug] : undefined
     const removed =
       !!observed &&
       observed.publication.state !== 'live' &&

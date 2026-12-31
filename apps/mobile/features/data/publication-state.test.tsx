@@ -39,6 +39,15 @@ const tombstone = (version: number): Publication => ({
   withdrawal: { effectiveAt: '2026-12-31T00:00:00Z', reasonCode: 'publisherWithdrawn' },
 })
 
+it('treats an inherited object key as an absent publication', () => {
+  const cache = new QueryClient()
+  cache.setQueryData(['publication-state'], {})
+  expect(publicationRemoved(cache, 'constructor')).toBe(false)
+  const item = { ...live(1), slug: 'constructor' }
+  expect(observePublication(cache, item)).toEqual(item)
+  expect(getObservedPublication(cache, 'constructor')).toEqual(item)
+})
+
 it('compares explicit tombstones monotonically without a UUID-looking slug guess', () => {
   const cache = new QueryClient()
   observePublication(cache, live(1))
