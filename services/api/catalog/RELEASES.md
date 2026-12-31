@@ -1,7 +1,7 @@
 # Preparatory release reads
 
-These routes implement the release portion of merged contract #509 and depend
-on the private `azcade_releases` functions merged in #524. Keep this work in draft
+These routes implement the release portion of merged contract #509 and depend on
+the private `azcade_releases` functions merged in #524. Keep this work in draft
 until independent final integration review completes. It does not enable native
 login.
 
