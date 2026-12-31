@@ -354,3 +354,27 @@ it.each([
     expect(profileInitial(cache)).toBeUndefined()
   },
 )
+
+it.each([true, false])(
+  'keeps the optional curation failure separate from offline mode (offline=%s)',
+  async (offline) => {
+    const screen = await render(
+      <LobbyScreen
+        offline={offline}
+        curationFailed
+        loading={false}
+        failed={false}
+        launchError={false}
+        refreshing={false}
+        local={[]}
+        recentlyPlayed={[]}
+        browse={[]}
+        launch={vi.fn()}
+        refresh={vi.fn()}
+        navigate={vi.fn()}
+        navigateTab={vi.fn()}
+      />,
+    )
+    expect(Boolean(screen.queryByText('Could not load curated games. Pull to refresh.'))).toBe(!offline)
+  },
+)

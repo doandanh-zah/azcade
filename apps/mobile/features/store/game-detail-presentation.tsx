@@ -179,7 +179,10 @@ export function GameExtras({ data, installed }: { data: GamePresentation; instal
         </View>
       )}
       {data.release && (
-        <DetailSection title="What's New" action={{ label: 'Version History', onPress: data.release.onHistory }}>
+        <DetailSection
+          title="What's New"
+          action={data.release.onHistory ? { label: 'Version History', onPress: data.release.onHistory } : undefined}
+        >
           <Text variant="mobileLobby.gameBody" color={tone.text}>
             {data.release.summary}
           </Text>

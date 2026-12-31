@@ -6,6 +6,21 @@ import GameScreen, { GameDetail } from '@/app/game'
 import type { GamePresentation } from './game-detail-presentation'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 
+const permission = vi.hoisted(() => ({ continue: undefined as (() => void) | undefined }))
+vi.mock('@/features/install/install-permission-sheet', async (importOriginal) => {
+  const original = await importOriginal<typeof import('@/features/install/install-permission-sheet')>()
+  const { createElement } = await import('react')
+  return {
+    InstallPermissionSheet: (
+      props: import('@/features/install/install-permission-sheet').InstallPermissionSheetProps,
+    ) => {
+      permission.continue = props.onContinue
+      return createElement(original.InstallPermissionSheet, props)
+    },
+  }
+})
+const providers = vi.hoisted(() => ({ details: vi.fn(), release: vi.fn() }))
+vi.mock('@/features/data/game-providers', () => ({ getGameProviders: () => providers }))
 const { installer } = vi.hoisted(() => ({
   installer: {
     installed: false,
@@ -40,6 +55,20 @@ const game = {
   owned: true,
 }
 beforeEach(() => {
+  providers.details.mockReset().mockResolvedValue({
+    slug: 'real-game',
+    gameId: '09b6123a-9c0e-4798-ba37-da60377de2ad',
+    revisionId: null,
+    availability: 'notProvided',
+  })
+  providers.release.mockReset().mockResolvedValue({
+    slug: 'real-game',
+    gameId: '09b6123a-9c0e-4798-ba37-da60377de2ad',
+    publicationVersion: 1,
+    state: 'live',
+    release: null,
+    withdrawal: null,
+  })
   installer.installedByLobby = false
   installer.installed = false
   installer.stage = 'idle'
@@ -200,4 +229,81 @@ it('builds a public Stage 1 link from the name only, encoding reserved character
   expect(share).toHaveBeenCalledWith({
     message: 'https://azcade.zahdoan.space/catalog?text=Caf%C3%A9%20%26%20Chill%20%231',
   })
+})
+
+it('renders real extra metadata while preserving Share and APK install', async () => {
+  const screen = await render(
+    <GameDetail
+      game={await getClient().getGame(game.id)}
+      metadata={{
+        gameId: 'database',
+        revisionId: null,
+        slug: game.id,
+        availability: 'available',
+        descriptionLong: 'Owner approved long description.',
+        copyright: 'Owner copyright',
+        orientation: 'portrait',
+      }}
+    />,
+  )
+  expect(screen.getByText('Owner approved long description.')).toBeTruthy()
+  expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+  expect(installer.install).toHaveBeenCalledOnce()
+})
+
+it('keeps native Open when the shared publication observer reports withdrawal', async () => {
+  installer.installed = true
+  const screen = await render(<GameDetail game={await getClient().getGame(game.id)} removedFromCatalog />)
+  expect(screen.getByText('No longer on AZCADE. Your installed copy can still open.')).toBeTruthy()
+  await fireEvent.press(screen.getByRole('button', { name: 'Open game' }))
+  expect(installer.launch).toHaveBeenCalledOnce()
+})
+
+it('renders real release notes without an inactive Version History link', async () => {
+  const screen = await render(
+    <GameDetail game={await getClient().getGame(game.id)} releaseNotes="Owner-approved update notes" />,
+  )
+  expect(screen.getByText('Owner-approved update notes')).toBeTruthy()
+  expect(screen.queryByText('Version History')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Share' })).toBeTruthy()
+})
+
+it.each(['different-game', 'different-revision'])(
+  'omits raced optional metadata from %s without blocking install',
+  async (mismatch) => {
+    providers.details.mockResolvedValue({
+      slug: 'real-game',
+      gameId: mismatch === 'different-game' ? 'another' : '09b6123a-9c0e-4798-ba37-da60377de2ad',
+      revisionId: mismatch === 'different-revision' ? 'old-revision' : null,
+      availability: 'available',
+      descriptionLong: 'Stale optional text',
+      copyright: null,
+      orientation: null,
+    })
+    const screen = await detail()
+    await screen.findByText('Could not load additional game information.')
+    expect(screen.queryByText('Stale optional text')).toBeNull()
+    await fireEvent.press(screen.getByRole('button', { name: 'Install' }))
+    expect(installer.install).toHaveBeenCalledOnce()
+  },
+)
+
+it('does not offer installation for a withdrawn game that is no longer installed', async () => {
+  const screen = await render(<GameDetail game={await getClient().getGame(game.id)} removedFromCatalog />)
+  expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
+  expect(screen.queryByText('No longer on AZCADE. Your installed copy can still open.')).toBeNull()
+  expect(installer.install).not.toHaveBeenCalled()
+})
+it('closes an obsolete permission guide and gates its retained Continue callback after withdrawal', async () => {
+  installer.stage = 'permissionRequired'
+  installer.dismissPermissionGuide.mockClear()
+  const item = await getClient().getGame(game.id)
+  const screen = await render(<GameDetail game={item} />)
+  const continueInstall = permission.continue!
+  await screen.rerender(<GameDetail game={item} removedFromCatalog />)
+  expect(screen.queryByRole('button', { name: 'I enabled it, continue' })).toBeNull()
+  expect(installer.dismissPermissionGuide).toHaveBeenCalledOnce()
+  await continueInstall()
+  expect(installer.install).not.toHaveBeenCalled()
 })
