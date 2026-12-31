@@ -17,6 +17,8 @@ import { createPlayerPostgresStore } from '../../auth/postgres.ts'
 import type { PlayerAuthHttpOptions } from '../../auth/routes.ts'
 import { createCatalogRepository } from '../../catalog/postgres.ts'
 import type { CatalogHttpOptions } from '../../catalog/routes.ts'
+import { createReleaseRepository } from '../../catalog/releases-postgres.ts'
+import type { ReleaseHttpOptions } from '../../catalog/releases.ts'
 import { createCheckoutRepository } from '../../checkout/postgres.ts'
 import type { CheckoutHttpOptions } from '../../checkout/routes.ts'
 import { isValidPublicKey } from '../../checkout/solana-tx.ts'
@@ -788,6 +790,20 @@ export async function createBuilderRuntime(
     }
   }
 
+  let releaseRepo: ReturnType<typeof createReleaseRepository> | undefined
+  let releaseOptions: ReleaseHttpOptions = { enabled: false }
+  if (read('LOBBY_RELEASES_ENABLED') === 'true' && databaseUrl) {
+    try {
+      releaseRepo = createReleaseRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      releaseOptions = { enabled: true, repository: releaseRepo }
+    } catch {
+      await releaseRepo?.close().catch(() => {})
+      releaseRepo = undefined
+    }
+  }
+
   const app = createApp(
     environment,
     builderOptions,
@@ -799,6 +815,7 @@ export async function createBuilderRuntime(
     adminReviewOptions,
     checkoutOptions,
     sdkOptions,
+    releaseOptions,
   )
 
   return {
@@ -836,6 +853,7 @@ export async function createBuilderRuntime(
         adminSql?.end({ timeout: 5 }),
         checkoutRepo?.close(),
         sdkRepo?.close(),
+        releaseRepo?.close(),
       ])
     },
   }

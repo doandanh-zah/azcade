@@ -20,6 +20,10 @@ import {
   installCatalogRoutes,
 } from './catalog/routes.ts'
 import {
+  installReleaseRoutes,
+  type ReleaseHttpOptions,
+} from './catalog/releases.ts'
+import {
   type CheckoutHttpOptions,
   installCheckoutRoutes,
 } from './checkout/routes.ts'
@@ -77,12 +81,14 @@ export function createApp(
   adminReview?: AdminReviewHttpOptions,
   checkout?: CheckoutHttpOptions,
   sdk?: SdkHttpOptions,
+  releases?: ReleaseHttpOptions,
 ) {
   const app = new Hono<BuilderRuntime>().basePath('/api')
   installBuilderRoutes(app, builder)
   installArtifactRoutes(app, artifacts)
   installRevisionRoutes(app, revisions)
   installR2Routes(app, r2)
+  installReleaseRoutes(app, releases)
   installCatalogRoutes(app, catalog)
   if (playerAuth) installPlayerAuthRoutes(app, playerAuth)
   installAdminReviewRoutes(app, adminReview)
