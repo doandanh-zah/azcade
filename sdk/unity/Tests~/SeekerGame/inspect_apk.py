@@ -14,7 +14,10 @@ apk = project / 'Build/azcade-sdk-verification.apk'
 if not apk.is_file():
     raise SystemExit('No APK exists; no package/hash/certificate result can be reported.')
 ssd = Path(os.environ['AZCADE_SSD_ROOT']).resolve()
-sdk = ssd / '.unity-toolchain/Editors/6000.3.31f1/Unity.app/Contents/PlaybackEngines/AndroidPlayer/SDK'
+version_root = ssd / '.unity-toolchain/Editors/6000.3.31f1'
+engine = version_root / 'PlaybackEngines/AndroidPlayer'
+if not engine.is_dir(): engine = version_root / 'Unity.app/Contents/PlaybackEngines/AndroidPlayer'
+sdk = engine / 'SDK'
 build_tools = sdk / 'build-tools/36.0.0'
 aapt = build_tools / 'aapt'
 apksigner = build_tools / 'apksigner'
