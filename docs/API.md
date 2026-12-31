@@ -314,14 +314,23 @@ pointer independently of the item's position in this ordering. No draft/rejected
 artifact, private feedback, storage key or unverified value presented as verified. Historic records
 are not a source of new download grants; existing current-pointer checks remain.
 
-**Product policy proposed, not yet approved:** review eligibility requires a valid
-Player session with genuine SGT and at least one confirmed, server-accepted round
-for that game. This labels eligibility as `serverAcceptedRound`, never verified
+**Review create/update eligibility approved by the maintainer:** requires a valid
+Player session with genuine SGT and at least one valid, server-accepted terminal
+round for that game in either `confirmed` or `capReached` state. Exclude `open`
+and `rejected`; do not require `awarded > 0` or remaining daily reward capacity. This labels eligibility as `serverAcceptedRound`, never verified
 purchase or proof of independently verified gameplay. Installed-app inventory and
 client-reported playtime cannot grant eligibility. One review per `(SGT,gameId)`
 across wallet sessions; that key stays private. Reviews have no AZC, money, token,
 ranking or gameplay reward. Alternative eligibility needs explicit FE/maintainer
-agreement before implementation; this proposal does not activate an entitlement.
+agreement before implementation. Approval of this eligibility rule does not activate
+an endpoint or approve the proposed mutation budget or aggregate rarity policy.
+This eligibility gates review creation/update, not owner deletion. An authenticated
+owner may delete their own review after game withdrawal or loss of write eligibility;
+retain ownership checks and identical-retry semantics without requiring a currently
+qualifying round, available game or new reward eligibility. DELETE has no request
+body. After deletion, authenticate and match the private ownership tombstone and
+request receipt before returning an identical retry result; never expose another
+player's review existence or introduce a public owner identifier.
 
 | Proposed route | Auth and shape |
 |---|---|
@@ -353,8 +362,10 @@ as private tombstones and have no public text; future recreation uses the same
 private uniqueness key and a fresh public review ID. Moderation requires a separate
 provisioned admin capability; no new mutation is activated by this spec. Proposed
 write budget is 5 mutations per subject per hour across reviews/replies; reject
-excess with 429 and Retry-After. Eligibility/roles are rechecked inside the write
-transaction, including idempotent reads. Unknown/foreign review writes are 403
+excess with 429 and Retry-After. Roles/ownership are rechecked inside the write
+transaction, including idempotent reads. Create/update recheck current eligibility;
+owner DELETE and identical DELETE retries do not apply create/update eligibility,
+so withdrawal or loss of write eligibility cannot block removal. Unknown/foreign review writes are 403
 without revealing another user's private text. Public cursors freeze ordering and candidates, not authorization or moderation
 visibility: recheck current moderation before emitting each
 page and omit newly hidden rows, never resurrect hidden/deleted text from cache.
@@ -408,15 +419,14 @@ No fabricated unlock timestamp, progress, badge, rarity tier or placeholder artw
 Definitions, adjudicated unlocks and independent aggregate jobs are separate sources;
 current confirmed round alone is not proof of any achievement criterion.
 
-Rarity is null until a privacy-reviewed aggregate is available, otherwise
-`{unlockedCount,eligibleCount,windowStart,windowEnd,asOf,source:"acceptedAchievementLedger"}`.
-The denominator is distinct verified-SGT players with at least one qualifying
-accepted round for that game in the stated UTC window, numerator the subset with
-a server-adjudicated unlock by windowEnd; require 0 <= numerator <= denominator.
-Suppress the entire object below a proposed minimum cohort of 20; do not emit a
-percentage or a zero-denominator ratio. A display tier/badge-rarity classification
-needs a separately approved threshold policy and is not inferred from this ratio.
-No raw player membership or SGT is public, and personalized progress remains private.
+Rarity MUST remain null until an aggregate privacy policy is explicitly approved.
+A cohort of 20 is only an unapproved proposal, not sufficient authorization to
+expose aggregates. The window, refresh cadence, coarsening and suppression rules
+remain undecided; no exact numerator/denominator counts, ratio or inferred rarity
+tier may be emitted under this proposal. A possible future aggregate source is
+`acceptedAchievementLedger`; its schema and disclosure rules require agreement
+before activation. No raw player membership or SGT is public, and personalized
+progress remains private.
 Unlock ingestion/verification is a separate SDK/server contract; no new unlock
 mutation, reward mint, AZC grant or Phase 3 endpoint is authorized here.
 
