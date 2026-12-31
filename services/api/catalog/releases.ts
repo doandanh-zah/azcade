@@ -85,7 +85,7 @@ function release(value: unknown, history = false): JsonRecord {
     publishedRevisionId: text(r.publishedRevisionId, UUID),
     artifactId: text(r.artifactId, UUID),
     apkSha256: text(r.apkSha256, SHA),
-    byteLength: integer(r.byteLength),
+    byteLength: nullable(r.byteLength, integer),
     publishedAt: nullable(r.publishedAt, timestamp),
     versionName: nullable(r.versionName, text),
     versionCode: nullable(r.versionCode, integer),
@@ -105,6 +105,7 @@ function release(value: unknown, history = false): JsonRecord {
   }
   if (
     verification.status === 'verified' && [
+      result.byteLength,
       result.versionName,
       result.versionCode,
       result.packageName,
@@ -113,6 +114,9 @@ function release(value: unknown, history = false): JsonRecord {
       verification.verificationProfileId,
     ].some((v) => v === null)
   ) invalid()
+  if (verification.status === 'unverified' && result.byteLength !== null) {
+    invalid()
+  }
   if (history) {
     if (typeof r.isCurrent !== 'boolean') invalid()
     result.isCurrent = r.isCurrent
@@ -304,6 +308,10 @@ export function installReleaseRoutes(
           },
         }, status)
       }
+    })
+    app.all(path, (c) => {
+      c.header('Cache-Control', 'no-store')
+      return c.notFound()
     })
   }
 }

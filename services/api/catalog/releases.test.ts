@@ -15,7 +15,7 @@ function release() {
     publishedRevisionId: REV,
     artifactId: ART,
     apkSha256: 'a'.repeat(64),
-    byteLength: 1024,
+    byteLength: null,
     publishedAt: null,
     versionName: null,
     versionCode: null,
@@ -119,6 +119,7 @@ Deno.test('release feed preserves unknown identity and baseline publication time
   assert(body.items[0].gameId === ID && body.items[0].slug === 'synthetic-qa')
   assert(
     body.items[0].release.publishedAt === null &&
+      body.items[0].release.byteLength === null &&
       body.items[0].release.versionCode === null,
   )
   assert(body.complete === true && body.nextCursor === null)
@@ -165,6 +166,40 @@ Deno.test('withdrawal requires an explicit matching tombstone, absence is 404', 
         (await notFound.json()).error.code === 'NOT_FOUND',
     )
     assert(notFound.headers.get('cache-control') === 'no-store')
+  }
+})
+
+Deno.test('verified release requires measured bytes and complete exact identity proof', async () => {
+  const verified = {
+    ...release(),
+    byteLength: 1024,
+    versionName: '1.0',
+    versionCode: 1,
+    packageName: 'com.example.synthetic',
+    signingCertificateSha256: 'c'.repeat(64),
+    identityVerification: {
+      status: 'verified',
+      verifiedAt: AT,
+      verificationProfileId: 'synthetic-profile',
+    },
+  }
+  const response = await fixture({
+    current: async () => ({ ...item(), release: verified }),
+  }).app.request('/api/v1/catalog/games/synthetic-qa/release')
+  assert(
+    response.status === 200 &&
+      (await response.json()).release.byteLength === 1024,
+  )
+  for (
+    const bad of [{ ...verified, byteLength: null }, {
+      ...release(),
+      byteLength: 1024,
+    }]
+  ) {
+    const rejected = await fixture({
+      current: async () => ({ ...item(), release: bad }),
+    }).app.request('/api/v1/catalog/games/synthetic-qa/release')
+    assert(rejected.status === 500)
   }
 })
 
@@ -229,6 +264,10 @@ Deno.test('release query validation rejects inventory, duplicates, invalid bound
     (await app.request('/api/v1/catalog/games/Invalid/release')).status === 400,
   )
   assert(calls.length === 0)
+  const bodyHeader = await app.request('/api/v1/catalog/releases', {
+    headers: { 'Content-Length': '2' },
+  })
+  assert(bodyHeader.status === 400 && calls.length === 0)
 })
 
 Deno.test('ETags distinguish page bodies within one snapshot and HEAD revalidates', async () => {
@@ -254,6 +293,16 @@ Deno.test('ETags distinguish page bodies within one snapshot and HEAD revalidate
   assert(head.status === 304 && (await head.text()) === '')
   const post = await app.request('/api/v1/catalog/releases', { method: 'POST' })
   assert(post.status === 404)
+  for (const suffix of ['release', 'versions']) {
+    const wrongMethod = await app.request(
+      '/api/v1/catalog/games/synthetic-qa/' + suffix,
+      { method: 'POST' },
+    )
+    assert(
+      wrongMethod.status === 404 &&
+        wrongMethod.headers.get('cache-control') === 'no-store',
+    )
+  }
   const preflight = await app.request('/api/v1/catalog/releases', {
     method: 'OPTIONS',
     headers: { 'Access-Control-Request-Headers': 'If-None-Match' },
