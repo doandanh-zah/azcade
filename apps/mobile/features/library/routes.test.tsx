@@ -6,6 +6,7 @@ import Categories from '@/app/categories'
 import Library from '@/app/library'
 import Search from '@/app/search'
 import type { CuratedDiscovery } from '@/features/data/discovery'
+import type { Publication } from '@/features/data/catalog-release'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
@@ -13,6 +14,13 @@ import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/feature
 import { colors } from '@/theme'
 import { LibraryScreen, type LibraryItem } from './library-screen'
 import { categoryIcons, deviceIcon } from './shared'
+
+const publications = vi.hoisted(() => ({
+  records: {} as Record<string, { publication: Publication; liveVersion: number }>,
+}))
+vi.mock('@/features/data/publication-state', () => ({
+  useGlobalPublications: () => ({ observations: publications.records, refetch: vi.fn(), refreshing: false }),
+}))
 
 const curated = vi.hoisted(() => ({ data: undefined as CuratedDiscovery | undefined }))
 vi.mock('@/features/data/discovery', () => ({
@@ -63,6 +71,7 @@ vi.mock('expo-router', () => ({
 afterEach(async () => {
   await cleanup()
   setClient(undefined)
+  publications.records = {}
   curated.data = undefined
   params.slug = ''
   params.quick = ''
@@ -493,6 +502,52 @@ it('recovers from a failed catalog request without a separate category request',
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
   expect(router.replace).toHaveBeenCalledWith('/categories')
 })
+
+it.each([true, false])(
+  'retains Open with a cold tombstone or absent constructor record (withdrawn=%s)',
+  async (withdrawn) => {
+    const slug = withdrawn ? 'known-slug' : 'constructor'
+    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn().mockResolvedValue(new Response('[]')) }))
+    if (withdrawn)
+      publications.records[slug] = {
+        liveVersion: 0,
+        publication: {
+          slug: 'known-slug',
+          gameId: '11111111-1111-4111-8111-111111111111',
+          publicationVersion: 2,
+          state: 'withdrawn',
+          changedAt: '2026-12-31T00:00:00Z',
+          release: null,
+          withdrawal: { effectiveAt: '2026-12-31T00:00:00Z', reasonCode: 'publisherWithdrawn' },
+        },
+      }
+    const installer = getApkInstaller()
+    const query = vi
+      .spyOn(installer, 'queryAzcadeGames')
+      .mockResolvedValue([
+        { gameId: slug, packageName: 'com.azcade.local', name: 'Local game', source: 'packageInstaller' },
+      ])
+    const launch = vi.spyOn(installer, 'launchGame').mockResolvedValue(true)
+    try {
+      const screen = await render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Library />
+        </QueryClientProvider>,
+      )
+      if (withdrawn) await screen.findByText('No longer on AZCADE')
+      else {
+        await screen.findByText('Local game')
+        expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+      }
+      expect(screen.queryByText(/^Updates/)).toBeNull()
+      await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+      expect(launch).toHaveBeenCalledWith('com.azcade.local')
+    } finally {
+      query.mockRestore()
+      launch.mockRestore()
+    }
+  },
+)
 
 it('renders approved collections without duplicating the generic catalog group', async () => {
   const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]

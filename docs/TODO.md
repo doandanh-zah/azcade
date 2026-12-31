@@ -85,4 +85,6 @@
 
 - #518: DOC prepares the `azcade.fun` Builder/Admin environment guide and coordinated four-setting cutover, alongside backend #516 and frontend #517. Mobile/player identity and keys remain unchanged. Maintainer approval, runtime cutover and real login/API/upload acceptance remain pending.
 
+- #542: Installed Library consumes one coherent global release feed and uses shared monotonic publication observations with explicit tombstones. Unknown/absent/error responses do not remove games, stable UUID and catalog slug remain distinct, native Open is preserved and Update remains gated. Source tests complete, device acceptance pending.
+
 - #538: Live Discovery provider wired into Lobby/Discover. `notProvided` retains null sources and hides curated sections without a load error. Only approved collections/stories joined to currently live catalog slugs appear; no fabricated editorial fallback. Source tests complete, Seeker and real approved curation acceptance pending.
