@@ -76,3 +76,7 @@
 ## Backend validation notes
 
 - #516: prepares the single canonical `https://azcade.fun` web context for Builder CORS/SIWS and Admin issuer, preserving keys, ownership, Privy subjects and mobile/player settings. Old browser origins and issuer-bound wallet sessions are rejected after cutover. Deployment, explicit runtime settings and real new-domain login/upload acceptance remain pending maintainer approval.
+
+## Documentation migration notes
+
+- #518: DOC prepares the `azcade.fun` Builder/Admin environment guide and coordinated four-setting cutover, alongside backend #516 and frontend #517. Mobile/player identity and keys remain unchanged. Maintainer approval, runtime cutover and real login/API/upload acceptance remain pending.
