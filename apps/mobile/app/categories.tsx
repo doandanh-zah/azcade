@@ -4,6 +4,8 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { catalogCategories, profileInitial } from '@/features/store/catalog'
 import { Text } from '@/components/ui/text'
+import { useCuratedDiscovery } from '@/features/data/discovery'
+import { discoverySections } from '@/features/store/discovery-presentation'
 import { getClient } from '@/features/data/client'
 import { Status } from '@/features/library/shared'
 import { BrowseGlyph, CategoryGrid, DiscoverCollection, browseStyles, browseTone } from '@/features/store/browse-ui'
@@ -17,11 +19,14 @@ const tabs = [
 
 export default function Categories() {
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
+  const curated = useCuratedDiscovery()
   const games = catalog.data ?? []
+  const sections = discoverySections(curated.isError ? undefined : curated.data, games)
   const categories = catalogCategories(games)
   const initial = profileInitial(useQueryClient())
   const retry = () => {
     void catalog.refetch()
+    void curated.refetch()
   }
 
   return (
@@ -57,11 +62,29 @@ export default function Categories() {
         ) : catalog.isPending ? (
           <Status />
         ) : games.length ? (
-          <DiscoverCollection games={games} />
+          sections.collections.length ? (
+            sections.collections.map((collection) => (
+              <DiscoverCollection
+                key={collection.id}
+                title={collection.title}
+                subtitle={collection.summary ?? undefined}
+                games={collection.games}
+              />
+            ))
+          ) : (
+            <DiscoverCollection games={games} />
+          )
         ) : (
           <Text variant="ui.body" color={browseTone.muted}>
             No games published yet
           </Text>
+        )}
+        {curated.isError && (
+          <Pressable accessibilityRole="button" onPress={() => void curated.refetch()} style={browseStyles.hit}>
+            <Text variant="ui.caption" color={browseTone.muted}>
+              Could not load curated games. Try again.
+            </Text>
+          </Pressable>
         )}
         {categories.length > 0 && (
           <View style={browseStyles.section}>
