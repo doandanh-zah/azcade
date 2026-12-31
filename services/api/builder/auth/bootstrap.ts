@@ -19,6 +19,8 @@ import { createCatalogRepository } from '../../catalog/postgres.ts'
 import type { CatalogHttpOptions } from '../../catalog/routes.ts'
 import { createReleaseRepository } from '../../catalog/releases-postgres.ts'
 import type { ReleaseHttpOptions } from '../../catalog/releases.ts'
+import { createDetailsRepository } from '../../catalog/details-postgres.ts'
+import type { DetailsHttpOptions } from '../../catalog/details.ts'
 import { createCheckoutRepository } from '../../checkout/postgres.ts'
 import type { CheckoutHttpOptions } from '../../checkout/routes.ts'
 import { isValidPublicKey } from '../../checkout/solana-tx.ts'
@@ -804,6 +806,19 @@ export async function createBuilderRuntime(
     }
   }
 
+  let detailsRepo: ReturnType<typeof createDetailsRepository> | undefined
+  let detailsOptions: DetailsHttpOptions = { enabled: false }
+  if (read('LOBBY_DETAILS_ENABLED') === 'true' && databaseUrl) {
+    try {
+      detailsRepo = createDetailsRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      detailsOptions = { enabled: true, repository: detailsRepo }
+    } catch {
+      await detailsRepo?.close().catch(() => {})
+      detailsRepo = undefined
+    }
+  }
   const app = createApp(
     environment,
     builderOptions,
@@ -816,6 +831,7 @@ export async function createBuilderRuntime(
     checkoutOptions,
     sdkOptions,
     releaseOptions,
+    detailsOptions,
   )
 
   return {
@@ -854,6 +870,7 @@ export async function createBuilderRuntime(
         checkoutRepo?.close(),
         sdkRepo?.close(),
         releaseRepo?.close(),
+        detailsRepo?.close(),
       ])
     },
   }
