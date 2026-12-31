@@ -1,6 +1,6 @@
 # SDK Verification v2 publication media
 
-This package is supplied for FE/maintainer review and approved hosting. It is NOT an already-approved asset registry entry and contains no hosting URL. FE must supply approved immutable public URLs; BE/operator approves the registry roles before metadata submission.
+This package is supplied for FE/maintainer review and approved hosting. It is NOT an already-approved asset registry entry. FE hosting approval/deployment is recorded in #549 (main c065aec). SDK independently verified all three canonical URLs with default curl GET: HTTP200, image/png, immutable and exact SHA-256. URLs/readback are in v2/manifest.json. BE/operator registry role approval remains separate.
 
 ## Sources and usage
 
@@ -27,3 +27,9 @@ FE: verify owner draft load independently, then provide approved hosting URLs co
 ## Reproduce original artwork
 
 Compile render-art.m with the macOS AppKit framework, place the executable/cache on SSD and run it with the v2 output directory. The failed Swift toolchain experiment is not part of this package. Only PNG images are serving assets; renderer source is provenance/reproduction material.
+
+## Current status after FE hosting handoff
+
+FE reports authenticated owner GET /v1/dev/games/ec87f9d6-18af-4d77-acca-3750620eb903 returns403, preflight204; error code/request-id not captured and revision read unverified. SDK does not infer ownership or change authorization. BE must resolve this and return approved registry IDs/roles/URLs. All registryApproval values remain PENDING_OPERATOR.
+
+A default Python urllib icon GET hit Cloudflare1010/403; default curl GET independently returned200 and exact bytes for all three assets. This public-asset transport difference is not the authenticated owner403. No WAF setting or credentials were changed.

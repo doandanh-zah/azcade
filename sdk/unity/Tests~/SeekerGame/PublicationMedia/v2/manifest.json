@@ -19,9 +19,16 @@
       "bytes": 25545,
       "sha256": "8078de3475909a649c6666953a3f3d1ea3d8590e18c8b0962f0aab24642f8ce7",
       "source": "original geometric Objective-C/AppKit vector composition",
-      "servingUrl": null,
-      "hostingApproval": "PENDING_FE",
-      "registryApproval": "PENDING_OPERATOR"
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/icon-8078de3475909a649c6666953a3f3d1ea3d8590e18c8b0962f0aab24642f8ce7.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
     },
     {
       "file": "key-art.png",
@@ -32,9 +39,16 @@
       "bytes": 66301,
       "sha256": "fe49148d97951031da5b3c0d9aeef90a88cb5b69ef7547c84c97667c5dd46cab",
       "source": "original promotional composition, not gameplay capture",
-      "servingUrl": null,
-      "hostingApproval": "PENDING_FE",
-      "registryApproval": "PENDING_OPERATOR"
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/key-art-fe49148d97951031da5b3c0d9aeef90a88cb5b69ef7547c84c97667c5dd46cab.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
     },
     {
       "file": "screenshot-v2.png",
@@ -45,9 +59,19 @@
       "bytes": 55419,
       "sha256": "83e0f91f5fd7dee4ffa67ac757eb0da20bf55786da2ffe21778148baed4ffc72",
       "source": "unedited Seeker adb screencap of verified installed versionCode2",
-      "servingUrl": null,
-      "hostingApproval": "PENDING_FE",
-      "registryApproval": "PENDING_OPERATOR"
+      "servingUrl": "https://azcade.fun/assets/games/sdk-target-verification/v2/screenshot-83e0f91f5fd7dee4ffa67ac757eb0da20bf55786da2ffe21778148baed4ffc72.png",
+      "hostingApproval": "APPROVED_FE_549",
+      "registryApproval": "PENDING_OPERATOR",
+      "hostingReadback": {
+        "transport": "curl GET, default user agent",
+        "status": 200,
+        "mime": "image/png",
+        "immutable": true,
+        "sha256Match": true
+      }
     }
-  ]
+  ],
+  "hostingCommit": "c065aec7a0592aad8723b59fc063acbe3515d608",
+  "hostingVerifiedAtUtc": "2026-12-31T18:27:11.683098+00:00",
+  "transportNote": "Python urllib default request to icon was rejected by Cloudflare1010 (403); unmodified curl GET verified all3. This is separate from authenticated owner API403."
 }
