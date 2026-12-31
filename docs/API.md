@@ -164,18 +164,32 @@ safe integer, never reset/reused by republish or metadata rollback. Draft/review
 or failed replacement does not alter the existing live item. Snapshot publication,
 release-pointer switch and native registration invalidation follow one atomic
 publication transaction; serving different revision/artifact values is forbidden.
+`changedAt` is when the journal projection observes or records a publication
+change; it is not the original historical release time.
 
 A live item has `withdrawal:null` and `release`:
 `{publishedRevisionId,artifactId,apkSha256,byteLength,publishedAt,versionName,
 versionCode,packageName,signingCertificateSha256,identityVerification,releaseNotes}`.
-`byteLength` is the server-observed immutable object size. `apkSha256` may still
-originate as the builder-declared hash; confirmation alone does not prove it was
-server-computed. `identityVerification` is
+`publishedAt` is the authoritative atomic publication event time, or null when
+that event cannot be established. Never substitute `games.updated_at`, a generic
+approval time, snapshot observation time or `changedAt` for unknown history.
+`byteLength` is the independently measured full immutable APK length, a positive
+safe integer or null until that proof is recorded for the exact artifact. Existing
+R2 confirmation persists the declared descriptor; its pending-upload HEAD size
+check does not record full-byte length/hash verification or establish immutable
+APK identity. Legacy unverified releases therefore retain null here unless an
+independent measurement is recorded. The existing download DTO retains its
+positive descriptor value and behavior; that value alone is not stronger proof.
+`apkSha256` may still originate as the builder-declared hash; confirmation alone
+does not prove it was server-computed. `identityVerification` is
 `{status:"unverified"|"verified",verifiedAt,verificationProfileId}`. Manifest fields
 and verification fields are nullable until trusted parsing/signature verification
 of those exact bytes is recorded. Verified identity requires every identity field,
-positive safe `versionCode`, profile and timestamp, and full-byte hash computation
-matching `apkSha256`; unsupported/multiple signers
+positive safe `versionCode`, profile and timestamp, independently measured positive
+`byteLength`, and full-byte hash computation matching `apkSha256`, all bound to
+the exact immutable artifact and current verification profile. A client-declared
+length/hash or a descriptor/proof mismatch cannot satisfy verification;
+unsupported/multiple signers
 are not verified by this v1. An upload claim, R2 confirm or internal Admin approval
 alone cannot set `verified`. Do not copy native registration evidence to an unrelated
 release or seed fabricated certificates. `releaseNotes` is owner-approved plain
@@ -292,9 +306,12 @@ tokens. No git author becomes maker/studio and no empty placeholder becomes an a
 may also be null in an otherwise available response.
 
 Proposed `GET /v1/catalog/games/:slug/versions?cursor=&limit=` returns public
-historical published releases, newest `publishedAt` then revision ID descending,
-with the release object above and `isCurrent`. No draft/rejected artifact, private
-feedback, storage key or unverified value presented as verified. Historic records
+historical published releases ordered by `publishedAt DESC NULLS LAST`, then
+revision ID descending, with the release object above and `isCurrent`. Return one
+latest public projection per published revision; republishing the same APK does
+not fabricate duplicate versions. `isCurrent` follows the current publication
+pointer independently of the item's position in this ordering. No draft/rejected
+artifact, private feedback, storage key or unverified value presented as verified. Historic records
 are not a source of new download grants; existing current-pointer checks remain.
 
 **Product policy proposed, not yet approved:** review eligibility requires a valid
