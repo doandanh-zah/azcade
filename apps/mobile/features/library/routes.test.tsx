@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
+import { useEffect } from 'react'
 import { AccessibilityInfo } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
@@ -18,9 +19,14 @@ import { categoryIcons, deviceIcon } from './shared'
 
 const publications = vi.hoisted(() => ({
   records: {} as Record<string, { publication: Publication; liveVersion: number }>,
+  refetch: async () => undefined,
 }))
 vi.mock('@/features/data/publication-state', () => ({
-  useGlobalPublications: () => ({ observations: publications.records, refetch: vi.fn(), refreshing: false }),
+  useGlobalPublications: () => ({
+    observations: publications.records,
+    refetch: publications.refetch,
+    refreshing: false,
+  }),
 }))
 
 const curated = vi.hoisted(() => ({ data: undefined as CuratedDiscovery | undefined }))
@@ -58,6 +64,12 @@ function makeCatalogGame(id: string, name: string, category: CatalogGame['catego
 const params = vi.hoisted(() => ({ slug: '', quick: '' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
+// Runs focus effects on mount. blurScreen() runs their cleanups while the screen stays mounted.
+const focusCleanups = vi.hoisted(() => new Set<() => void>())
+function blurScreen() {
+  for (const cleanup of focusCleanups) cleanup()
+  focusCleanups.clear()
+}
 vi.mock('expo-router', () => ({
   router: {
     canGoBack: vi.fn(() => false),
@@ -65,7 +77,15 @@ vi.mock('expo-router', () => ({
     push: vi.fn(({ params: next }) => Object.assign(params, next)),
     replace: vi.fn(),
   },
-  useFocusEffect: () => undefined,
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    useEffect(() => {
+      const cleanup = effect()
+      if (!cleanup) return
+      focusCleanups.add(cleanup)
+      return () => {
+        if (focusCleanups.delete(cleanup)) cleanup()
+      }
+    }, [effect]),
   useLocalSearchParams: () => params,
 }))
 
@@ -430,6 +450,99 @@ it.each(['returns false', 'throws'])(
     }
   },
 )
+
+const OPEN_ERROR = 'Could not open this game.'
+
+// Two installed games whose Opens settle only when the test says so, in press order.
+async function renderPendingOpens() {
+  const installer = getApkInstaller()
+  const settle: ((result: boolean | Error) => void)[] = []
+  const query = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValue([
+    { packageName: 'com.azcade.first', name: 'First game', source: 'intentQuery' },
+    { packageName: 'com.azcade.second', name: 'Second game', source: 'intentQuery' },
+  ])
+  const launch = vi.spyOn(installer, 'launchGame').mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        settle.push((result) => (result instanceof Error ? reject(result) : resolve(result)))
+      }),
+  )
+  const screen = await renderLibrary()
+  await screen.findByText('First game')
+  return {
+    screen,
+    open: (index: number) => fireEvent.press(screen.getAllByRole('button', { name: 'Open' })[index]),
+    settle: (attempt: number, result: boolean | Error) => act(async () => settle[attempt](result)),
+    restore: () => {
+      query.mockRestore()
+      launch.mockRestore()
+    },
+  }
+}
+
+it.each([false, new Error('Unavailable')])('ignores a late failure of an earlier Open (%s)', async (failure) => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    await open(1)
+    await settle(1, true)
+    await settle(0, failure)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(announcements(OPEN_ERROR)).toBe(0)
+  } finally {
+    restore()
+  }
+})
+
+it('keeps the latest Open failure when an earlier Open succeeds late', async () => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    await open(1)
+    await settle(1, false)
+    await settle(0, true)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(1)
+  } finally {
+    restore()
+  }
+})
+
+it.each([false, new Error('Unavailable')])('announces two identical Open failures in a row (%s)', async (failure) => {
+  const { screen, open, restore } = await renderPendingOpens()
+  // Fails before the cleared message can render, so both updates land in one commit.
+  const launch = vi.spyOn(getApkInstaller(), 'launchGame').mockImplementation(async () => {
+    if (failure) throw failure
+    return false
+  })
+  try {
+    await open(0)
+    expect(announcements(OPEN_ERROR)).toBe(1)
+    await open(0)
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(2)
+  } finally {
+    restore()
+  }
+})
+
+it('ignores an Open failure after the Library loses focus and reports the next one', async () => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    blurScreen()
+    await settle(0, false)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(announcements(OPEN_ERROR)).toBe(0)
+    await open(0)
+    await settle(1, false)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(1)
+  } finally {
+    restore()
+  }
+})
 
 it('retains an art and title destination when Android has no package name yet', async () => {
   const client = createApiClient({

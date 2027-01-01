@@ -52,7 +52,8 @@ export interface LibraryProps {
   updates?: LibraryItem[]
   pending?: boolean
   error?: string
-  launchError?: boolean
+  /** Identifies the failed Open. Each new value is announced, even when the message is the same. */
+  launchError?: number
   refresh?: () => void
   refreshing?: boolean
   profileInitial?: string
@@ -198,11 +199,12 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
 const LOADING_MESSAGE = 'Loading games…'
 const LAUNCH_ERROR_MESSAGE = 'Could not open this game.'
 
-// Announces each message once when it appears. The matching visible text is not a live region.
-function useAnnouncement(message?: string) {
+// Announces each message once when it appears, and again when `occurrence` changes.
+// The matching visible text is not a live region.
+function useAnnouncement(message?: string, occurrence?: number) {
   useEffect(() => {
     if (message) AccessibilityInfo.announceForAccessibility(message)
-  }, [message])
+  }, [message, occurrence])
 }
 
 export function LibraryScreen({
@@ -225,7 +227,7 @@ export function LibraryScreen({
   goToProfile,
 }: LibraryProps) {
   useAnnouncement(pending ? LOADING_MESSAGE : error)
-  useAnnouncement(launchError ? LAUNCH_ERROR_MESSAGE : undefined)
+  useAnnouncement(launchError ? LAUNCH_ERROR_MESSAGE : undefined, launchError)
 
   const isDevice = tab === 'device'
   const showingUpdates = !isDevice && layout === 'updates' && updates.length > 0
