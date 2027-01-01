@@ -508,7 +508,11 @@ export function renderBuilds({
       </div>
     </div>
     ${renderPipelineBar({ revision, publishedRevision, liveUnverified, apkUpload })}
-    ${renderR2UploadPanel({ apkUpload, readonly })}
+    <section class="gw-build-card" aria-label="Selected APK">
+      <h2>${readonly ? "Selected build" : "Candidate build"}</h2>
+      <p class="gw-helper">Revision ${escape(revision.id)} · ${escape(status.label)}</p>
+      ${renderR2UploadPanel({ apkUpload, readonly })}
+    </section>
     <div class="gw-art-bar">
       <p class="gw-eyebrow">Revision ${escape(revision.id)} artifact identity</p>
       ${dot(status.label, status.tone)}
