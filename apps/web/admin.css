@@ -610,3 +610,9 @@ body:has(.ac-console) {
 @media (min-width:1081px) {
   .ac-inspection .ac-decision { align-self:start; position:sticky; top:var(--web-dimension-n20); }
 }
+
+.ac-request { margin-block:var(--web-dimension-n16); padding:var(--web-dimension-n16); border:thin solid var(--web-color-border); border-radius:var(--web-dimension-n14); }
+.ac-request summary { cursor:pointer; font-weight:600; }
+.ac-request p { margin-block:var(--web-dimension-n12); color:var(--web-color-text-secondary); }
+.ac-request fieldset { display:grid; min-width:0; padding:0; gap:var(--web-dimension-n8); border:0; }
+.ac-request textarea { display:block; width:100%; margin-top:var(--web-dimension-n8); }
