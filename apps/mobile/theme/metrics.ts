@@ -9,6 +9,14 @@ export const metrics = {
     shield: { width: 10.5, height: 12.375 },
     shieldSlot: 15,
   },
+  /** Profile status chips: icon slot, intrinsic SVG sizes, icon gap and side inset (3350:107, 3350:114). */
+  profileChip: {
+    slot: 11,
+    gap: 3,
+    inset: 7,
+    verified: { width: 7.51667, height: 5.68334 },
+    private: { width: 7.24167, height: 8.61667 },
+  },
   icon: {
     /** On device badge inline glyph (2254:6674). */
     xs: 12,
