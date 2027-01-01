@@ -16,6 +16,7 @@ import { ApkInstallerError, getApkInstaller } from './apk-installer'
 const { push, walletConnect } = vi.hoisted(() => ({ push: vi.fn(), walletConnect: vi.fn() }))
 vi.mock('expo-router', () => ({
   router: { push, replace: vi.fn(), back: vi.fn(), canGoBack: () => true },
+  useFocusEffect: () => undefined,
   useLocalSearchParams: () => ({}),
   usePathname: () => '/search',
   useSitemap: () => ({ children: [] }),

@@ -16,6 +16,7 @@ import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
+import { LAUNCH_ERROR_MESSAGE, useOpenGame } from '@/features/install/use-open-game'
 import { displayAmount } from '@/features/profile/purchase'
 import { GameMedia } from '@/features/store/game-detail-media'
 import { RelatedGameRow } from '@/features/store/game-detail-actions'
@@ -147,7 +148,7 @@ export function GameDetail({
     if (!blocked.current) void installer.install()
   }
   const { width } = useWindowDimensions()
-  const [launchError, setLaunchError] = useState(false)
+  const { launchError, launch } = useOpenGame()
   const [shareFailed, setShareFailed] = useState(false)
   // Only live public catalog routes use the built-in APK install flow.
   const catalogApk = !presentation && game.price.kind === 'free'
@@ -181,14 +182,6 @@ export function GameDetail({
   const actionPending = suppliedAction ? suppliedAction.busy : pending
   const price = game.price.kind === 'free' ? 'Free' : displayAmount(game.price.amount, game.price.currency)
   const media = portrait && game.screenshots.length ? game.screenshots : [game.keyArt, ...game.screenshots]
-  async function launch() {
-    setLaunchError(false)
-    try {
-      setLaunchError(!(await installer.launch()))
-    } catch {
-      setLaunchError(true)
-    }
-  }
   return (
     <>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -286,8 +279,8 @@ export function GameDetail({
             </Text>
           )}
           {!suppliedAction && (installer.errorMessage || launchError) && (
-            <Text variant="ui.body" accessibilityRole="alert" color={colors.status.error}>
-              {launchError ? 'Could not open this game.' : installer.errorMessage}
+            <Text variant="ui.body" accessibilityRole={launchError ? undefined : 'alert'} color={colors.status.error}>
+              {launchError ? LAUNCH_ERROR_MESSAGE : installer.errorMessage}
             </Text>
           )}
         </View>
@@ -307,7 +300,7 @@ export function GameDetail({
               onPress={() => {
                 if (blocked.current) return
                 if (suppliedAction) suppliedAction.onPress?.()
-                else if (installer.installed) void launch()
+                else if (installer.installed) void launch(installer.launch)
                 else install()
               }}
               style={styles.primary}

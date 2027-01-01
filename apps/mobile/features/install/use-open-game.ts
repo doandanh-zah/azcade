@@ -6,7 +6,7 @@ import { getApkInstaller } from './apk-installer'
 export const LAUNCH_ERROR_MESSAGE = 'Could not open this game.'
 
 /**
- * Opens installed games from a screen that lists several. Only the latest Open can set `launchError`.
+ * Opens installed games from a screen, or from one row of it. Only the latest Open can set `launchError`.
  * Each failure is announced here once, so the visible message must not be an alert or a live region.
  */
 export function useOpenGame() {
@@ -23,12 +23,19 @@ export function useOpenGame() {
     ),
   )
 
-  async function launch(packageName: string) {
-    const attempt = ++latestOpen.current
+  /** Clears the message and drops a pending Open, for actions that replace it. */
+  function clearLaunchError() {
+    latestOpen.current += 1
     setLaunchError(false)
+  }
+
+  /** Takes a package name, or a function that launches a game the caller already resolved. */
+  async function launch(target: string | (() => Promise<boolean>)) {
+    clearLaunchError()
+    const attempt = latestOpen.current
     let opened = false
     try {
-      opened = await getApkInstaller().launchGame(packageName)
+      opened = await (typeof target === 'string' ? getApkInstaller().launchGame(target) : target())
     } catch {
       // A rejected launch is reported like a refused one.
     }
@@ -37,5 +44,5 @@ export function useOpenGame() {
     AccessibilityInfo.announceForAccessibility(LAUNCH_ERROR_MESSAGE)
   }
 
-  return { launchError, launch }
+  return { launchError, launch, clearLaunchError }
 }

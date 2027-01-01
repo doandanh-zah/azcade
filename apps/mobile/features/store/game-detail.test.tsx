@@ -38,6 +38,7 @@ const { installer } = vi.hoisted(() => ({
 }))
 vi.mock('expo-router', () => ({
   router: { canGoBack: () => true, back: vi.fn(), replace: vi.fn() },
+  useFocusEffect: () => undefined,
   useLocalSearchParams: () => ({ slug: 'real-game' }),
 }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))

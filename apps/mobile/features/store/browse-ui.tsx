@@ -1,5 +1,4 @@
 import { Image } from '@/components/ui/lobby-image'
-import { useState } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
 import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
@@ -8,6 +7,7 @@ import { TBD, type Category, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
+import { LAUNCH_ERROR_MESSAGE, useOpenGame } from '@/features/install/use-open-game'
 import { openGame } from '@/features/library/shared'
 import { colors, metrics, radius, spacing } from '@/theme'
 import { browseIcons } from './browse-icons'
@@ -275,7 +275,7 @@ export function BrowseGame({
   const { account } = useSeekerWallet()
   const invalidateSession = useSessionInvalidation()
   const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
-  const [launchError, setLaunchError] = useState(false)
+  const { launchError, launch, clearLaunchError } = useOpenGame()
   const openDetail = openGame(game)
   const cover = imageSource(game.keyArt ?? game.screenshots[0])
   const pendingAction =
@@ -291,13 +291,9 @@ export function BrowseGame({
   const busy = installer.checkingSession || !!pendingAction
 
   const press = async () => {
-    setLaunchError(false)
+    clearLaunchError()
     if (installer.installed) {
-      try {
-        setLaunchError(!(await installer.launch()))
-      } catch {
-        setLaunchError(true)
-      }
+      await launch(installer.launch)
     } else if (installing) {
       await installer.install()
     } else {
@@ -358,8 +354,8 @@ export function BrowseGame({
       )}
       {result && presentation?.progress && <SearchProgress progress={presentation.progress} />}
       {(installer.errorMessage || launchError) && (
-        <Text variant="ui.caption" accessibilityRole="alert" color={colors.status.error}>
-          {launchError ? 'Could not open this game.' : installer.errorMessage}
+        <Text variant="ui.caption" accessibilityRole={launchError ? undefined : 'alert'} color={colors.status.error}>
+          {launchError ? LAUNCH_ERROR_MESSAGE : installer.errorMessage}
         </Text>
       )}
       {installer.needsSignIn && (
