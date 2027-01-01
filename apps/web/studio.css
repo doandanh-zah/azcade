@@ -739,3 +739,7 @@ body:has(.st-light) {
 }
 .st-main .st-account dd { overflow-wrap:anywhere; }
 .st-session .st-button { margin-block:var(--web-dimension-n12); }
+
+.st-revenue { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n240)),1fr)); gap:var(--web-dimension-n16); margin-block:var(--web-dimension-n24); }
+.st-revenue section { padding:var(--web-dimension-n20); background:var(--web-color-surface); border-radius:var(--web-dimension-n16); }
+.st-revenue p { color:var(--web-color-text-secondary); }
