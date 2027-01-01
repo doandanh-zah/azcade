@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { useGlobalPublications } from '@/features/data/publication-state'
 import { getClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
@@ -20,7 +20,9 @@ export default function Library() {
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const [layout, setLayout] = useState<LibraryLayout>('grid')
-  const [launchError, setLaunchError] = useState(false)
+  // The number of the failed Open, so a repeated failure is a new value and is announced again.
+  const [launchError, setLaunchError] = useState<number>()
+  const latestOpen = useRef(0)
   const { refetch } = library
   useFocusEffect(
     useCallback(() => {
@@ -28,13 +30,26 @@ export default function Library() {
     }, [refetch, refetchPublications]),
   )
 
+  // Pushed routes keep the Library mounted, so losing focus is what makes a pending Open stale.
+  useFocusEffect(
+    useCallback(
+      () => () => {
+        latestOpen.current += 1
+      },
+      [],
+    ),
+  )
+
   async function launch(packageName: string) {
-    setLaunchError(false)
+    const attempt = ++latestOpen.current
+    setLaunchError(undefined)
+    let opened = false
     try {
-      setLaunchError(!(await getApkInstaller().launchGame(packageName)))
+      opened = await getApkInstaller().launchGame(packageName)
     } catch {
-      setLaunchError(true)
+      // A rejected launch is reported like a refused one.
     }
+    if (!opened && attempt === latestOpen.current) setLaunchError(attempt)
   }
 
   const cards = useInstalledCards(library.data, catalog.data)
