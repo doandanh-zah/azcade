@@ -1,10 +1,11 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, within } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
 import { useEffect } from 'react'
-import { AccessibilityInfo } from 'react-native'
+import { AccessibilityInfo, StyleSheet, type ViewStyle } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
+import Home from '@/app/home'
 import Library from '@/app/library'
 import Search from '@/app/search'
 import type { CuratedDiscovery } from '@/features/data/discovery'
@@ -784,4 +785,145 @@ it('renders approved collections without duplicating the generic catalog group',
   )
   await screen.findByText('Approved selection')
   expect(screen.getAllByText('Ember Run')).toHaveLength(1)
+})
+
+type RenderedNode = ReturnType<Awaited<ReturnType<typeof render>>['getByText']>
+
+// The divider is a top border on the section that holds the heading.
+function hasDividerAbove(heading: RenderedNode) {
+  for (let node = heading.parent; node && node.props.accessibilityRole !== 'tablist'; node = node.parent) {
+    if ((StyleSheet.flatten(node.props.style) as ViewStyle | undefined)?.borderTopWidth) return true
+  }
+  return false
+}
+
+function collection(id: string, title: string, gameSlugs: string[]) {
+  return {
+    id,
+    kind: 'editorial' as const,
+    title,
+    summary: null,
+    artwork: null,
+    gameSlugs,
+    startsAt: null,
+    endsAt: null,
+    updatedAt: null,
+  }
+}
+
+async function renderDiscover(collections: ReturnType<typeof collection>[], cache = new QueryClient()) {
+  curated.data = {
+    snapshotId: 'curated',
+    asOf: '2026-12-31T00:00:00Z',
+    availability: 'available',
+    collections,
+    stories: [],
+    preferenceVocabulary: { version: 1, ids: ['quick-runs', 'slow-cozy', 'puzzles', 'racing', 'tactics'] },
+  }
+  const catalog = [
+    makeCatalogGame('ember-run', 'Ember Run', 'action'),
+    makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+  ]
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog)))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const screen = await render(
+    <QueryClientProvider client={cache}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Browse by category')
+  return { screen, fetchMock }
+}
+
+it('divides visible Discover collections and skips a collection with no published game', async () => {
+  const { screen } = await renderDiscover([
+    collection('hidden', 'Hidden picks', ['not-published']),
+    collection('first', 'First picks', ['ember-run']),
+    collection('second', 'Second picks', ['block-bloom']),
+  ])
+  expect(screen.queryByText('Hidden picks')).toBeNull()
+  expect(hasDividerAbove(screen.getByText('First picks'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('Second picks'))).toBe(true)
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(true)
+})
+
+it('divides the Discover game list from categories when there are no collections', async () => {
+  const { screen } = await renderDiscover([])
+  expect(hasDividerAbove(screen.getByText('Ember Run'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(true)
+})
+
+it('drops the Discover category divider when a failed refresh hides the games above it', async () => {
+  const cache = new QueryClient()
+  const { screen, fetchMock } = await renderDiscover([collection('first', 'First picks', ['ember-run'])], cache)
+  fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }))
+  await act(async () => {
+    await cache.refetchQueries({ queryKey: ['catalog'] })
+  })
+  await waitFor(() => expect(screen.queryByText('First picks')).toBeNull())
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(false)
+})
+
+it('divides Library sections only when Recently played and More games are both visible', async () => {
+  const recent: LibraryItem = { id: 'recent', name: 'Recent game' }
+  const other: LibraryItem = { id: 'other', name: 'Other game' }
+  const props = {
+    tab: 'azcade' as const,
+    selectLayout: vi.fn(),
+    selectTab: vi.fn(),
+    goTo: vi.fn(),
+    goToProfile: vi.fn(),
+  }
+  const screen = await render(<LibraryScreen {...props} layout="grid" rows={[recent, other]} recent={[recent]} />)
+  expect(hasDividerAbove(screen.getByText('Recently played'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('More games'))).toBe(true)
+
+  await screen.rerender(<LibraryScreen {...props} layout="list" rows={[recent, other]} recent={[recent]} />)
+  expect(hasDividerAbove(screen.getByText('All games'))).toBe(false)
+  await screen.rerender(<LibraryScreen {...props} layout="grid" rows={[recent, other]} />)
+  expect(hasDividerAbove(screen.getByText('More games'))).toBe(false)
+  await screen.rerender(<LibraryScreen {...props} layout="grid" rows={[recent]} recent={[recent]} />)
+  expect(screen.queryByText('More games')).toBeNull()
+  expect(hasDividerAbove(screen.getByText('Recently played'))).toBe(false)
+})
+
+it('draws the same tab bar over the bottom inset on Lobby, Discover and Library', async () => {
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: async () => new Response('[]', { status: 200 }) }))
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockResolvedValue([])
+  const bars: unknown[] = []
+  try {
+    for (const [name, Screen] of [
+      ['Lobby', Home],
+      ['Discover', Categories],
+      ['Library', Library],
+    ] as const) {
+      const screen = await render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Screen />
+        </QueryClientProvider>,
+      )
+      const tab = screen.getByRole('tab', { name, selected: true })
+      expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(1)
+      // The safe area that wraps the bar paints the system inset, so its background and top line matter.
+      const surface = tab.parent?.parent
+      const [indicator] = tab.children
+      bars.push({
+        surfaceEdges: surface?.props.edges,
+        surface: StyleSheet.flatten(surface?.props.style),
+        pageEdges: surface?.parent?.props.edges,
+        indicator: typeof indicator === 'string' ? indicator : StyleSheet.flatten(indicator?.props.style),
+      })
+      await cleanup()
+    }
+  } finally {
+    query.mockRestore()
+  }
+  const [lobby, discover, library] = bars
+  expect(lobby).toMatchObject({
+    pageEdges: ['top', 'left', 'right'],
+    surfaceEdges: ['bottom'],
+    surface: { backgroundColor: colors.mobileLean.panel, borderTopColor: colors.mobileLobby.line },
+  })
+  expect(discover).toEqual(lobby)
+  expect(library).toEqual(lobby)
 })
