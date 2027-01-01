@@ -256,7 +256,7 @@ function detail(game, preview) {
     <h1>${title}</h1><p>by ${escapeHtml(game.maker || 'Independent Studio')}${preview ? ' · MOCK' : ''}</p>
     <div class="cs-detail">
       <div class="cs-gallery">
-        ${game.keyArtUrl ? `<img src="${escapeHtml(game.keyArtUrl)}" alt="${title} key art">` : ''}
+        ${game.keyArtUrl ? `<div class="cs-frame"><img src="${escapeHtml(game.keyArtUrl)}" alt="${title} key art"></div>` : ''}
         ${preview && game.keyArtUrl ? `<div class="cs-thumbs" aria-label="Artwork views">
           ${["center", "left", "right", "top", "bottom", "full"].map((view, i) =>
             `<button type="button" aria-label="Show artwork view ${i+1}" data-crop="${view}" aria-pressed="${i===0}"><img src="${escapeHtml(game.keyArtUrl)}" alt=""></button>`).join('')}
