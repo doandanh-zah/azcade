@@ -15,6 +15,7 @@ import {
   MAX_APK_BYTE_LENGTH,
   setApkInstaller,
   verifyApkSha256,
+  type ApkInstallerError,
   type InstallStage,
   type InstallStorage,
   type NativeApkInstaller,
@@ -346,6 +347,90 @@ describe('createApkInstaller', () => {
       code: expectedCode,
     })
     expect(await installer.getTrackedInstalls()).toEqual([])
+  })
+
+  describe('native install failure copy', () => {
+    const RAW = 'INSTALL_FAILED_X: /data/app/vmdl42.tmp/base.apk com.azcade.cometcourier'
+    const GENERIC = 'Could not install this game. Try again.'
+
+    /** Runs the real native wrapper, as on a device, with only the native module faked. */
+    async function installError(route: 'installApkFromUrl' | 'installApk', native: () => Promise<unknown>) {
+      const resolution = {
+        gameId: 'comet-courier',
+        publishedRevisionId: 'rev-1',
+        downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+        sha256: APK_SHA256,
+        byteLength: APK_BYTES.byteLength,
+      }
+      const installer = createApkInstaller({
+        apiBaseUrl: API_BASE,
+        fetch: vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(new Response(JSON.stringify(resolution), { status: 200 }))
+          .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 })),
+        storage: createMemoryStorage(),
+        nativeInstaller: createNativeApkInstaller({
+          installApk: vi.fn(),
+          queryAzcadeGames: async () => [],
+          launchPackage: async () => false,
+          [route]: native,
+        }),
+      })
+      return installer.downloadAndInstall({ slug: 'comet-courier' }).then(
+        () => {
+          throw new Error('Expected the install to fail')
+        },
+        (error: unknown) => error as ApkInstallerError,
+      )
+    }
+
+    const statuses: [string, string, string][] = [
+      [
+        'STATUS_PENDING_USER_ACTION',
+        'INSTALL_PENDING_USER_ACTION',
+        'Confirm the Android install prompt to finish installing.',
+      ],
+      ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED', 'Install was cancelled.'],
+      ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR', 'Not enough storage to install this game.'],
+      ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK', 'This game file is not valid.'],
+      ['STATUS_FAILURE', 'INSTALL_FAILED', GENERIC],
+    ]
+
+    for (const route of ['installApkFromUrl', 'installApk'] as const) {
+      it.each(statuses)(`${route}: %s shows fixed copy and keeps the raw text as cause`, async (status, code, copy) => {
+        const error = await installError(route, async () => ({ status, message: RAW }))
+        expect(error).toMatchObject({ code, message: copy, cause: RAW })
+      })
+
+      it.each([
+        ['unknown', { status: 'STATUS_FAILURE_SOMETHING_NEW', message: RAW }],
+        ['missing', { message: RAW }],
+        ['non-string', { status: 4, message: RAW }],
+        ['absent payload', null],
+      ])(`${route}: %s status shows the generic sentence`, async (_name, payload) => {
+        const error = await installError(route, async () => payload)
+        expect(error).toMatchObject({ code: 'INSTALL_FAILED', message: GENERIC })
+      })
+
+      it.each([
+        ['INSTALL_FAILED', 'INSTALL_FAILED', GENERIC],
+        ['DOWNLOAD_FAILED', 'DOWNLOAD_FAILED', 'Could not download this game. Try again.'],
+        ['EUNSPECIFIED', 'INSTALL_FAILED', GENERIC],
+      ])(`${route}: native rejection %s hides the exception text`, async (nativeCode, code, copy) => {
+        const raw = Object.assign(new Error(RAW), { code: nativeCode })
+        const error = await installError(route, () => Promise.reject(raw))
+        expect(error).toMatchObject({ code, message: copy, cause: { message: RAW, cause: raw } })
+      })
+
+      it.each(['HASH_MISMATCH', 'INSTALL_PERMISSION_REQUIRED'])(
+        `${route}: native rejection %s is unchanged`,
+        async (code) => {
+          const raw = Object.assign(new Error('Fixed app message.'), { code })
+          const error = await installError(route, () => Promise.reject(raw))
+          expect(error).toMatchObject({ code, message: 'Fixed app message.', cause: raw })
+        },
+      )
+    }
   })
 
   it('opens a known Lobby-tracked non-SDK package even when scoped SDK discovery is empty', async () => {
