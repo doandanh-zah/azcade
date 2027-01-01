@@ -1,0 +1,14 @@
+{
+  "name": "Azcade.Editor.Tests",
+  "rootNamespace": "AzcadeSdk",
+  "references": [
+    "Azcade.Runtime",
+    "Azcade.Editor"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

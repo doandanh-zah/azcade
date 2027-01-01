@@ -14,7 +14,7 @@ Exact versions are pinned in lockfiles when each package is scaffolded. Record t
 | Device identity | Server SIWS proof + genuine Token-2022 SGT ownership over isolated Helius mainnet reads (decision 0006) | Player keyed by verified SGT mint. Development test identities remain isolated | Verification policy and dependencies reviewed before auth integration |
 | API | TypeScript + Hono, deployed as a Supabase Edge Function (Deno) | Small, fast, one deploy target | Hono 5.0.3 (`supabase/functions/api/deno.lock`), local Deno 2.9.8, Supabase CLI 3.6.0. Postgres.js 4.3.0 for the private builder store. Native Deno check, test, lint and fmt for the Edge foundation |
 | Database | Supabase Postgres | Sessions, games, dev submissions, analytics | n/a |
-| Game SDK | Unity C# package | Most indie mobile games are Unity | [TBD at scaffold] |
+| Game SDK | Unity C# package | Most indie mobile games are Unity | com.azcade.sdk 0.1.0, Unity 2022.3 minimum, com.unity.nuget.newtonsoft-json 3.2.1; Unity build/device acceptance pending |
 | RPC | Helius devnet for program activity, isolated read-only mainnet client for SGT ownership | Mainnet exception covers only the SIWS-verified wallet's SGT check. DAS metadata alone is insufficient | n/a |
 | Web (landing, dev portal later) | Vercel | Static and light pages only | n/a |
 | Package manager (TS) | pnpm | Season 0: one lockfile per app (`apps/mobile/pnpm-lock.yaml`), because the area guard blocks root workspace files (frontend orchestrator decision on #25) | 12.17.0 (`apps/mobile`) |

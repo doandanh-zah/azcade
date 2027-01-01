@@ -1,0 +1,10 @@
+{
+  "name": "com.azcade.sdk",
+  "version": "0.1.0",
+  "displayName": "AZCADE SDK",
+  "description": "Devnet Lobby handoff and gameplay SDK foundation.",
+  "unity": "2022.3",
+  "dependencies": {
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}

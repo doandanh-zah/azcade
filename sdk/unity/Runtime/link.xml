@@ -1,0 +1,4 @@
+<linker>
+  <assembly fullname="Azcade.Runtime" preserve="all" />
+  <assembly fullname="Newtonsoft.Json" preserve="all" />
+</linker>
