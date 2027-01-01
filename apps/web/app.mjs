@@ -196,7 +196,8 @@ function ensureAdminModules() {
           admin = adminClientMod.createAdminController({
             client: adminClient,
             changed: () => {
-              if (!admin.snapshot().signedIn) clearAdminToken();
+              const { signedIn, loading } = admin.snapshot();
+              if (!signedIn && !loading) clearAdminToken();
               scheduleRender();
             },
           });
@@ -765,6 +766,7 @@ function adminRoute(routePath) {
   const clean = String(routePath || "")
     .replace(/^#/, "")
     .split("?")[0];
+  if (clean === "/admin/sign-in") return "login";
   if (clean === "/admin" || clean === "/admin/") return "login";
   if (clean.startsWith("/admin/")) return clean.slice("/admin/".length);
   return null;
@@ -801,6 +803,11 @@ function render() {
   const routePath = currentRoutePath();
   const pathname = currentPathname();
   const adminPage = adminRoute(pathname);
+  if (pathname === "/pages" || pathname === "/editor" || pathname.startsWith("/editor/") || pathname.startsWith("/studio/")) {
+    document.title = "Page not found · AZCADE";
+    commitHtml('<main id="main" tabindex="-1"><h1>Page not found</h1><a href="/dashboard">Open Studio</a></main>');
+    return;
+  }
   const publicPage = adminPage === null ? publicRoute(routePath) : null;
   document.body.classList.toggle("cs-page", Boolean(publicPage));
   document.body.classList.toggle("pilot-page", false);
