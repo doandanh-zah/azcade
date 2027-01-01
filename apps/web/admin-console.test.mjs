@@ -379,3 +379,18 @@ test("publication filter only includes matching rows", () => {
   assert.match(html, /inspect\/first\/rev/);
   assert.doesNotMatch(html, /inspect\/second\/rev/);
 });
+
+test("live inspection follows the filtered queue and rejects unknown filters", () => {
+  const items = ["one","two","three"].map((id,i) => ({
+    gameId:id, revisionId:id, version:1, isPublished:i!==1, metadata:{name:id},
+  }));
+  const live = {enabled:true, signedIn:true, items};
+  const filtered = renderAdminConsole("inspect/one/one",live,"published");
+  assert.match(filtered,/inspect\/three\/three\?filter=published/);
+  assert.doesNotMatch(filtered,/inspect\/two/);
+  assert.match(renderAdminConsole("inspect/three/three",live,"published"),/inspect\/one\/one\?filter=published/);
+  const unknown = renderAdminConsole("inspect/one/one",live,"invalid");
+  assert.match(unknown,/inspect\/two\/two"/);
+  assert.doesNotMatch(unknown,/filter=invalid/);
+  assert.match(renderAdminConsole("inspect/two/two",live,"published"),/Revision not found/);
+});
