@@ -105,29 +105,82 @@ const uuid = (v: unknown): v is string =>
   typeof v === 'string' &&
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
     .test(v)
-function identity(value: AdminIdentity): AdminIdentity {
-  const roleCaps: Record<string, string[]> = {
-    Reviewer: ['admin:read', 'artifact:download', 'audit:read', 'review:write'],
-    Publisher: [
-      'admin:read',
-      'artifact:download',
-      'audit:read',
-      'distribution:write',
-      'publication:write',
-    ],
+function record(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new AdminAuthError('INTERNAL')
   }
-  if (
-    !value || !uuid(value.id) || !Array.isArray(value.roles) ||
-    !value.roles.length || value.roles.some((r) => !Object.hasOwn(roleCaps, r))
-  ) throw new AdminAuthError('INTERNAL')
-  bytes58(value.wallet, 32)
-  const roles = [...new Set(value.roles)].sort(),
-    capabilities = [...new Set(roles.flatMap((r) => roleCaps[r]))].sort()
-  if (
-    JSON.stringify(roles) !== JSON.stringify(value.roles) ||
-    JSON.stringify(capabilities) !== JSON.stringify(value.capabilities)
-  ) throw new AdminAuthError('INTERNAL')
-  return { id: value.id, wallet: value.wallet, roles, capabilities }
+  return value as Record<string, unknown>
+}
+export function validateAdminIdentity(input: unknown): AdminIdentity {
+  try {
+    const value = record(input)
+    const roleCaps: Record<string, string[]> = {
+      Reviewer: [
+        'admin:read',
+        'artifact:download',
+        'audit:read',
+        'review:write',
+      ],
+      Publisher: [
+        'admin:read',
+        'artifact:download',
+        'audit:read',
+        'distribution:write',
+        'publication:write',
+      ],
+    }
+    if (
+      !uuid(value.id) || typeof value.wallet !== 'string' ||
+      !Array.isArray(value.roles) || !value.roles.length ||
+      value.roles.some((r) =>
+        typeof r !== 'string' || !Object.hasOwn(roleCaps, r)
+      ) || !Array.isArray(value.capabilities) || value.capabilities.some((c) =>
+        typeof c !== 'string'
+      )
+    ) throw new AdminAuthError('INTERNAL')
+    bytes58(value.wallet, 32)
+    const roles = [...new Set(value.roles as string[])].sort(),
+      capabilities = [...new Set(roles.flatMap((r) => roleCaps[r]))].sort()
+    if (
+      JSON.stringify(roles) !== JSON.stringify(value.roles) ||
+      JSON.stringify(capabilities) !== JSON.stringify(value.capabilities)
+    ) throw new AdminAuthError('INTERNAL')
+    return { id: value.id, wallet: value.wallet, roles, capabilities }
+  } catch {
+    throw new AdminAuthError('INTERNAL')
+  }
+}
+/** Validate database JSON before any credential binding decision; malformed data is uncertainty. */
+export function validateActiveAdmin(input: unknown): ActiveAdmin {
+  try {
+    const value = record(input), admin = validateAdminIdentity(value)
+    if (!uuid(value.sessionId) || typeof value.expiresAt !== 'string') {
+      throw new AdminAuthError('INTERNAL')
+    }
+    const parts = value.expiresAt.match(
+      /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d{1,6})?(Z|[+-](\d{2}):(\d{2}))$/,
+    )
+    if (!parts) throw new AdminAuthError('INTERNAL')
+    const [year, month, day, hour, minute, second] = parts.slice(1, 7).map(
+      Number,
+    )
+    const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0)
+    const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31]
+    const expires = Date.parse(value.expiresAt)
+    if (
+      year < 1 || month < 1 || month > 12 || day < 1 || day > days[month - 1] ||
+      hour > 23 || minute > 59 || second > 59 ||
+      (parts[8] && (Number(parts[8]) > 23 || Number(parts[9]) > 59)) ||
+      !Number.isFinite(expires)
+    ) throw new AdminAuthError('INTERNAL')
+    return {
+      ...admin,
+      sessionId: value.sessionId,
+      expiresAt: new Date(expires).toISOString(),
+    }
+  } catch {
+    throw new AdminAuthError('INTERNAL')
+  }
 }
 /** Inactive, explicitly injected core. No environment lookup, HTTP wiring or role provisioning. */
 export async function createAdminAuth(options: {
@@ -286,6 +339,9 @@ export async function createAdminAuth(options: {
       const result = await stored(() =>
         options.store.consume(c, sessionId, hash)
       )
+      if (!result || typeof result !== 'object') {
+        throw new AdminAuthError('INTERNAL')
+      }
       if (result.outcome === 'invalid_proof') deny()
       if (result.outcome === 'forbidden') throw new AdminAuthError('FORBIDDEN')
       if (
@@ -293,7 +349,7 @@ export async function createAdminAuth(options: {
         !Number.isSafeInteger(result.expiresAt) ||
         result.expiresAt < claims.exp * 1000
       ) throw new AdminAuthError('INTERNAL')
-      const admin = await stored(() => identity(result.admin))
+      const admin = await stored(() => validateAdminIdentity(result.admin))
       if (admin.wallet !== proof.wallet) throw new AdminAuthError('INTERNAL')
       return {
         token,
@@ -305,16 +361,21 @@ export async function createAdminAuth(options: {
       const c = await readToken(token),
         hash = await tokenHash(token),
         active = await stored(() => options.store.active(hash))
+      if (active === null) deny()
+      const admin = await stored(() => validateActiveAdmin(active))
       if (
-        !active || active.sessionId !== c.jti || active.wallet !== c.wallet ||
-        !Number.isFinite(Date.parse(active.expiresAt)) ||
-        Date.parse(active.expiresAt) < c.exp * 1000
+        admin.sessionId !== c.jti || admin.wallet !== c.wallet ||
+        Date.parse(admin.expiresAt) < c.exp * 1000
       ) deny()
-      const admin = await stored(() => identity(active))
       if (capability && !admin.capabilities.includes(capability)) {
         throw new AdminAuthError('FORBIDDEN')
       }
-      return admin
+      return {
+        id: admin.id,
+        wallet: admin.wallet,
+        roles: admin.roles,
+        capabilities: admin.capabilities,
+      }
     },
     async logout(token: string) {
       await readToken(token)

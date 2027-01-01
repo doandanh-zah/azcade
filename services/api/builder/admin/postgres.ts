@@ -1,10 +1,10 @@
 import postgres from 'postgres'
 import { postgresConnectionConfig } from '../auth/postgres.ts'
 import {
-  type ActiveAdmin,
   AdminAuthError,
-  type AdminIdentity,
   type AdminStore,
+  validateActiveAdmin,
+  validateAdminIdentity,
 } from './core.ts'
 /** Service-only adapter. All authorization/consumption remains in the approved SQL functions. */
 export function createAdminPostgresStore(
@@ -61,7 +61,7 @@ export function createAdminPostgresStore(
         outcome: 'ok',
         sessionId: r.session_id,
         expiresAt: r.expires_at.getTime(),
-        admin: r.admin as AdminIdentity,
+        admin: validateAdminIdentity(r.admin),
       }
     },
     async active(hash) {
@@ -72,7 +72,7 @@ export function createAdminPostgresStore(
       if (!r || !Object.hasOwn(r, 'session')) {
         throw new AdminAuthError('INTERNAL')
       }
-      return r.session as ActiveAdmin | null
+      return r.session === null ? null : validateActiveAdmin(r.session)
     },
     async revoke(hash) {
       const [r] = await query(

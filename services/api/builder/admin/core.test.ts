@@ -6,6 +6,7 @@ import {
   type AdminIdentity,
   type AdminStore,
   createAdminAuth,
+  validateActiveAdmin,
 } from './core.ts'
 import { createAdminPostgresStore } from './postgres.ts'
 import { verifyAdminJwt } from '../auth/bootstrap.ts'
@@ -19,7 +20,10 @@ async function rejected(
   try {
     await work()
   } catch (e) {
-    assert(e instanceof AdminAuthError && e.code === code)
+    assert(
+      e instanceof AdminAuthError && e.code === code && e.message === code &&
+        !JSON.stringify(e).includes('private-marker'),
+    )
     return
   }
   throw new Error('Expected rejection')
@@ -320,6 +324,77 @@ Deno.test('adapter database and unsafe configuration failures are sanitized', as
   }
 })
 
+Deno.test('malformed nonnull session state is INTERNAL before credential binding', async () => {
+  const f = await fixture(),
+    r = await f.login(),
+    valid = structuredClone([...f.sessions.values()][0])
+  const malformed: unknown[] = [
+    {},
+    [],
+    0,
+    false,
+    '',
+    undefined,
+    'private-marker',
+    true,
+    { ...valid, id: 'private-marker' },
+    { ...valid, wallet: 'private-marker' },
+    { ...valid, roles: [] },
+    { ...valid, roles: [1] },
+    { ...valid, roles: ['Unknown'] },
+    { ...valid, capabilities: null },
+    { ...valid, capabilities: [1] },
+    { ...valid, capabilities: [] },
+    { ...valid, sessionId: undefined },
+    { ...valid, sessionId: 'private-marker' },
+    { ...valid, expiresAt: 0 },
+    { ...valid, expiresAt: 'private-marker' },
+    { ...valid, expiresAt: '2030-02-30T00:00:00Z' },
+    { ...valid, expiresAt: '2030-01-01' },
+  ]
+  for (const value of malformed) {
+    f.options.store.active = () => Promise.resolve(value as ActiveAdmin)
+    await rejected(() => f.auth.session(r.token), 'INTERNAL')
+  }
+  f.options.store.active = () => Promise.resolve(null)
+  await rejected(() => f.auth.session(r.token))
+  for (
+    const value of [{ ...valid, sessionId: crypto.randomUUID() }, {
+      ...valid,
+      wallet: '1'.repeat(32),
+    }, { ...valid, expiresAt: new Date(1800000000000).toISOString() }]
+  ) {
+    f.options.store.active = () => Promise.resolve(value)
+    await rejected(() => f.auth.session(r.token))
+  }
+  for (
+    const expiresAt of [
+      valid.expiresAt.replace('Z', '+00:00'),
+      '2030-01-01T07:00:00.123456+07:00',
+    ]
+  ) {
+    f.options.store.active = () => Promise.resolve({ ...valid, expiresAt })
+    assert((await f.auth.session(r.token)).id === valid.id)
+  }
+  assert(
+    validateActiveAdmin({ ...valid, expiresAt: '2030-01-01T07:00:00+07:00' })
+      .expiresAt === '2030-01-01T00:00:00.000Z',
+  )
+})
+Deno.test('malformed successful login identity is sanitized INTERNAL', async () => {
+  const f = await fixture(),
+    c = await f.auth.challenge(f.wallet),
+    proof = await f.sign(c.message)
+  const consume = f.options.store.consume
+  f.options.store.consume = async (...args) => {
+    const r = await consume(...args)
+    return r.outcome === 'ok'
+      ? { ...r, admin: { ...r.admin, wallet: 'private-marker' } }
+      : r
+  }
+  await rejected(() => f.auth.verify(proof), 'INTERNAL')
+})
+
 const connection = Deno.env.get('AZCADE_TEST_DATABASE_URL')
 Deno.test({
   name:
@@ -401,6 +476,12 @@ Deno.test({
       const [counts] =
         await sql`select count(*)::integer n from azcade_admin.sessions`
       assert(counts.n === 2)
+      // Corrupt-provider fixture only in this disposable database, never deployed.
+      await sql.unsafe(
+        "create or replace function azcade_admin.active_session(p_hash text,p_issuer text,p_audience text) returns jsonb language sql as $$ select '{}'::jsonb $$",
+      )
+      await rejected(() => store.active('a'.repeat(64)), 'INTERNAL')
+      await rejected(() => f.auth.session(success.token), 'INTERNAL')
     } finally {
       await store.close()
       await sql.end({ timeout: 1 })
