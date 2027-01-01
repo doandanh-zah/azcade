@@ -885,3 +885,19 @@ body:has(.cs-public),.cs-public {
  .cs-shelf h2 {font-size:var(--web-dimension-n18)}
  .cs-track .cs-cover {flex-basis:min(90%,var(--web-dimension-n420))}
 }
+
+ .cs-examples .cs-section-heading {flex-direction:row;align-items:center;gap:var(--web-dimension-n12)}
+.cs-examples .cs-shelf h2,.cs-examples .cs-shelf>p,.cs-grid .cs-actions {display:none}
+.cs-examples .cs-shelf {display:flex;flex-direction:column}
+.cs-examples .cs-shelf .cs-section-heading {order:2;justify-content:end}
+.cs-grid .cs-track {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n300)),1fr))}
+.cs-grid .cs-section-heading .cs-actions {display:none}
+.cs-track .cs-cover {flex-basis:clamp(var(--web-dimension-n300),22vw,var(--web-dimension-n420))}
+.cs-public .cs-game {background:var(--web-color-background);padding:var(--web-dimension-n16);border-radius:var(--web-dimension-n16);overflow-wrap:anywhere}
+.cs-public .cs-game img.cs-game-art {height:auto;aspect-ratio:16/9}
+.cs-filter a.cs-current {background:var(--web-color-background);color:inherit}
+.cs-examples [data-grid] {cursor:pointer}
+@media(max-width:760px) {
+ .cs-examples h1 {font-size:var(--web-dimension-n22);line-height:1.2}
+ .cs-track .cs-cover {flex-basis:89%}
+}

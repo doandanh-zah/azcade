@@ -142,6 +142,7 @@ export function publicRoute(input = '/') {
   const [rawPath, query = ''] = target.split('?');
   const path = rawPath.replace(/^\/+/, '').replace(/\/+$/, '');
   const params = new URLSearchParams(query);
+  if (path === 'listing') return { page: 'catalog', section: '', text: '', shelf: true };
   if (path === '') return { page: 'home', section: '', text: '' };
   if (path === 'waitlist') return { page: 'home', section: 'waitlist', text: '' };
   if (path === 'quickstart') return { page: 'guide', section: params.get('section') || '', text: '' };
@@ -177,7 +178,7 @@ const brandLogo = '<img class="cs-brand-logo" src="/assets/brand/azcade-logo.web
 function nav(page) {
   const links = [['', 'Overview'], ['catalog', 'Catalog'], ['tools', 'Tools & APK'], ['guide', 'Guide'], ['reference', 'API & SDK'], ['admin', 'Admin']];
   const desktop = page === 'home'
-    ? '<a href="#how-it-works">How it works</a>' + a('catalog', 'Listing examples')
+    ? '<a href="#how-it-works">How it works</a>' + a('listing', 'Listing examples')
     : '';
   if (desktop) links.unshift(['#how-it-works', 'How it works'], ['dashboard', 'Sign in to Studio']);
   const items = links.map(([href, label]) => a(href, label, (href || 'home') === page ? 'cs-current' : '')).join('');
@@ -232,7 +233,7 @@ function rail(items, title, preview = false) {
   });
   if (!cards.length) return '';
   return `<section class="cs-shelf">
-    <div class="cs-section-heading"><h2>${a('catalog', title + ' ›')}</h2>
+    <div class="cs-section-heading"><h2>${a('listing', title + ' ›')}</h2>
       <div class="cs-actions"${cards.length === 1 ? ' hidden' : ''}>
         <button type="button" data-scroll-games="-1" aria-label="Previous games">‹</button>
         <button type="button" data-scroll-games="1" aria-label="Next games">›</button>
@@ -362,6 +363,13 @@ function liveCatalogView(section, liveCatalog) {
 
 function catalog(section, options = {}) {
   if (options?.liveCatalog) return liveCatalogView(section, options.liveCatalog);
+  if (options.shelf) return `<main id="main" tabindex="-1" class="cs-content cs-examples">
+    ${a('', '← Back to the store')}
+    <div class="cs-section-heading"><h1>Listing examples</h1>
+    <button class="cs-secondary" type="button" aria-pressed="false" data-grid>View all games</button></div>
+    ${rail(examples,'Game listings',true)}
+    ${a('catalog', 'Browse catalog →')}
+  </main>`;
   const category = CATALOG_FILTER_LABELS.includes(section) ? section : '';
   const selected = category ? publicGames.filter((g) => g[1] === category) : publicGames;
   return `<main id="main" tabindex="-1" class="cs-content"><div class="cs-section-heading"><div><h1>AZCADE Seeker Catalog</h1><p>Preview of Stage 1 Android/Unity games. All 6 titles are MOCK. Downloads are not enabled.</p></div>${a('dashboard', 'Prepare your game', 'cs-primary')}</div><nav class="cs-filter" aria-label="MOCK catalog categories">${['', ...CATALOG_FILTER_LABELS].map((c) => a(`catalog${c ? `?section=${c}` : ''}`, c || 'All (6)', category === c ? 'cs-current' : '')).join('')}</nav>${selected.length ? games(selected, true) : '<p role="status">No MOCK games in this category.</p>'}</main>`;

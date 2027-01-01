@@ -372,3 +372,10 @@ test("the home tour and examples keep demo titles out of live views", () => {
   assert.match(live, /data-catalog-retry/);
   assert.doesNotMatch(live, /Cinderstep Courier/);
 });
+
+test("example shelf remains distinct from the live catalog", () => {
+  const route = publicRoute("/listing");
+  assert.match(renderPublic(route.page, "", route), /data-grid/);
+  const html = renderPublic(route.page, "", { ...route, liveCatalog:{status:"empty",games:[]} });
+  assert.doesNotMatch(html, /Cinderstep Courier|data-grid/);
+});

@@ -824,7 +824,7 @@ function render() {
   }
 
   if (publicPage) {
-    let options = { slug: publicPage.slug };
+    let options = { slug: publicPage.slug, shelf: publicPage.shelf };
     if (["home", "catalog", "listing"].includes(publicPage.page) && realAuth) {
       loadLivePublicCatalog(publicPage.section, publicPage.text || "");
       options = { liveCatalog: publicCatalogState, slug: publicPage.slug };
@@ -1197,6 +1197,14 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const toggleGrid = event.target.closest?.("[data-grid]");
+  if (toggleGrid) {
+    const shelf = toggleGrid.closest("main").querySelector(".cs-shelf");
+    const grid = shelf.classList.toggle("cs-grid");
+    toggleGrid.setAttribute("aria-pressed", String(grid));
+    toggleGrid.textContent = grid ? "View carousel" : "View all games";
+    return;
+  }
   const tour = event.target.closest?.("[data-tour]");
   if (tour) {
     const container = tour.closest(".cs-tour");
