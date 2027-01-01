@@ -352,3 +352,36 @@ test("canonical live admin console shows clear server error when R2 artifact is 
   const unauthHtml = renderAdminConsole("login", unauthSnap);
   assert.match(unauthHtml, /HTTP 401 · UNAUTHORIZED/);
 });
+
+test("live inspection follows the filtered queue and rejects unknown filters", () => {
+  const items = ["one","two","three"].map((id,i) => ({
+    gameId:id, revisionId:id, version:1, isPublished:i!==1, metadata:{name:id},
+  }));
+  const live = {enabled:true, signedIn:true, items};
+  const filtered = renderAdminConsole("inspect/one/one",live,"published");
+  assert.match(filtered,/inspect\/three\/three\?filter=published/);
+  assert.doesNotMatch(filtered,/inspect\/two/);
+  assert.match(renderAdminConsole("inspect/three/three",live,"published"),/inspect\/one\/one\?filter=published/);
+  const unknown = renderAdminConsole("inspect/one/one",live,"invalid");
+  assert.match(unknown,/inspect\/two\/two"/);
+  assert.doesNotMatch(unknown,/filter=invalid/);
+  assert.match(renderAdminConsole("inspect/two/two",live,"published"),/Revision not found/);
+});
+
+test("admin access requires successful verification and expires on denied queue reads", async () => {
+  let denied = true;
+  const client = createAdminClient({baseUrl:adminApiBaseUrl,fetch:async () => denied
+    ? {ok:false,status:403,json:async()=>({error:{code:"FORBIDDEN",message:"Denied"}})}
+    : {ok:true,status:200,json:async()=>({items:[]})}});
+  const controller = createAdminController({client});
+  const pending = controller.signIn("DEMO");
+  assert.equal(controller.snapshot().signedIn,false);
+  assert.equal(await pending,false);
+  assert.equal(client.hasToken(),false);
+  assert.equal(await controller.approve("x","y"),false);
+  denied=false;
+  assert.equal(await controller.signIn("test-session"),true);
+  denied=true;
+  await controller.refresh();
+  assert.equal(controller.snapshot().signedIn,false);
+});

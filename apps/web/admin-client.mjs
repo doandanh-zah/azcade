@@ -289,6 +289,8 @@ function formatAdminError(error) {
 export function createAdminController({ client, changed = () => {} }) {
   let loading = false;
   let busyKey = null;
+  let authorized = false;
+  let session = 0;
   let items = [];
   let error = null;
   let notice = "";
@@ -298,7 +300,7 @@ export function createAdminController({ client, changed = () => {} }) {
   function snapshot() {
     return {
       enabled: true,
-      signedIn: client.hasToken(),
+      signedIn: authorized && client.hasToken(),
       loading,
       busyKey,
       items: items.map((item) => ({ ...item })),
@@ -308,6 +310,8 @@ export function createAdminController({ client, changed = () => {} }) {
   }
 
   function signOut(message = "Signed out of Admin Console.") {
+    session++;
+    authorized = false;
     client.clearToken();
     loading = false;
     busyKey = null;
@@ -318,6 +322,7 @@ export function createAdminController({ client, changed = () => {} }) {
   }
 
   async function refresh() {
+    const active = session;
     if (!client.hasToken()) {
       items = [];
       loading = false;
@@ -335,13 +340,18 @@ export function createAdminController({ client, changed = () => {} }) {
     notify();
     try {
       const result = await client.listReviews();
+      if (active !== session) return false;
+      authorized = true;
       items = result.data.items;
       loading = false;
       notify();
       return true;
     } catch (err) {
+      if (active !== session) return false;
       loading = false;
-      if (!client.hasToken()) {
+      if (!authorized || err.status === 403 || !client.hasToken()) {
+        client.clearToken();
+        authorized = false;
         items = [];
       }
       error = formatAdminError(err);
@@ -351,6 +361,10 @@ export function createAdminController({ client, changed = () => {} }) {
   }
 
   async function signIn(token) {
+    if (loading || busyKey) return false;
+    session++;
+    authorized = false;
+    client.clearToken();
     items = [];
     error = null;
     notice = "";
@@ -363,26 +377,29 @@ export function createAdminController({ client, changed = () => {} }) {
     }
     const ok = await refresh();
     if (ok) {
-      notice = "Admin session active. Token is kept in memory only.";
+      notice = "Admin session active.";
       notify();
     }
     return ok;
   }
 
   async function runMutation(key, work, successMessage) {
-    if (busyKey || loading) return false;
+    if (!authorized || !client.hasToken() || busyKey || loading) return false;
+    const active = session;
     busyKey = key;
     error = null;
     notice = "";
     notify();
     try {
       const result = await work();
+      if (active !== session) return false;
       busyKey = null;
       notice = successMessage(result.data);
       notify();
       await refresh();
       return true;
     } catch (err) {
+      if (active !== session) return false;
       busyKey = null;
       if (!client.hasToken()) {
         items = [];
