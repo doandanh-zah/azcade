@@ -639,6 +639,16 @@ export function renderGameWorkspace({
         <span>${index + 1}</span> ${title}<small>${status}</small></button>`;
     }).join("")}
   </nav>`;
+  const summary = activeView === "review" ? `<section class="gw-summary" aria-label="Submission summary">
+    <h2>${escape(metadata.name || "Untitled game")}</h2>
+    <p>${escape(metadata.description || "No description yet")}</p>
+    <dl class="gw-kv">
+      <div><dt>Revision</dt><dd>${escape(revision.id)}</dd></div>
+      <div><dt>Category</dt><dd>${escape(metadata.category || "Not selected")}</dd></div>
+      <div><dt>Media</dt><dd>${artworkComplete ? "Artwork selected" : "Incomplete"}</dd></div>
+      <div><dt>Build</dt><dd>${needs("builds") ? "Check APK" : "See build details"}</dd></div>
+    </dl>
+  </section>` : "";
   const fixes = !readonly && ["review", "preflight"].includes(activeView) && issues.length
     ? `<section class="gw-fixes"><h2>Before submitting</h2>
        ${issues.map(({field, action, label}) => `<button type="button" data-workspace-action="${action}"
@@ -725,5 +735,5 @@ export function renderGameWorkspace({
       apkUpload,
     });
 
-  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${progress}${fixes}${body}</main></div>`;
+  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${progress}${summary}${fixes}${body}</main></div>`;
 }
