@@ -6,7 +6,7 @@ import { getApkInstaller } from '../install/apk-installer'
 import { matchesInstalledGame } from '../install/use-apk-install'
 import { STAGE1_CATEGORY_LABELS, toStage1GameDetail, type Stage1GameDetail } from '../store/stage1-adapter'
 import { getAuthToken } from './auth-token'
-import { ClientError } from './client-error'
+import { ClientError, toHttpFailure } from './client-error'
 import { createStage1CatalogClient, isStage1CatalogError, type Stage1CatalogErrorCode } from './stage1-catalog'
 import {
   CATEGORY_IDS,
@@ -256,7 +256,7 @@ async function mapHttpError(res: Response): Promise<ClientError> {
     else if (res.status === 429) code = 'RATE_LIMITED'
     else code = 'INTERNAL'
   }
-  return new ClientError(code, message)
+  return new ClientError(code, message, toHttpFailure(res))
 }
 
 export interface ApiClientOptions {
