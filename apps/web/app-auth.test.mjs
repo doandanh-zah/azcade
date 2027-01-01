@@ -805,16 +805,17 @@ test("admin routes preserve full tail route, isolate shells and make zero builde
   assert.match(page.html(), /Sign in as Reviewer or Publisher/);
   assert.equal(crudCalls, 0);
 
-  // Full tail route /admin/inspect/tide preserves the tide game key
+  // Live origins never show the read-only demo to a signed-out visitor.
   await page.routeNavigate("/admin/inspect/tide");
   assert.deepEqual(page.classes(), []);
-  assert.match(page.html(), /Tide Tiles · Revision 1/);
+  assert.doesNotMatch(page.html(), /Tide Tiles · Revision 1/);
+  assert.match(page.html(), /Access denied/);
   assert.doesNotMatch(page.html(), /Orbit Hop|studio\.novapixel\.orbithop/);
   assert.equal(crudCalls, 0);
 
   // Admin control and denied routes remain read-only with zero credentials or API calls
   await page.routeNavigate("/admin/control");
-  assert.match(page.html(), /Admin control center/);
+  assert.match(page.html(), /Sign in as Reviewer or Publisher/);
   await page.routeNavigate("/admin/denied");
   assert.match(page.html(), /Access denied/);
   assert.doesNotMatch(page.html(), /Preview access denied/);
@@ -1047,6 +1048,20 @@ test("canonical admin console is isolated from builder session and wires live 3-
   assert.match(page.html(), /Orbit Hop/);
   assert.equal(requests[0].auth, "Bearer admin_secret_token");
   assert.ok(page.storage().getItem("azcade.admin.session.v1"));
+
+  const restored = portal({
+    origin: "https://azcade.zahdoan.space",
+    initialUrl: "/admin/queue",
+    sharedStorage: page.storage(),
+    fetch: async (url, init) => {
+      assert.ok(url.endsWith("/v1/admin/reviews"));
+      assert.equal(init.headers.Authorization, "Bearer admin_secret_token");
+      return { ok: true, status: 200, json: async () => ({ items: [] }) };
+    },
+  });
+  await restored.flush();
+  assert.ok(restored.storage().getItem("azcade.admin.session.v1"));
+  assert.doesNotMatch(restored.html(), /Admin sign-in required/);
 
   // 3 buttons: Approve, Reject, Unpublish
   await page.adminClick("approve", { gameId, revisionId });

@@ -280,7 +280,7 @@ function sdk() {
   )}${section("Season lifecycle", "<p>The reward-eligible game roster must be prepared before season activation. This preview does not register games or activate a season.</p>" + disabled("Configure season"))}`;
 }
 function login(denied = false) {
-  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>${denied ? "Access denied" : "Sign in as Reviewer or Publisher"}</h1><p>${denied ? "A builder session does not grant admin access. No admin capability has been verified." : "Server-provisioned admin session only. Builder accounts cannot access admin routes or change roles."}</p>${disabled("Sign in with Admin session")}${denied ? "" : link("denied", "Preview access denied")}<a href="/dashboard">Return to Builder Studio</a></div>`;
 }
 function formatBytes(bytes) {
   if (typeof bytes !== "number" || !Number.isFinite(bytes) || bytes < 0)
@@ -334,7 +334,7 @@ function liveLogin(live) {
     return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Admin session active</h1><p>Your isolated admin bearer token is active for this tab. Signing out or HTTP 401 clears it immediately.</p>${liveFeedback(live)}${link("queue", "Open live review queue")}<button type="button" data-admin-action="signout">Sign out</button><a href="/dashboard">Return to Builder Studio</a></div>`;
   }
   const busy = Boolean(live.loading || live.busyKey);
-  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Admin sessions stay isolated in this tab and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
+  return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Admin sessions stay isolated in this tab and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="/dashboard">Return to Builder Studio</a></div>`;
 }
 function liveQueue(live) {
   if (!live.signedIn) {
@@ -443,6 +443,10 @@ function liveControl(live) {
 }
 export function renderAdminConsole(page = "login", live = null) {
   const liveEnabled = Boolean(live && live.enabled);
+  if (liveEnabled) {
+    if (!["login", "denied", "queue", "control"].includes(page) && !/^inspect\/[^/]+\/[^/]+$/.test(page)) page = "denied";
+    if (!live.signedIn && !["login", "denied", "queue"].includes(page)) page = "login";
+  }
   const parts = page.split("/");
   const [requested, gameKey, revisionKey] = parts;
   const liveInspectRoute =
@@ -458,7 +462,7 @@ export function renderAdminConsole(page = "login", live = null) {
     (parts.length === 2 && ((requested === "inspect" && gameKey === "tide") || (["publications", "withdraw"].includes(requested) && Object.hasOwn(publicationContexts, gameKey))));
   const current =
     Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
-  const sidebar = [
+  const sidebar = liveEnabled ? [["control", "Control center"], ["queue", "Review queue"]] : [
     ["control", "Control center"],
     ["queue", "Review queue"],
     ["publications", "Publication ops"],

@@ -352,3 +352,21 @@ test("canonical live admin console shows clear server error when R2 artifact is 
   const unauthHtml = renderAdminConsole("login", unauthSnap);
   assert.match(unauthHtml, /HTTP 401 · UNAUTHORIZED/);
 });
+
+test("admin access requires successful verification and expires on denied queue reads", async () => {
+  let denied = true;
+  const client = createAdminClient({baseUrl:adminApiBaseUrl,fetch:async () => denied
+    ? {ok:false,status:403,json:async()=>({error:{code:"FORBIDDEN",message:"Denied"}})}
+    : {ok:true,status:200,json:async()=>({items:[]})}});
+  const controller = createAdminController({client});
+  const pending = controller.signIn("DEMO");
+  assert.equal(controller.snapshot().signedIn,false);
+  assert.equal(await pending,false);
+  assert.equal(client.hasToken(),false);
+  assert.equal(await controller.approve("x","y"),false);
+  denied=false;
+  assert.equal(await controller.signIn("test-session"),true);
+  denied=true;
+  await controller.refresh();
+  assert.equal(controller.snapshot().signedIn,false);
+});
