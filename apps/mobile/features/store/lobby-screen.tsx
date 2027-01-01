@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { TBD, type Game } from '@/features/data/types'
 import type { DiscoveredAzcadeGame } from '@/features/install/apk-installer'
+import { LAUNCH_ERROR_MESSAGE } from '@/features/install/use-open-game'
 import { openGame } from '@/features/library/shared'
 import { colors, metrics, radius, spacing } from '@/theme'
 import { imageSource } from './catalog'
@@ -391,11 +392,7 @@ export function LobbyScreen({
             </Text>
           </View>
         )}
-        {launchError && (
-          <Text variant="ui.body" accessibilityRole="alert">
-            Could not open this game.
-          </Text>
-        )}
+        {launchError && <Text variant="ui.body">{LAUNCH_ERROR_MESSAGE}</Text>}
         {offline && recentlyPlayed.length > 0 && (
           <View style={styles.section}>
             <Text variant="mobileLobby.heading" accessibilityRole="header">

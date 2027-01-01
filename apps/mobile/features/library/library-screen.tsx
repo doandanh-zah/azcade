@@ -5,6 +5,7 @@ import { AccessibilityInfo, Pressable, RefreshControl, ScrollView, StyleSheet, V
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
+import { LAUNCH_ERROR_MESSAGE } from '@/features/install/use-open-game'
 import { colors, metrics, radius, spacing } from '@/theme'
 
 const tone = colors.mobileLean
@@ -52,8 +53,7 @@ export interface LibraryProps {
   updates?: LibraryItem[]
   pending?: boolean
   error?: string
-  /** Identifies the failed Open. Each new value is announced, even when the message is the same. */
-  launchError?: number
+  launchError?: boolean
   refresh?: () => void
   refreshing?: boolean
   profileInitial?: string
@@ -197,14 +197,12 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
 }
 
 const LOADING_MESSAGE = 'Loading games…'
-const LAUNCH_ERROR_MESSAGE = 'Could not open this game.'
 
-// Announces each message once when it appears, and again when `occurrence` changes.
-// The matching visible text is not a live region.
-function useAnnouncement(message?: string, occurrence?: number) {
+// Announces each message once when it appears. The matching visible text is not a live region.
+function useAnnouncement(message?: string) {
   useEffect(() => {
     if (message) AccessibilityInfo.announceForAccessibility(message)
-  }, [message, occurrence])
+  }, [message])
 }
 
 export function LibraryScreen({
@@ -227,7 +225,6 @@ export function LibraryScreen({
   goToProfile,
 }: LibraryProps) {
   useAnnouncement(pending ? LOADING_MESSAGE : error)
-  useAnnouncement(launchError ? LAUNCH_ERROR_MESSAGE : undefined, launchError)
 
   const isDevice = tab === 'device'
   const showingUpdates = !isDevice && layout === 'updates' && updates.length > 0
