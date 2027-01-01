@@ -104,7 +104,7 @@ export function createDraftWorkspace({
     }
   }
   function saveStoredPricing(gameId, pricing) {
-    if (!gameId || !storage || typeof storage.setItem !== "function") return;
+    if (!gameId || !storage || typeof storage.setItem !== "function") return false;
     try {
       storage.setItem(
         `${PRICING_STORAGE_PREFIX}${gameId}`,
@@ -115,8 +115,9 @@ export function createDraftWorkspace({
           savedAt: pricing.savedAt,
         }),
       );
+      return true;
     } catch {
-      /* Storage unavailable. */
+      return false;
     }
   }
   function initialApkUpload() {
@@ -699,6 +700,7 @@ export function createDraftWorkspace({
         state.pricing = {
           ...state.pricing,
           tier: nextTier,
+          storageError: "",
           payoutWallet: typeof payoutWallet === "string" ? payoutWallet : "",
           savedLocally: false,
         };
@@ -711,7 +713,13 @@ export function createDraftWorkspace({
         savedLocally: true,
         savedAt: new Date(now()).toISOString(),
       };
-      saveStoredPricing(state.game.id, state.pricing);
+      if (!saveStoredPricing(state.game.id, state.pricing)) {
+        state.pricing.savedLocally = false;
+        state.pricing.savedAt = null;
+        state.pricing.storageError = "Browser storage unavailable. Pricing was not saved.";
+        emit();
+        return false;
+      }
       emit();
       return true;
     },

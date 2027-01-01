@@ -6,6 +6,7 @@ import {
   artifactStatusInfo,
   hasConfirmedR2,
   canSubmitR2,
+  revisionIssues,
   revisionStorageStatus,
   hasValidPassedArtifact,
   isVerifiedLivePublication,
@@ -298,7 +299,7 @@ function renderArtworkPicker({ revision, options, readonly, busy, locked }) {
         : groups
             .map(([kind, heading]) => {
               const items = assets.filter((item) => item.kind === kind);
-              return `<p class="gw-eyebrow">${escape(heading)}</p>${
+              return `<p class="gw-eyebrow" data-art-group="${kind}">${escape(heading)}</p>${
                 items.length
                   ? `<div class="gw-asset-grid">${items
                       .map((asset) => {
@@ -623,6 +624,26 @@ export function renderGameWorkspace({
   const stateLabel =
     REVIEW_LABELS[revision.review.state] ?? revision.review.state;
 
+  const issues = revisionIssues(revision, options);
+  const needs = action => issues.some(item => item.action === action);
+  const steps = [
+    ["listing", "Listing"], ["artwork", "Media"], ["builds", "Build"], ["review", "Review"],
+  ];
+  const progress = readonly ? "" : `<nav class="gw-steps" aria-label="Draft progress">
+    ${steps.map(([action, title]) => {
+      const status = action === "review"
+        ? (issues.length ? "Incomplete" : dirty || pending || refreshRequired ? "Check save" : "Check submission")
+        : needs(action) ? "Incomplete" : "Complete";
+      return `<button type="button" data-workspace-action="${action}"${busy || locked ? " disabled" : ""}>
+        ${title}<small>${status}</small></button>`;
+    }).join("")}
+  </nav>`;
+  const fixes = !readonly && ["review", "preflight"].includes(activeView) && issues.length
+    ? `<section class="gw-fixes"><h2>Before submitting</h2>
+       ${issues.map(({field, action, label}) => `<button type="button" data-workspace-action="${action}"
+         data-fix="${field}"${busy || locked ? " disabled" : ""}>${escape(label)} →</button>`).join("")}
+       </section>` : "";
+
   const navButtons = WORKSPACE_SECTIONS.map(
     ([key, label]) =>
       `<button type="button" class="gw-nav" data-workspace-action="${key}"${key === activeNav ? ' aria-current="page"' : ""}>${escape(label)}</button>`,
@@ -700,5 +721,5 @@ export function renderGameWorkspace({
       apkUpload,
     });
 
-  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${body}</main></div>`;
+  return `<div class="gw-shell game-workspace st-light"><aside class="gw-sidebar"><button type="button" class="gw-back" data-workspace-action="back">&larr; My games</button><div class="gw-game-id">${iconHref ? `<img class="gw-game-thumb" src="${escape(iconHref)}" alt="" referrerpolicy="no-referrer">` : '<span class="gw-game-thumb-empty" aria-hidden="true"></span>'}<div><p class="gw-game-title">${escape(metadata.name || game.slug || "Untitled")}</p><p class="gw-game-sub">${escape(stateLabel)} · ${escape(revision.id)}</p></div></div><div class="gw-desktop-nav"><nav class="gw-nav-list" aria-label="Game workspace">${navButtons}</nav></div><details class="gw-mobile-nav"><summary>Game menu (${escape(NAV_MAP[activeNav] ?? "Overview")})</summary><nav class="gw-nav-list" aria-label="Game workspace mobile">${navButtons}</nav></details><div class="gw-sidebar-foot">${publishedRevision ? dot(`Live · ${publishedRevision.artifact?.versionName || publishedRevision.id}`, "success") : liveUnverified ? dot("Live status unverified", "neutral") : dot("Not published", "neutral")}</div></aside><main id="main" tabindex="-1" class="gw-main">${banner}${progress}${fixes}${body}</main></div>`;
 }

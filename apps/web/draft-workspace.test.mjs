@@ -602,3 +602,21 @@ test('real listing changes and screenshot order remain dirty after JSONB capture
  await g.model.open('game');g.model.action('artwork');g.model.action('asset:first');g.model.action('asset:first');
  await g.model.action('preflight');assert.match(g.model.render(),/data-workspace-action="submit" disabled/);await g.model.action('submit');assert.equal(g.calls.length,0);
 });
+
+test("storage failure is reported and a rejected save cannot submit or change the edit target", async () => {
+  const {api} = fixture();
+  const model = createDraftWorkspace({api,changed:()=>{},key:()=>"k",storage:{
+    getItem:()=>null,setItem:()=>{ throw Error("quota"); }
+  }});
+  await model.open("game");
+  assert.equal(model.savePricing({tier:"standard"}),false);
+  assert.equal(model.snapshot().pricing.savedLocally,false);
+  await model.action("listing");
+  const writes=[];
+  api.mutate = async kind => { writes.push(kind); throw {status:422}; };
+  await model.save({...metadata,name:"Keep my input"});
+  await model.action("submit");
+  assert.deepEqual(writes,["patch"]);
+  assert.equal(model.snapshot().revision.metadata.name,"Keep my input");
+  assert.equal(model.destination(),"/game/game/revision/listing");
+});
