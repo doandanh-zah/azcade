@@ -165,7 +165,7 @@ export async function createAdminAuth(options: {
     }
     return now
   }
-  async function stored<T>(work: () => Promise<T>): Promise<T> {
+  async function stored<T>(work: () => T | Promise<T>): Promise<T> {
     try {
       return await work()
     } catch {
@@ -292,7 +292,7 @@ export async function createAdminAuth(options: {
         result.outcome !== 'ok' || result.sessionId !== sessionId ||
         result.expiresAt < claims.exp * 1000
       ) throw new AdminAuthError('INTERNAL')
-      const admin = await stored(async () => identity(result.admin))
+      const admin = await stored(() => identity(result.admin))
       if (admin.wallet !== proof.wallet) throw new AdminAuthError('INTERNAL')
       return {
         token,
@@ -309,7 +309,7 @@ export async function createAdminAuth(options: {
         !Number.isFinite(Date.parse(active.expiresAt)) ||
         Date.parse(active.expiresAt) < c.exp * 1000
       ) deny()
-      const admin = await stored(async () => identity(active))
+      const admin = await stored(() => identity(active))
       if (capability && !admin.capabilities.includes(capability)) {
         throw new AdminAuthError('FORBIDDEN')
       }
