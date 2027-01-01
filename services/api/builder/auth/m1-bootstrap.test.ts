@@ -132,7 +132,7 @@ Deno.test('valid M1 env wires R2 (Privy), Catalog, Player Auth, and Admin Review
   const env: Record<string, string> = {
     SOLANA_CLUSTER: 'devnet',
     SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:5432/azcade',
-    BUILDER_PORTAL_ORIGIN: 'https://builder.example.invalid',
+    BUILDER_PORTAL_ORIGIN: 'https://azcade.fun',
     PRIVY_APP_ID: 'clprivytestapp12345',
     PRIVY_VERIFICATION_KEY: privyPem,
     R2_ACCOUNT_ID: '0123456789abcdef0123456789abcdef',
@@ -148,7 +148,7 @@ Deno.test('valid M1 env wires R2 (Privy), Catalog, Player Auth, and Admin Review
       'https://mainnet.helius-rpc.example.invalid/?api-key=synthetic',
     SGT_COLLECTION_MINT: '11111111111111111111111111111111',
     ADMIN_REVIEW_ENABLED: 'true',
-    ADMIN_CONSOLE_ORIGIN: 'https://admin.example.invalid',
+    ADMIN_CONSOLE_ORIGIN: 'https://azcade.fun',
     ADMIN_SESSION_SECRET: 'a'.repeat(48),
   }
 
@@ -186,6 +186,34 @@ Deno.test('valid M1 env wires R2 (Privy), Catalog, Player Auth, and Admin Review
       }),
     )
     assert(r2Foreign.status === 403)
+    for (
+      const origin of [
+        'https://azcade.zahdoan.space',
+        'https://azcade-builder.vercel.app',
+        'https://www.azcade.fun',
+        'http://azcade.fun',
+        'https://azcade.fun.attacker.invalid',
+      ]
+    ) {
+      for (
+        const path of ['/v1/builder/r2/uploads/presign', '/v1/admin/reviews']
+      ) {
+        const response = await runtime.fetch(
+          new Request('http://localhost/api' + path, {
+            method: 'OPTIONS',
+            headers: {
+              Origin: origin,
+              'Access-Control-Request-Method': 'POST',
+            },
+          }),
+        )
+        assert(
+          response.status === 403,
+          'Only the canonical web origin may preflight',
+        )
+        assert(!response.headers.has('Access-Control-Allow-Origin'))
+      }
+    }
 
     const r2Unauth = await runtime.fetch(
       new Request('http://localhost/api/v1/builder/r2/uploads/presign', {
@@ -304,7 +332,7 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   const valid = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/admin',
+      iss: 'https://azcade.fun/admin',
       aud: 'azcade-admin',
       iat: now - 10,
       exp: now + 300,
@@ -317,7 +345,7 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   const expired = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/admin',
+      iss: 'https://azcade.fun/admin',
       aud: 'azcade-admin',
       iat: now - 300,
       exp: now - 1,
@@ -329,7 +357,7 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   const wrongIss = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/',
+      iss: 'https://azcade.fun/',
       aud: 'azcade-admin',
       exp: now + 300,
     },
@@ -337,10 +365,19 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   )
   assert(await verifyAdminJwt(wrongIss, key, now) === null)
 
+  const oldIssuer = await signHs256Jwt({
+    sub: adminId,
+    iss: 'https://azcade.zahdoan.space/admin',
+    aud: 'azcade-admin',
+    iat: now - 10,
+    exp: now + 300,
+  }, secret)
+  assert(await verifyAdminJwt(oldIssuer, key, now) === null)
+
   const wrongAud = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/admin',
+      iss: 'https://azcade.fun/admin',
       aud: 'azcade-builder',
       exp: now + 300,
     },
@@ -351,7 +388,7 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   const wrongSig = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/admin',
+      iss: 'https://azcade.fun/admin',
       aud: 'azcade-admin',
       exp: now + 300,
     },
@@ -362,7 +399,7 @@ Deno.test('verifyAdminJwt validates HS256 signature, issuer, audience, and expir
   const wrongAlg = await signHs256Jwt(
     {
       sub: adminId,
-      iss: 'https://azcade.zahdoan.space/admin',
+      iss: 'https://azcade.fun/admin',
       aud: 'azcade-admin',
       exp: now + 300,
     },
@@ -421,7 +458,7 @@ Deno.test('dev-only admin demo access code authenticates matching token and reje
     AZCADE_ENV: 'dev',
     SUPABASE_DB_URL: 'postgres://user:pass@127.0.0.1:1/azcade',
     ADMIN_REVIEW_ENABLED: 'true',
-    ADMIN_CONSOLE_ORIGIN: 'https://admin.example.invalid',
+    ADMIN_CONSOLE_ORIGIN: 'https://azcade.fun',
     ADMIN_SESSION_SECRET: 'a'.repeat(48),
     ADMIN_DEMO_ACCESS_CODE: syntheticDemoCode,
     ADMIN_DEMO_IDENTITY_ID: '22222222-2222-4222-8222-222222222222',

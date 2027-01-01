@@ -26,6 +26,7 @@ class AzcadeInstallResultReceiver : BroadcastReceiver() {
                 confirmIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 try {
                     context.startActivity(confirmIntent)
+                    AzcadePackageInstallerModule.reportConfirmStage(sessionId)
                     return
                 } catch (error: Exception) {
                     AzcadePackageInstallerModule.completeSession(

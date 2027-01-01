@@ -1,7 +1,7 @@
 import { Image } from '@/components/ui/lobby-image'
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { Text } from '@/components/ui/text'
-import { colors, radius, spacing } from '@/theme'
+import { colors, metrics, radius, spacing } from '@/theme'
 import type { ImageRef } from '@/features/data/types'
 import type { GameMediaItem } from './game-detail-media'
 import type { DetailAction, RelatedGamePresentation } from './game-detail-actions'
@@ -117,29 +117,45 @@ export function ReviewCard({ review }: { review: GameReview }) {
     </View>
   )
 }
+/** Figma 3305:1413. Directly under the tagline, above the install check and the removed notice. */
+export function GameTags({ tags }: { tags?: string[] }) {
+  if (!tags?.length) return null
+  return (
+    <View style={styles.tags}>
+      {tags.map((tag) => (
+        <View key={tag} style={[styles.tag, styles.gameTag]}>
+          <Text variant="ui.caption" color={tone.text}>
+            {tag}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
 export function GameExtras({ data, installed }: { data: GamePresentation; installed: boolean }) {
   const progress = data.progress
   return (
     <>
-      {!!data.tags?.length && (
-        <View style={styles.tags}>
-          {data.tags.map((tag) => (
-            <View key={tag} style={styles.tag}>
-              <Text variant="ui.caption" color={tone.text}>
-                {tag}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
       {data.notice && (
-        <View style={styles.card}>
-          <Text variant="ui.bodyStrong" color={tone.text}>
-            {data.notice.title}
-          </Text>
-          <Text variant="ui.caption" color={tone.text}>
-            {data.notice.body}
-          </Text>
+        <View style={[styles.card, data.notice.kind === 'removed' && styles.removed]}>
+          {data.notice.kind === 'removed' && (
+            <View style={styles.noticeSlot}>
+              <Image
+                source={require('../../assets/library/removed.svg')}
+                tintColor={tone.muted}
+                contentFit="contain"
+                style={styles.noticeIcon}
+              />
+            </View>
+          )}
+          <View style={data.notice.kind === 'removed' ? styles.removedCopy : styles.noticeCopy}>
+            <Text variant="ui.bodyStrong" color={tone.text}>
+              {data.notice.title}
+            </Text>
+            <Text variant="ui.caption" color={tone.text}>
+              {data.notice.body}
+            </Text>
+          </View>
           {data.notice.kind === 'update' && <DetailLink onPress={data.notice.onUpdate}>Update</DetailLink>}
         </View>
       )}
@@ -179,7 +195,10 @@ export function GameExtras({ data, installed }: { data: GamePresentation; instal
         </View>
       )}
       {data.release && (
-        <DetailSection title="What's New" action={{ label: 'Version History', onPress: data.release.onHistory }}>
+        <DetailSection
+          title="What's New"
+          action={data.release.onHistory ? { label: 'Version History', onPress: data.release.onHistory } : undefined}
+        >
           <Text variant="mobileLobby.gameBody" color={tone.text}>
             {data.release.summary}
           </Text>
@@ -331,7 +350,14 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.mobileLobby.line,
   },
+  gameTag: { minHeight: spacing.mobileLobby.formatHeight, justifyContent: 'center' },
   card: { padding: spacing[5], borderRadius: radius.button, backgroundColor: tone.raised, gap: spacing[3] },
+  removed: { flexDirection: 'row', alignItems: 'flex-start' },
+  // Figma 3350:2383: the glyph fills 82.5% of its 18 dp slot.
+  noticeSlot: { width: metrics.icon.chip, height: metrics.icon.chip, alignItems: 'center', justifyContent: 'center' },
+  noticeIcon: { width: '82.5%', height: '82.5%' },
+  noticeCopy: { gap: spacing[3] },
+  removedCopy: { flex: 1, gap: spacing[1] },
   response: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.mobileLobby.line,

@@ -1,4 +1,5 @@
 import { cp, mkdir, readFile, readdir, writeFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { stripTypeScriptTypes } from "node:module";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -144,4 +145,20 @@ for (const file of ["icon.jpg", "key-art.jpg", "screenshot-1.jpg"]) {
 await mkdir(resolve(root, "dist/assets/games/qa-fixtures"), { recursive: true });
 for (const file of ["icon.png", "key-art.png", "screenshot-1.png"]) {
   await cp(resolve(root, "assets/games/qa-fixtures", file), resolve(root, "dist/assets/games/qa-fixtures", file));
+}
+
+// Approved SDK v2 media is content-addressed and must retain its exact bytes.
+const sdkMediaDirectory = "assets/games/sdk-target-verification/v2";
+await mkdir(resolve(root, "dist", sdkMediaDirectory), { recursive: true });
+for (const [role, sha256] of [
+  ["icon", "8078de3475909a649c6666953a3f3d1ea3d8590e18c8b0962f0aab24642f8ce7"],
+  ["key-art", "fe49148d97951031da5b3c0d9aeef90a88cb5b69ef7547c84c97667c5dd46cab"],
+  ["screenshot", "83e0f91f5fd7dee4ffa67ac757eb0da20bf55786da2ffe21778148baed4ffc72"],
+]) {
+  const file = `${role}-${sha256}.png`;
+  const bytes = await readFile(resolve(root, sdkMediaDirectory, file));
+  if (createHash("sha256").update(bytes).digest("hex") !== sha256) {
+    throw new Error(`Approved SDK v2 media hash mismatch: ${role}`);
+  }
+  await writeFile(resolve(root, "dist", sdkMediaDirectory, file), bytes);
 }

@@ -3,7 +3,7 @@ import { canonicalJSON, CATEGORY_IDS, THEME_KEYS } from './model.ts'
 import type { Revision } from './model.ts'
 
 const base = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api'
-const origin = 'https://azcade.zahdoan.space'
+const origin = 'https://azcade.fun'
 const results: { step: string; status: number }[] = []
 const receipt: {
   builderIds: string[]
@@ -219,7 +219,7 @@ async function wallet() {
       check(
         typeof message === 'string' &&
           message.startsWith(
-            'azcade.zahdoan.space wants you to sign in with your Solana account:\n',
+            'azcade.fun wants you to sign in with your Solana account:\n',
           ) && message.includes(`\nURI: ${origin}/\n`) &&
           message.includes('\nChain ID: solana:devnet\n'),
         'siws-context',
@@ -286,9 +286,10 @@ async function run() {
   }
   for (
     const rejected of [
+      'https://azcade.zahdoan.space',
       'https://azcade-builder.vercel.app',
       'https://azcade-builder-preview.vercel.app',
-      'https://azcade.zahdoan.space.attacker.invalid',
+      'https://azcade.fun.attacker.invalid',
       new URL(base).origin,
       'https://unapproved.invalid',
     ]

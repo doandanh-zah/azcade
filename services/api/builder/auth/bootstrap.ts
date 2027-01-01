@@ -17,6 +17,12 @@ import { createPlayerPostgresStore } from '../../auth/postgres.ts'
 import type { PlayerAuthHttpOptions } from '../../auth/routes.ts'
 import { createCatalogRepository } from '../../catalog/postgres.ts'
 import type { CatalogHttpOptions } from '../../catalog/routes.ts'
+import { createReleaseRepository } from '../../catalog/releases-postgres.ts'
+import type { ReleaseHttpOptions } from '../../catalog/releases.ts'
+import { createDetailsRepository } from '../../catalog/details-postgres.ts'
+import type { DetailsHttpOptions } from '../../catalog/details.ts'
+import { createDiscoveryRepository } from '../../catalog/discovery-postgres.ts'
+import type { DiscoveryHttpOptions } from '../../catalog/discovery.ts'
 import { createCheckoutRepository } from '../../checkout/postgres.ts'
 import type { CheckoutHttpOptions } from '../../checkout/routes.ts'
 import { isValidPublicKey } from '../../checkout/solana-tx.ts'
@@ -49,7 +55,7 @@ import {
 } from './postgres.ts'
 import type { BuilderHttpOptions } from './routes.ts'
 
-const ADMIN_JWT_ISSUER = 'https://azcade.zahdoan.space/admin'
+const ADMIN_JWT_ISSUER = 'https://azcade.fun/admin'
 const ADMIN_JWT_AUDIENCE = 'azcade-admin'
 const ADMIN_JWT_MAX_BYTES = 8192
 const ADMIN_JWT_CLOCK_SKEW_SEC = 30
@@ -788,6 +794,46 @@ export async function createBuilderRuntime(
     }
   }
 
+  let releaseRepo: ReturnType<typeof createReleaseRepository> | undefined
+  let releaseOptions: ReleaseHttpOptions = { enabled: false }
+  if (read('LOBBY_RELEASES_ENABLED') === 'true' && databaseUrl) {
+    try {
+      releaseRepo = createReleaseRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      releaseOptions = { enabled: true, repository: releaseRepo }
+    } catch {
+      await releaseRepo?.close().catch(() => {})
+      releaseRepo = undefined
+    }
+  }
+
+  let detailsRepo: ReturnType<typeof createDetailsRepository> | undefined
+  let detailsOptions: DetailsHttpOptions = { enabled: false }
+  if (read('LOBBY_DETAILS_ENABLED') === 'true' && databaseUrl) {
+    try {
+      detailsRepo = createDetailsRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      detailsOptions = { enabled: true, repository: detailsRepo }
+    } catch {
+      await detailsRepo?.close().catch(() => {})
+      detailsRepo = undefined
+    }
+  }
+  let discoveryRepo: ReturnType<typeof createDiscoveryRepository> | undefined
+  let discoveryOptions: DiscoveryHttpOptions = { enabled: false }
+  if (read('LOBBY_DISCOVERY_ENABLED') === 'true' && databaseUrl) {
+    try {
+      discoveryRepo = createDiscoveryRepository(databaseUrl, {
+        localTest: options.localTest,
+      })
+      discoveryOptions = { enabled: true, repository: discoveryRepo }
+    } catch {
+      await discoveryRepo?.close().catch(() => {})
+      discoveryRepo = undefined
+    }
+  }
   const app = createApp(
     environment,
     builderOptions,
@@ -799,6 +845,9 @@ export async function createBuilderRuntime(
     adminReviewOptions,
     checkoutOptions,
     sdkOptions,
+    releaseOptions,
+    detailsOptions,
+    discoveryOptions,
   )
 
   return {
@@ -836,6 +885,9 @@ export async function createBuilderRuntime(
         adminSql?.end({ timeout: 5 }),
         checkoutRepo?.close(),
         sdkRepo?.close(),
+        releaseRepo?.close(),
+        detailsRepo?.close(),
+        discoveryRepo?.close(),
       ])
     },
   }

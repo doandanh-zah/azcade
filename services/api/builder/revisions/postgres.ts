@@ -297,6 +297,13 @@ export function createRevisionRepository(
         if (receipt.canonical_body_hash !== hash) {
           throw new ModelError('CONFLICT')
         }
+        if (gameId === null && route === 'POST /v1/dev/games') {
+          const result = receipt.original_result as { game?: { id?: unknown } }
+          if (typeof result?.game?.id !== 'string') {
+            throw new RepositoryError('INTERNAL')
+          }
+          await owned(tx, actor, result.game.id)
+        }
         return {
           status: receipt.original_status,
           result: receipt.original_result as T,

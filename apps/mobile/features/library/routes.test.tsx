@@ -1,10 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, within } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
+import { useEffect } from 'react'
+import { AccessibilityInfo, StyleSheet, type ViewStyle } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
+import Home from '@/app/home'
 import Library from '@/app/library'
 import Search from '@/app/search'
+import type { CuratedDiscovery } from '@/features/data/discovery'
+import type { Publication } from '@/features/data/catalog-release'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
@@ -12,6 +17,23 @@ import { BrowseGame, SearchOtherFormat, SearchQuickSuggestions } from '@/feature
 import { colors } from '@/theme'
 import { LibraryScreen, type LibraryItem } from './library-screen'
 import { categoryIcons, deviceIcon } from './shared'
+
+const publications = vi.hoisted(() => ({
+  records: {} as Record<string, { publication: Publication; liveVersion: number }>,
+  refetch: async () => undefined,
+}))
+vi.mock('@/features/data/publication-state', () => ({
+  useGlobalPublications: () => ({
+    observations: publications.records,
+    refetch: publications.refetch,
+    refreshing: false,
+  }),
+}))
+
+const curated = vi.hoisted(() => ({ data: undefined as CuratedDiscovery | undefined }))
+vi.mock('@/features/data/discovery', () => ({
+  useCuratedDiscovery: () => ({ data: curated.data, isError: false, refetch: vi.fn() }),
+}))
 
 const HASH_A = 'a'.repeat(64)
 const HASH_B = 'b'.repeat(64)
@@ -43,6 +65,12 @@ function makeCatalogGame(id: string, name: string, category: CatalogGame['catego
 const params = vi.hoisted(() => ({ slug: '', quick: '' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('expo-image', () => ({ Image: () => null }))
+// Runs focus effects on mount. blurScreen() runs their cleanups while the screen stays mounted.
+const focusCleanups = vi.hoisted(() => new Set<() => void>())
+function blurScreen() {
+  for (const cleanup of focusCleanups) cleanup()
+  focusCleanups.clear()
+}
 vi.mock('expo-router', () => ({
   router: {
     canGoBack: vi.fn(() => false),
@@ -50,13 +78,23 @@ vi.mock('expo-router', () => ({
     push: vi.fn(({ params: next }) => Object.assign(params, next)),
     replace: vi.fn(),
   },
-  useFocusEffect: () => undefined,
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    useEffect(() => {
+      const cleanup = effect()
+      if (!cleanup) return
+      focusCleanups.add(cleanup)
+      return () => {
+        if (focusCleanups.delete(cleanup)) cleanup()
+      }
+    }, [effect]),
   useLocalSearchParams: () => params,
 }))
 
 afterEach(async () => {
   await cleanup()
   setClient(undefined)
+  publications.records = {}
+  curated.data = undefined
   params.slug = ''
   params.quick = ''
   vi.clearAllMocks()
@@ -328,6 +366,185 @@ it('shows and opens an SDK-visible game when the public catalog is empty', async
   }
 })
 
+const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+
+function announcements(message: string) {
+  return announce.mock.calls.filter(([text]) => text === message).length
+}
+
+async function renderLibrary() {
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 })),
+    }),
+  )
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Library />
+    </QueryClientProvider>,
+  )
+}
+
+it('shows and announces loading once while installed games are pending', async () => {
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockImplementation(() => new Promise(() => {}))
+  try {
+    const screen = await renderLibrary()
+    const message = screen.getByText('Loading games…')
+    expect(message.props.accessibilityLiveRegion).toBeUndefined()
+    expect(announcements('Loading games…')).toBe(1)
+    expect(screen.queryByText('No games installed yet.')).toBeNull()
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it('shows a load error apart from an empty Library and recovers with pull to refresh', async () => {
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockRejectedValue(new Error('Unavailable'))
+  try {
+    const screen = await renderLibrary()
+    const message = await screen.findByText('Could not load installed games')
+    expect(message.props.accessibilityLiveRegion).toBeUndefined()
+    expect(message.props.accessibilityRole).not.toBe('alert')
+    expect(announcements('Could not load installed games')).toBe(1)
+    expect(screen.queryByText('Loading games…')).toBeNull()
+    expect(screen.queryByText('No games installed yet.')).toBeNull()
+    query.mockResolvedValue([{ packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery' }])
+    await act(async () => {
+      screen.container.queryAll((node) => typeof node.props.onRefresh === 'function')[0].props.onRefresh()
+    })
+    expect(await screen.findByText('Local game')).toBeTruthy()
+    expect(screen.queryByText('Could not load installed games')).toBeNull()
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it.each(['returns false', 'throws'])(
+  'keeps games visible when Open %s and clears on the next Open',
+  async (failure) => {
+    const installer = getApkInstaller()
+    const query = vi
+      .spyOn(installer, 'queryAzcadeGames')
+      .mockResolvedValue([{ packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery' }])
+    const launch = vi.spyOn(installer, 'launchGame')
+    if (failure === 'throws') launch.mockRejectedValueOnce(new Error('Unavailable'))
+    else launch.mockResolvedValueOnce(false)
+    try {
+      const screen = await renderLibrary()
+      await fireEvent.press(await screen.findByRole('button', { name: 'Open' }))
+      const message = await screen.findByText('Could not open this game.')
+      expect(message.props.accessibilityLiveRegion).toBeUndefined()
+      expect(message.props.accessibilityRole).not.toBe('alert')
+      expect(announcements('Could not open this game.')).toBe(1)
+      expect(screen.getByText('Local game')).toBeTruthy()
+      // The next launch stays unresolved, so the message must clear on the press itself.
+      launch.mockImplementationOnce(() => new Promise(() => {}))
+      await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+      expect(launch).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText('Could not open this game.')).toBeNull()
+      expect(screen.getByText('Local game')).toBeTruthy()
+      expect(announcements('Could not open this game.')).toBe(1)
+    } finally {
+      query.mockRestore()
+      launch.mockRestore()
+    }
+  },
+)
+
+const OPEN_ERROR = 'Could not open this game.'
+
+// Two installed games whose Opens settle only when the test says so, in press order.
+async function renderPendingOpens() {
+  const installer = getApkInstaller()
+  const settle: ((result: boolean | Error) => void)[] = []
+  const query = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValue([
+    { packageName: 'com.azcade.first', name: 'First game', source: 'intentQuery' },
+    { packageName: 'com.azcade.second', name: 'Second game', source: 'intentQuery' },
+  ])
+  const launch = vi.spyOn(installer, 'launchGame').mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        settle.push((result) => (result instanceof Error ? reject(result) : resolve(result)))
+      }),
+  )
+  const screen = await renderLibrary()
+  await screen.findByText('First game')
+  return {
+    screen,
+    open: (index: number) => fireEvent.press(screen.getAllByRole('button', { name: 'Open' })[index]),
+    settle: (attempt: number, result: boolean | Error) => act(async () => settle[attempt](result)),
+    restore: () => {
+      query.mockRestore()
+      launch.mockRestore()
+    },
+  }
+}
+
+it.each([false, new Error('Unavailable')])('ignores a late failure of an earlier Open (%s)', async (failure) => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    await open(1)
+    await settle(1, true)
+    await settle(0, failure)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(announcements(OPEN_ERROR)).toBe(0)
+  } finally {
+    restore()
+  }
+})
+
+it('keeps the latest Open failure when an earlier Open succeeds late', async () => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    await open(1)
+    await settle(1, false)
+    await settle(0, true)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(1)
+  } finally {
+    restore()
+  }
+})
+
+it.each([false, new Error('Unavailable')])('announces two identical Open failures in a row (%s)', async (failure) => {
+  const { screen, open, restore } = await renderPendingOpens()
+  // Fails before the cleared message can render, so both updates land in one commit.
+  const launch = vi.spyOn(getApkInstaller(), 'launchGame').mockImplementation(async () => {
+    if (failure) throw failure
+    return false
+  })
+  try {
+    await open(0)
+    expect(announcements(OPEN_ERROR)).toBe(1)
+    await open(0)
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(2)
+  } finally {
+    restore()
+  }
+})
+
+it('ignores an Open failure after the Library loses focus and reports the next one', async () => {
+  const { screen, open, settle, restore } = await renderPendingOpens()
+  try {
+    await open(0)
+    blurScreen()
+    await settle(0, false)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(announcements(OPEN_ERROR)).toBe(0)
+    await open(0)
+    await settle(1, false)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(announcements(OPEN_ERROR)).toBe(1)
+  } finally {
+    restore()
+  }
+})
+
 it('retains an art and title destination when Android has no package name yet', async () => {
   const client = createApiClient({
     apiBaseUrl: DEFAULT_API_BASE,
@@ -485,4 +702,228 @@ it('recovers from a failed catalog request without a separate category request',
   expect(fetchMock).toHaveBeenCalledTimes(2)
   await fireEvent.press(screen.getByRole('button', { name: 'Back' }))
   expect(router.replace).toHaveBeenCalledWith('/categories')
+})
+
+it.each([true, false])(
+  'retains Open with a cold tombstone or absent constructor record (withdrawn=%s)',
+  async (withdrawn) => {
+    const slug = withdrawn ? 'known-slug' : 'constructor'
+    setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: vi.fn().mockResolvedValue(new Response('[]')) }))
+    if (withdrawn)
+      publications.records[slug] = {
+        liveVersion: 0,
+        publication: {
+          slug: 'known-slug',
+          gameId: '11111111-1111-4111-8111-111111111111',
+          publicationVersion: 2,
+          state: 'withdrawn',
+          changedAt: '2026-12-31T00:00:00Z',
+          release: null,
+          withdrawal: { effectiveAt: '2026-12-31T00:00:00Z', reasonCode: 'publisherWithdrawn' },
+        },
+      }
+    const installer = getApkInstaller()
+    const query = vi
+      .spyOn(installer, 'queryAzcadeGames')
+      .mockResolvedValue([
+        { gameId: slug, packageName: 'com.azcade.local', name: 'Local game', source: 'packageInstaller' },
+      ])
+    const launch = vi.spyOn(installer, 'launchGame').mockResolvedValue(true)
+    try {
+      const screen = await render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Library />
+        </QueryClientProvider>,
+      )
+      if (withdrawn) await screen.findByText('No longer on AZCADE')
+      else {
+        await screen.findByText('Local game')
+        expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+      }
+      expect(screen.queryByText(/^Updates/)).toBeNull()
+      await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+      expect(launch).toHaveBeenCalledWith('com.azcade.local')
+    } finally {
+      query.mockRestore()
+      launch.mockRestore()
+    }
+  },
+)
+
+it('renders approved collections without duplicating the generic catalog group', async () => {
+  const catalog = [makeCatalogGame('ember-run', 'Ember Run', 'action')]
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn().mockResolvedValue(new Response(JSON.stringify(catalog))),
+    }),
+  )
+  curated.data = {
+    snapshotId: 'curated',
+    asOf: '2026-12-31T00:00:00Z',
+    availability: 'available',
+    collections: [
+      {
+        id: 'picks',
+        kind: 'editorial',
+        title: 'Approved selection',
+        summary: null,
+        artwork: null,
+        gameSlugs: ['ember-run'],
+        startsAt: null,
+        endsAt: null,
+        updatedAt: null,
+      },
+    ],
+    stories: [],
+    preferenceVocabulary: { version: 1, ids: ['quick-runs', 'slow-cozy', 'puzzles', 'racing', 'tactics'] },
+  }
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Approved selection')
+  expect(screen.getAllByText('Ember Run')).toHaveLength(1)
+})
+
+type RenderedNode = ReturnType<Awaited<ReturnType<typeof render>>['getByText']>
+
+// The divider is a top border on the section that holds the heading.
+function hasDividerAbove(heading: RenderedNode) {
+  for (let node = heading.parent; node && node.props.accessibilityRole !== 'tablist'; node = node.parent) {
+    if ((StyleSheet.flatten(node.props.style) as ViewStyle | undefined)?.borderTopWidth) return true
+  }
+  return false
+}
+
+function collection(id: string, title: string, gameSlugs: string[]) {
+  return {
+    id,
+    kind: 'editorial' as const,
+    title,
+    summary: null,
+    artwork: null,
+    gameSlugs,
+    startsAt: null,
+    endsAt: null,
+    updatedAt: null,
+  }
+}
+
+async function renderDiscover(collections: ReturnType<typeof collection>[], cache = new QueryClient()) {
+  curated.data = {
+    snapshotId: 'curated',
+    asOf: '2026-12-31T00:00:00Z',
+    availability: 'available',
+    collections,
+    stories: [],
+    preferenceVocabulary: { version: 1, ids: ['quick-runs', 'slow-cozy', 'puzzles', 'racing', 'tactics'] },
+  }
+  const catalog = [
+    makeCatalogGame('ember-run', 'Ember Run', 'action'),
+    makeCatalogGame('block-bloom', 'Block Bloom', 'puzzle'),
+  ]
+  const fetchMock = vi.fn<typeof fetch>(async () => new Response(JSON.stringify(catalog)))
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  const screen = await render(
+    <QueryClientProvider client={cache}>
+      <Categories />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Browse by category')
+  return { screen, fetchMock }
+}
+
+it('divides visible Discover collections and skips a collection with no published game', async () => {
+  const { screen } = await renderDiscover([
+    collection('hidden', 'Hidden picks', ['not-published']),
+    collection('first', 'First picks', ['ember-run']),
+    collection('second', 'Second picks', ['block-bloom']),
+  ])
+  expect(screen.queryByText('Hidden picks')).toBeNull()
+  expect(hasDividerAbove(screen.getByText('First picks'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('Second picks'))).toBe(true)
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(true)
+})
+
+it('divides the Discover game list from categories when there are no collections', async () => {
+  const { screen } = await renderDiscover([])
+  expect(hasDividerAbove(screen.getByText('Ember Run'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(true)
+})
+
+it('drops the Discover category divider when a failed refresh hides the games above it', async () => {
+  const cache = new QueryClient()
+  const { screen, fetchMock } = await renderDiscover([collection('first', 'First picks', ['ember-run'])], cache)
+  fetchMock.mockImplementation(async () => new Response('{}', { status: 500 }))
+  await act(async () => {
+    await cache.refetchQueries({ queryKey: ['catalog'] })
+  })
+  await waitFor(() => expect(screen.queryByText('First picks')).toBeNull())
+  expect(hasDividerAbove(screen.getByText('Browse by category'))).toBe(false)
+})
+
+it('divides Library sections only when Recently played and More games are both visible', async () => {
+  const recent: LibraryItem = { id: 'recent', name: 'Recent game' }
+  const other: LibraryItem = { id: 'other', name: 'Other game' }
+  const props = {
+    tab: 'azcade' as const,
+    selectLayout: vi.fn(),
+    selectTab: vi.fn(),
+    goTo: vi.fn(),
+    goToProfile: vi.fn(),
+  }
+  const screen = await render(<LibraryScreen {...props} layout="grid" rows={[recent, other]} recent={[recent]} />)
+  expect(hasDividerAbove(screen.getByText('Recently played'))).toBe(false)
+  expect(hasDividerAbove(screen.getByText('More games'))).toBe(true)
+
+  await screen.rerender(<LibraryScreen {...props} layout="list" rows={[recent, other]} recent={[recent]} />)
+  expect(hasDividerAbove(screen.getByText('All games'))).toBe(false)
+  await screen.rerender(<LibraryScreen {...props} layout="grid" rows={[recent, other]} />)
+  expect(hasDividerAbove(screen.getByText('More games'))).toBe(false)
+  await screen.rerender(<LibraryScreen {...props} layout="grid" rows={[recent]} recent={[recent]} />)
+  expect(screen.queryByText('More games')).toBeNull()
+  expect(hasDividerAbove(screen.getByText('Recently played'))).toBe(false)
+})
+
+it('draws the same tab bar over the bottom inset on Lobby, Discover and Library', async () => {
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: async () => new Response('[]', { status: 200 }) }))
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockResolvedValue([])
+  const bars: unknown[] = []
+  try {
+    for (const [name, Screen] of [
+      ['Lobby', Home],
+      ['Discover', Categories],
+      ['Library', Library],
+    ] as const) {
+      const screen = await render(
+        <QueryClientProvider client={new QueryClient()}>
+          <Screen />
+        </QueryClientProvider>,
+      )
+      const tab = screen.getByRole('tab', { name, selected: true })
+      expect(screen.getAllByRole('tab', { selected: true })).toHaveLength(1)
+      // The safe area that wraps the bar paints the system inset, so its background and top line matter.
+      const surface = tab.parent?.parent
+      const [indicator] = tab.children
+      bars.push({
+        surfaceEdges: surface?.props.edges,
+        surface: StyleSheet.flatten(surface?.props.style),
+        pageEdges: surface?.parent?.props.edges,
+        indicator: typeof indicator === 'string' ? indicator : StyleSheet.flatten(indicator?.props.style),
+      })
+      await cleanup()
+    }
+  } finally {
+    query.mockRestore()
+  }
+  const [lobby, discover, library] = bars
+  expect(lobby).toMatchObject({
+    pageEdges: ['top', 'left', 'right'],
+    surfaceEdges: ['bottom'],
+    surface: { backgroundColor: colors.mobileLean.panel, borderTopColor: colors.mobileLobby.line },
+  })
+  expect(discover).toEqual(lobby)
+  expect(library).toEqual(lobby)
 })

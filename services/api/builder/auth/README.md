@@ -175,11 +175,11 @@ The entrypoint selects a versioned profile only when provider `SUPABASE_URL`
 exactly identifies `https://tcqqicjicarycfwxbpks.supabase.co`, with missing or
 explicit dev mode and devnet cluster. Explicit environment settings always win,
 including disabling auth. Production, unknown projects and unknown modes receive
-no profile defaults. The FE-approved canonical public context (#213/#215) is:
+no profile defaults. The approved canonical public context (#515/#516) is:
 
-- `BUILDER_PORTAL_ORIGIN=https://azcade.zahdoan.space`
-- `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`
-- `BUILDER_SIWS_URI=https://azcade.zahdoan.space/`
+- `BUILDER_PORTAL_ORIGIN=https://azcade.fun`
+- `BUILDER_SIWS_DOMAIN=azcade.fun`
+- `BUILDER_SIWS_URI=https://azcade.fun/`
 
 The API base stays `https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api`.
 Former API-host and preview origins are rejected. Changing the issuer
@@ -249,11 +249,11 @@ rejecting a revoked token. Verify the durable session's `revoked_at` through an
 authorized database query. Browser-wallet, artifact, SGT, Paint and payment
 acceptance are outside this smoke test.
 
-## Canonical portal migration (#215)
+## Canonical portal migration (#516)
 
-The sole canonical portal is `https://azcade.zahdoan.space`, SIWS domain
-`azcade.zahdoan.space`, URI/issuer `https://azcade.zahdoan.space/`. The former
-`https://azcade-builder.vercel.app` origin is rejected. Old-context sessions
+The sole canonical portal is `https://azcade.fun`, SIWS domain `azcade.fun`,
+URI/issuer `https://azcade.fun/`. The former `https://azcade.zahdoan.space` and
+`https://azcade-builder.vercel.app` origins are rejected. Old-context sessions
 require fresh wallet login. Existing builder IDs, games, revisions, receipts and
 ownership remain unchanged; this migration rotates no signing secret or provider
 root and grants no admin capability. Explicit settings still take precedence.
@@ -275,3 +275,13 @@ AZCADE_TEST_DATABASE_URL='postgres://localhost:56215/postgres' \
 This opt-in test drops the private builder schema and must never target a shared
 or hosted database. Native evidence does not establish hosted cutover
 acceptance.
+
+For #516, align explicit hosted `BUILDER_PORTAL_ORIGIN`, `BUILDER_SIWS_DOMAIN`
+and `BUILDER_SIWS_URI` with the new values above, plus
+`ADMIN_CONSOLE_ORIGIN=https://azcade.fun`. The Admin JWT issuer changes to
+`https://azcade.fun/admin`; old-domain Admin JWTs are rejected without rotating
+secrets or changing roles. Privy identity mapping and mobile/player context
+remain unchanged. Deploy the approved frontend first, then switch the API
+context and redirect the old browser host while retaining path and query. A
+browser redirect is not an API CORS alias. Keep old-origin API rejection and
+verify real Privy/API/upload separately. Hosted cutover is pending approval.

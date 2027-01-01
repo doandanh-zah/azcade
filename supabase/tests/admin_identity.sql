@@ -12,7 +12,7 @@ insert into azcade_builder.identities(id,wallet) values
  ('00000000-0000-4000-8000-000000000291',repeat('1',32));
 insert into azcade_builder.sessions values
  (gen_random_uuid(),'00000000-0000-4000-8000-000000000291',repeat('d',64),
- 'https://azcade.zahdoan.space/admin','azcade-admin',now(),now()+interval '1 hour',null);
+ 'https://azcade.fun/admin','azcade-admin',now(),now()+interval '1 hour',null);
 set local role service_role;
 select azcade_admin.issue_challenge(repeat('a',64),repeat('1',32),'synthetic admin proof',clock_timestamp());
 select azcade_admin.issue_challenge(repeat('b',64),repeat('2',32),'synthetic unprovisioned',clock_timestamp());
@@ -30,38 +30,38 @@ do $$ begin
  exception when check_violation then null; end;
  if azcade_admin.consume_and_create_session(repeat('a',64),repeat('1',32),'synthetic admin proof','00000000-0000-4000-8000-000000000293',repeat('a',64)) is null then raise exception 'valid login failed or failed insert consumed challenge'; end if;
  if azcade_admin.consume_and_create_session(repeat('a',64),repeat('1',32),'synthetic admin proof',gen_random_uuid(),repeat('c',64)) is not null then raise exception 'replay'; end if;
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin')->'roles' <> '["Reviewer"]'::jsonb then raise exception 'wrong roles'; end if;
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin')->'capabilities' ? 'publication:write' then raise exception 'publisher escalation'; end if;
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/','azcade-admin') is not null then raise exception 'builder issuer'; end if;
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-builder') is not null then raise exception 'builder audience'; end if;
- if azcade_admin.active_session(repeat('d',64),'https://azcade.zahdoan.space/admin','azcade-admin') is not null then raise exception 'unknown token'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin')->'roles' is distinct from '["Reviewer"]'::jsonb then raise exception 'wrong roles'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin')->'capabilities' ? 'publication:write' then raise exception 'publisher escalation'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/','azcade-admin') is not null then raise exception 'builder issuer'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-builder') is not null then raise exception 'builder audience'; end if;
+ if azcade_admin.active_session(repeat('d',64),'https://azcade.fun/admin','azcade-admin') is not null then raise exception 'unknown token'; end if;
 end $$;
 reset role;
 delete from azcade_admin.roles where admin_id='00000000-0000-4000-8000-000000000291';
 do $$ begin
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin') is not null then raise exception 'revoked role accepted'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin') is not null then raise exception 'revoked role accepted'; end if;
 end $$;
 insert into azcade_admin.roles values('00000000-0000-4000-8000-000000000291','Publisher');
 do $$ begin
- if not (azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin')->'capabilities' ? 'publication:write') then raise exception 'current publisher denied'; end if;
+ if not coalesce(azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin')->'capabilities' ? 'publication:write',false) then raise exception 'current publisher denied'; end if;
 end $$;
 update azcade_admin.identities set active=false where id='00000000-0000-4000-8000-000000000291';
 do $$ begin
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin') is not null then raise exception 'inactive accepted'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin') is not null then raise exception 'inactive accepted'; end if;
 end $$;
 update azcade_admin.identities set active=true where id='00000000-0000-4000-8000-000000000291';
 set local role service_role;
 do $$ begin
  if not azcade_admin.revoke_session(repeat('a',64)) or not azcade_admin.revoke_session(repeat('a',64)) then raise exception 'logout not idempotent'; end if;
- if azcade_admin.active_session(repeat('a',64),'https://azcade.zahdoan.space/admin','azcade-admin') is not null then raise exception 'revoked session accepted'; end if;
+ if azcade_admin.active_session(repeat('a',64),'https://azcade.fun/admin','azcade-admin') is not null then raise exception 'revoked session accepted'; end if;
 end $$;
 reset role;
-insert into azcade_admin.sessions values(gen_random_uuid(),'00000000-0000-4000-8000-000000000291',repeat('e',64),'https://azcade.zahdoan.space/admin','azcade-admin',now()-interval '2 hours',now()-interval '1 hour',null);
+insert into azcade_admin.sessions values(gen_random_uuid(),'00000000-0000-4000-8000-000000000291',repeat('e',64),'https://azcade.fun/admin','azcade-admin',now()-interval '2 hours',now()-interval '1 hour',null);
 update azcade_admin.challenges set issued_at=now()-interval '10 minutes',expires_at=now()-interval '5 minutes' where nonce=repeat('b',64);
 insert into azcade_admin.roles values('00000000-0000-4000-8000-000000000292','Reviewer');
 set local role service_role;
 do $$ begin
- if azcade_admin.active_session(repeat('e',64),'https://azcade.zahdoan.space/admin','azcade-admin') is not null then raise exception 'expired accepted'; end if;
+ if azcade_admin.active_session(repeat('e',64),'https://azcade.fun/admin','azcade-admin') is not null then raise exception 'expired accepted'; end if;
  if azcade_admin.consume_and_create_session(repeat('b',64),repeat('2',32),'synthetic unprovisioned',gen_random_uuid(),repeat('f',64)) is not null then raise exception 'expired challenge'; end if;
  begin insert into azcade_admin.roles values('00000000-0000-4000-8000-000000000291','Reviewer'); raise exception 'runtime self provision'; exception when insufficient_privilege then null; end;
  begin update azcade_admin.sessions set revoked_at=null; raise exception 'runtime unrevoked'; exception when insufficient_privilege then null; end;

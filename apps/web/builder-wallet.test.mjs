@@ -151,19 +151,20 @@ test('wrong builder identity from verification is rejected and revoked', async (
 });
 
 test('only exact custom and legacy HTTPS origins enable real auth', async () => {
-  for (const origin of [builderOrigin, 'https://azcade-builder.vercel.app']) {
+  for (const origin of [builderOrigin, 'https://azcade.zahdoan.space', 'https://azcade-builder.vercel.app']) {
     assert.equal(isBuilderOrigin(origin), true);
     const f = fixture({origin});
     await f.controller.signIn(f.wallet);
     assert.equal(f.controller.signedIn(), true);
   }
-  for (const origin of ['http://azcade.zahdoan.space', 'https://azcade.zahdoan.space/', 'https://azcade.zahdoan.space.evil.invalid', 'https://preview.vercel.app', 'https://azcade.zahdoan.space:443']) {
+  assert.equal(builderOrigin, 'https://azcade.fun');
+  for (const origin of ['http://azcade.fun', 'https://azcade.fun/', 'https://azcade.fun:443', 'https://azcade.fun.evil.invalid', 'https://www.azcade.fun', 'http://azcade.zahdoan.space', 'https://azcade.zahdoan.space/', 'https://azcade.zahdoan.space.evil.invalid', 'https://preview.vercel.app', 'https://azcade.zahdoan.space:443']) {
     assert.equal(isBuilderOrigin(origin), false);
     assert.throws(() => createBuilderWalletController({origin, fetch}), /portal context/);
   }
 });
 test('cross-origin domain and URI challenges cannot be signed on either portal', async () => {
-  for (const [origin, challengeOrigin] of [[builderOrigin, 'https://azcade-builder.vercel.app'], ['https://azcade-builder.vercel.app', builderOrigin]]) {
+  for (const [origin, challengeOrigin] of [[builderOrigin, 'https://azcade.zahdoan.space'], ['https://azcade.zahdoan.space', builderOrigin], [builderOrigin, 'https://azcade-builder.vercel.app'], ['https://azcade-builder.vercel.app', builderOrigin]]) {
     const f = fixture({origin, challengeOrigin});
     await assert.rejects(f.controller.signIn(f.wallet), /Invalid builder challenge/);
     assert.equal(f.signed, undefined);

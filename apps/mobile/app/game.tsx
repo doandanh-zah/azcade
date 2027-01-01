@@ -1,7 +1,7 @@
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Image } from '@/components/ui/lobby-image'
 import { router, useLocalSearchParams } from 'expo-router'
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Pressable, ScrollView, Share, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { IconButton } from '@/components/ui/button'
@@ -10,20 +10,43 @@ import { useSeekerWallet } from '@/components/seeker-wallet-provider'
 import { Text } from '@/components/ui/text'
 import { useSessionInvalidation, useSignedIn } from '@/features/auth/session'
 import { getClient } from '@/features/data/client'
+import { getGameProviders, type DetailMetadata } from '@/features/data/game-providers'
+import { observePublication, publicationRemoved } from '@/features/data/publication-state'
 import { TBD, type Game } from '@/features/data/types'
 import { InstallPermissionSheet } from '@/features/install/install-permission-sheet'
 import { InstallSignIn } from '@/features/install/install-sign-in'
 import { useGameInstall } from '@/features/install/use-apk-install'
+import { LAUNCH_ERROR_MESSAGE, useOpenGame } from '@/features/install/use-open-game'
 import { displayAmount } from '@/features/profile/purchase'
 import { GameMedia } from '@/features/store/game-detail-media'
 import { RelatedGameRow } from '@/features/store/game-detail-actions'
-import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
+import { DetailSection, GameExtras, GameTags, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { AppConfig } from '@/constants/app-config'
 import { colors, metrics, radius, spacing } from '@/theme'
 
+/** Figma 3308:764. Only for an installed game with an explicit catalog withdrawal. */
+const REMOVED_NOTICE = {
+  kind: 'removed',
+  title: 'No longer on AZCADE',
+  body: 'This game was removed from the catalog. Your installed copy still opens, but it will not get updates.',
+} as const
+
+/** Approved copy only. `both` has none yet, so it stays hidden. */
+const ORIENTATION_LABELS = { portrait: 'Portrait', landscape: 'Landscape' } as const
+
+/** Figma 3350:2372 order. A tag appears only for a declared value, never for null or false. */
+function playTags(metadata: DetailMetadata, orientation?: keyof typeof ORIENTATION_LABELS) {
+  const tags: string[] = []
+  if (orientation) tags.push(ORIENTATION_LABELS[orientation])
+  if (metadata.oneHandedSupported === true) tags.push('One-handed')
+  if (metadata.offlineSupported === true) tags.push('Offline play')
+  return tags
+}
+
 export default function GameScreen() {
+  const cache = useQueryClient()
   const { slug } = useLocalSearchParams<{ slug?: string }>()
   const game = useQuery({
     queryKey: ['game', slug],
@@ -31,10 +54,53 @@ export default function GameScreen() {
     enabled: typeof slug === 'string' && !!slug,
     retry: false,
   })
+  const details = useQuery({
+    queryKey: ['game-details', slug],
+    queryFn: () => getGameProviders().details(slug ?? ''),
+    enabled: !!slug,
+    retry: false,
+  })
+  const release = useQuery({
+    queryKey: ['game-release', slug],
+    queryFn: async () => observePublication(cache, await getGameProviders().release(slug ?? '')),
+    enabled: !!slug,
+    retry: false,
+  })
+  const coherent =
+    !details.data ||
+    !release.data ||
+    (details.data.gameId === release.data.gameId &&
+      (!details.data.revisionId ||
+        (release.data.state === 'live' && details.data.revisionId === release.data.release?.publishedRevisionId)))
+  // Play metadata is declared per revision, so it waits until the live release confirms that revision.
+  // A failed refetch keeps the last data: only another revision or a removal withdraws the confirmation.
+  const revisionConfirmed =
+    release.data?.state === 'live' &&
+    !!details.data?.revisionId &&
+    details.data.revisionId === release.data.release?.publishedRevisionId
+  const metadata =
+    details.data && !revisionConfirmed
+      ? { ...details.data, orientation: null, offlineSupported: null, oneHandedSupported: null }
+      : details.data
   return (
     <SafeAreaView style={styles.page}>
       {game.data ? (
-        <GameDetail key={game.data.id} game={game.data} />
+        <GameDetail
+          key={game.data.id}
+          game={game.data}
+          metadata={!coherent || (details.isError && !revisionConfirmed) ? undefined : metadata}
+          releaseNotes={
+            release.isError || release.data?.state !== 'live'
+              ? undefined
+              : (release.data.release?.releaseNotes ?? undefined)
+          }
+          removedFromCatalog={publicationRemoved(cache, slug ?? '')}
+          metadataFailed={details.isError || release.isError || !coherent}
+          retryMetadata={() => {
+            void details.refetch()
+            void release.refetch()
+          }}
+        />
       ) : (
         <View style={styles.content}>
           <BackButton />
@@ -58,14 +124,59 @@ function BackButton() {
   )
 }
 
-export function GameDetail({ game, presentation }: { game: Game; presentation?: GamePresentation }) {
-  const portrait = presentation?.layout === 'portrait'
+export function GameDetail({
+  game,
+  presentation,
+  metadata,
+  removedFromCatalog,
+  releaseNotes,
+  metadataFailed,
+  retryMetadata,
+}: {
+  game: Game
+  presentation?: GamePresentation
+  metadata?: DetailMetadata
+  removedFromCatalog?: boolean
+  releaseNotes?: string
+  metadataFailed?: boolean
+  retryMetadata?: () => void
+}) {
+  const available = metadata?.slug === game.id && metadata.availability === 'available' ? metadata : undefined
+  const orientation =
+    available?.orientation === 'portrait' || available?.orientation === 'landscape' ? available.orientation : undefined
+  const extra =
+    presentation ??
+    (releaseNotes || available
+      ? {
+          layout: orientation ?? ('landscape' as const),
+          tags: available && playTags(available, orientation),
+          about: available?.descriptionLong ?? undefined,
+          copyright: available?.copyright ?? undefined,
+          release: releaseNotes ? { summary: releaseNotes } : undefined,
+        }
+      : undefined)
+  const portrait = extra?.layout === 'portrait'
   const signedIn = useSignedIn()
   const { account } = useSeekerWallet()
   const invalidateSession = useSessionInvalidation()
   const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
+  const installBlocked = !!removedFromCatalog && !installer.installed
+  const extras: GamePresentation | undefined =
+    removedFromCatalog && installer.installed ? { layout: 'landscape', ...extra, notice: REMOVED_NOTICE } : extra
+  const blocked = useRef(installBlocked)
+  const { stage, needsSignIn, dismissPermissionGuide, dismissSignIn } = installer
+  useLayoutEffect(() => {
+    blocked.current = installBlocked
+    if (installBlocked && stage === 'permissionRequired') dismissPermissionGuide()
+    if (installBlocked && needsSignIn) dismissSignIn()
+  }, [installBlocked, stage, needsSignIn, dismissPermissionGuide, dismissSignIn])
+  const { launchError, launch, clearLaunchError } = useOpenGame()
+  const install = () => {
+    if (blocked.current) return
+    clearLaunchError()
+    void installer.install()
+  }
   const { width } = useWindowDimensions()
-  const [launchError, setLaunchError] = useState(false)
   const [shareFailed, setShareFailed] = useState(false)
   // Only live public catalog routes use the built-in APK install flow.
   const catalogApk = !presentation && game.price.kind === 'free'
@@ -99,14 +210,6 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
   const actionPending = suppliedAction ? suppliedAction.busy : pending
   const price = game.price.kind === 'free' ? 'Free' : displayAmount(game.price.amount, game.price.currency)
   const media = portrait && game.screenshots.length ? game.screenshots : [game.keyArt, ...game.screenshots]
-  async function launch() {
-    setLaunchError(false)
-    try {
-      setLaunchError(!(await installer.launch()))
-    } catch {
-      setLaunchError(true)
-    }
-  }
   return (
     <>
       <ScrollView contentContainerStyle={styles.scroll}>
@@ -139,7 +242,8 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
           <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
-          {catalogApk && !installer.installed && (
+          <GameTags tags={extras?.tags} />
+          {catalogApk && !installer.installed && !installBlocked && (
             <View style={styles.inline}>
               <View style={styles.shieldSlot}>
                 <Image
@@ -153,7 +257,16 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               </Text>
             </View>
           )}
-          {presentation && <GameExtras data={presentation} installed={installer.installed} />}
+          {extras && <GameExtras data={extras} installed={installer.installed} />}
+          {installBlocked && (
+            <Text variant="ui.caption">No longer on AZCADE. This game is unavailable to install.</Text>
+          )}
+          {metadataFailed && (
+            <View>
+              <Text variant="ui.caption">Could not load additional game information.</Text>
+              {retryMetadata && <LeanAction label="Try again" onPress={retryMetadata} />}
+            </View>
+          )}
           <View style={styles.section}>
             <Text variant="mobileLobby.heading" color={lean.text} accessibilityRole="header">
               Information
@@ -165,6 +278,9 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               value={presentation?.format ?? 'Android game'}
             />
             <Information label="Category" value={STAGE1_CATEGORY_LABELS[game.category]} />
+            {orientation && (
+              <Information label="Plays in" glyph={orientation} value={ORIENTATION_LABELS[orientation]} />
+            )}
             {catalogApk && installer.installedByLobby && (
               <Information label="Install source" glyph="shield" value="AZCADE, file checked" />
             )}
@@ -180,9 +296,9 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
               ))}
             </DetailSection>
           )}
-          {presentation?.copyright && (
-            <Text variant="ui.caption" color={lean.muted}>
-              {presentation.copyright}
+          {extra?.copyright && (
+            <Text variant="ui.caption" color={lean.muted} style={styles.copyright}>
+              {extra.copyright}
             </Text>
           )}
         </View>
@@ -195,8 +311,8 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
             </Text>
           )}
           {!suppliedAction && (installer.errorMessage || launchError) && (
-            <Text variant="ui.body" accessibilityRole="alert" color={colors.status.error}>
-              {launchError ? 'Could not open this game.' : installer.errorMessage}
+            <Text variant="ui.body" color={colors.status.error}>
+              {launchError ? LAUNCH_ERROR_MESSAGE : installer.errorMessage}
             </Text>
           )}
         </View>
@@ -204,42 +320,55 @@ export function GameDetail({ game, presentation }: { game: Game; presentation?: 
           <Text variant="ui.caption" color={lean.muted} style={styles.flexible}>
             {presentation?.footerCaption ?? (presentation?.progress ? `${presentation.progress.played} played` : price)}
           </Text>
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={suppliedAction ? visibleLabel : installer.installed ? 'Open game' : label}
-            accessibilityState={{
-              disabled: actionPending || (!!suppliedAction && !suppliedAction.onPress),
-              busy: actionPending,
-            }}
-            disabled={actionPending || (!!suppliedAction && !suppliedAction.onPress)}
-            onPress={
-              suppliedAction
-                ? suppliedAction.onPress
-                : () => void (installer.installed ? launch() : installer.install())
-            }
-            style={styles.primary}
-          >
-            <Text variant="mobileLobby.gameAction" color={lean.text}>
-              {visibleLabel}
-            </Text>
-          </Pressable>
+          {!installBlocked && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel={suppliedAction ? visibleLabel : installer.installed ? 'Open game' : label}
+              accessibilityState={{
+                disabled: actionPending || (!!suppliedAction && !suppliedAction.onPress),
+                busy: actionPending,
+              }}
+              disabled={actionPending || (!!suppliedAction && !suppliedAction.onPress)}
+              onPress={() => {
+                if (blocked.current) return
+                if (suppliedAction) suppliedAction.onPress?.()
+                else if (installer.installed) void launch(installer.launch)
+                else install()
+              }}
+              style={styles.primary}
+            >
+              <Text variant="mobileLobby.gameAction" color={lean.text}>
+                {visibleLabel}
+              </Text>
+            </Pressable>
+          )}
         </View>
       </View>
-      {installer.needsSignIn && (
+      {!installBlocked && installer.needsSignIn && (
         <InstallSignIn onClose={installer.dismissSignIn} onAuthenticated={installer.dismissSignIn} />
       )}
       <InstallPermissionSheet
-        visible={!suppliedAction && installer.stage === 'permissionRequired'}
+        visible={!installBlocked && !suppliedAction && installer.stage === 'permissionRequired'}
         gameName={game.name}
-        onOpenSettings={() => void installer.openInstallPermissionSettings()}
-        onContinue={() => void installer.install()}
+        onOpenSettings={() => {
+          if (!blocked.current) void installer.openInstallPermissionSettings()
+        }}
+        onContinue={install}
         onDismiss={installer.dismissPermissionGuide}
       />
     </>
   )
 }
 
-function Information({ label, value, glyph }: { label: string; value: string; glyph?: 'android' | 'shield' }) {
+function Information({
+  label,
+  value,
+  glyph,
+}: {
+  label: string
+  value: string
+  glyph?: 'android' | 'shield' | 'portrait' | 'landscape'
+}) {
   return (
     <View style={styles.information}>
       <Text variant="mobileLobby.gameInfo" color={lean.muted}>
@@ -247,8 +376,21 @@ function Information({ label, value, glyph }: { label: string; value: string; gl
       </Text>
       <View style={styles.inline}>
         {glyph === 'android' && (
-          <View style={styles.androidSlot}>
+          <View style={styles.glyphSlot}>
             <Image source={require('../assets/game/android-format.svg')} tintColor={lean.text} style={styles.android} />
+          </View>
+        )}
+        {(glyph === 'portrait' || glyph === 'landscape') && (
+          <View style={styles.glyphSlot}>
+            <Image
+              source={
+                glyph === 'portrait'
+                  ? require('../assets/library/phone.svg')
+                  : require('../assets/library/landscape.svg')
+              }
+              tintColor={lean.text}
+              style={metrics.gameInfo[glyph]}
+            />
           </View>
         )}
         {glyph === 'shield' && (
@@ -279,7 +421,8 @@ const styles = StyleSheet.create({
   flexible: { flexShrink: 1 },
   value: { flexShrink: 1, textAlign: 'right' },
   inline: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: metrics.iconGapTight },
-  androidSlot: { width: metrics.icon.sm, height: metrics.icon.sm, alignItems: 'center', justifyContent: 'center' },
+  copyright: { textAlign: 'center' },
+  glyphSlot: { width: metrics.icon.sm, height: metrics.icon.sm, alignItems: 'center', justifyContent: 'center' },
   android: metrics.gameInfo.android,
   shieldSlot: {
     width: metrics.gameInfo.shieldSlot,

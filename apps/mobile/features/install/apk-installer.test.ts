@@ -8,6 +8,7 @@ import Library from '@/app/library'
 import { setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
+import { publicCatalogFetch } from '@/test/public-catalog'
 import {
   AZCADE_GAME_INTENT_ACTION,
   createApkInstaller,
@@ -15,6 +16,7 @@ import {
   MAX_APK_BYTE_LENGTH,
   setApkInstaller,
   verifyApkSha256,
+  type ApkInstallerError,
   type InstallStage,
   type InstallStorage,
   type NativeApkInstaller,
@@ -100,6 +102,7 @@ afterEach(async () => {
   setClient(undefined)
   setAuthToken(null)
   routeParams.slug = 'comet-courier'
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -311,6 +314,10 @@ describe('createApkInstaller', () => {
     ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED'],
     ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR'],
     ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK'],
+    ['STATUS_FAILURE_CONFLICT', 'INSTALL_CONFLICT'],
+    ['STATUS_FAILURE_INCOMPATIBLE', 'INSTALL_INCOMPATIBLE'],
+    ['STATUS_FAILURE_BLOCKED', 'INSTALL_BLOCKED'],
+    ['STATUS_FAILURE_TIMEOUT', 'INSTALL_TIMEOUT'],
     ['STATUS_FAILURE', 'INSTALL_FAILED'],
   ])('does not mark game installed when PackageInstaller returns %s', async (status, expectedCode) => {
     const storage = createMemoryStorage()
@@ -346,6 +353,94 @@ describe('createApkInstaller', () => {
       code: expectedCode,
     })
     expect(await installer.getTrackedInstalls()).toEqual([])
+  })
+
+  describe('native install failure copy', () => {
+    const RAW = 'INSTALL_FAILED_X: /data/app/vmdl42.tmp/base.apk com.azcade.cometcourier'
+    const GENERIC = 'Could not install this game. Try again.'
+
+    /** Runs the real native wrapper, as on a device, with only the native module faked. */
+    async function installError(route: 'installApkFromUrl' | 'installApk', native: () => Promise<unknown>) {
+      const resolution = {
+        gameId: 'comet-courier',
+        publishedRevisionId: 'rev-1',
+        downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
+        sha256: APK_SHA256,
+        byteLength: APK_BYTES.byteLength,
+      }
+      const installer = createApkInstaller({
+        apiBaseUrl: API_BASE,
+        fetch: vi
+          .fn<typeof fetch>()
+          .mockResolvedValueOnce(new Response(JSON.stringify(resolution), { status: 200 }))
+          .mockResolvedValueOnce(new Response(APK_BYTES, { status: 200 })),
+        storage: createMemoryStorage(),
+        nativeInstaller: createNativeApkInstaller({
+          installApk: vi.fn(),
+          queryAzcadeGames: async () => [],
+          launchPackage: async () => false,
+          [route]: native,
+        }),
+      })
+      return installer.downloadAndInstall({ slug: 'comet-courier' }).then(
+        () => {
+          throw new Error('Expected the install to fail')
+        },
+        (error: unknown) => error as ApkInstallerError,
+      )
+    }
+
+    const statuses: [string, string, string][] = [
+      [
+        'STATUS_PENDING_USER_ACTION',
+        'INSTALL_PENDING_USER_ACTION',
+        'Confirm the Android install prompt to finish installing.',
+      ],
+      ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED', 'Install was cancelled.'],
+      ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR', 'Not enough storage to install this game.'],
+      ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK', 'This game file is not valid.'],
+      ['STATUS_FAILURE_CONFLICT', 'INSTALL_CONFLICT', 'This game conflicts with an app already on this phone.'],
+      ['STATUS_FAILURE_INCOMPATIBLE', 'INSTALL_INCOMPATIBLE', 'This game is not compatible with this phone.'],
+      ['STATUS_FAILURE_BLOCKED', 'INSTALL_BLOCKED', 'This install was blocked on this phone.'],
+      ['STATUS_FAILURE_TIMEOUT', 'INSTALL_TIMEOUT', 'The install took too long. Try again.'],
+      ['STATUS_FAILURE', 'INSTALL_FAILED', GENERIC],
+    ]
+
+    for (const route of ['installApkFromUrl', 'installApk'] as const) {
+      it.each(statuses)(`${route}: %s shows fixed copy and keeps the raw text as cause`, async (status, code, copy) => {
+        const error = await installError(route, async () => ({ status, message: RAW }))
+        expect(error).toMatchObject({ code, message: copy, cause: RAW })
+      })
+
+      it.each([
+        ['unknown', { status: 'STATUS_FAILURE_SOMETHING_NEW', message: RAW }],
+        ['missing', { message: RAW }],
+        ['non-string', { status: 4, message: RAW }],
+        ['absent payload', null],
+      ])(`${route}: %s status shows the generic sentence`, async (_name, payload) => {
+        const error = await installError(route, async () => payload)
+        expect(error).toMatchObject({ code: 'INSTALL_FAILED', message: GENERIC })
+      })
+
+      it.each([
+        ['INSTALL_FAILED', 'INSTALL_FAILED', GENERIC],
+        ['DOWNLOAD_FAILED', 'DOWNLOAD_FAILED', 'Could not download this game. Try again.'],
+        ['EUNSPECIFIED', 'INSTALL_FAILED', GENERIC],
+      ])(`${route}: native rejection %s hides the exception text`, async (nativeCode, code, copy) => {
+        const raw = Object.assign(new Error(RAW), { code: nativeCode })
+        const error = await installError(route, () => Promise.reject(raw))
+        expect(error).toMatchObject({ code, message: copy, cause: { message: RAW, cause: raw } })
+      })
+
+      it.each(['HASH_MISMATCH', 'INSTALL_PERMISSION_REQUIRED'])(
+        `${route}: native rejection %s is unchanged`,
+        async (code) => {
+          const raw = Object.assign(new Error('Fixed app message.'), { code })
+          const error = await installError(route, () => Promise.reject(raw))
+          expect(error).toMatchObject({ code, message: 'Fixed app message.', cause: raw })
+        },
+      )
+    }
   })
 
   it('opens a known Lobby-tracked non-SDK package even when scoped SDK discovery is empty', async () => {
@@ -462,6 +557,7 @@ describe('createApkInstaller', () => {
   })
 
   it('wires GameRoute and Library to show Install -> Open game after PackageInstaller STATUS_SUCCESS', async () => {
+    vi.stubGlobal('fetch', publicCatalogFetch)
     const storage = createMemoryStorage()
     const game = makeCatalogGame('comet-courier', 'Comet Courier')
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
@@ -576,6 +672,7 @@ describe('createApkInstaller', () => {
     expect(stages).toEqual(['downloading', 'installed'])
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(nativeInstallFromUrl).toHaveBeenCalledWith({
+      installId: expect.any(String),
       gameId: 'comet-courier',
       packageName: 'com.azcade.cometcourier',
       downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',
@@ -593,6 +690,7 @@ describe('createApkInstaller', () => {
   })
 
   it('shows InstallPermissionSheet when permission is missing, opens Settings, and resumes install after enabling', async () => {
+    vi.stubGlobal('fetch', publicCatalogFetch)
     const storage = createMemoryStorage()
     const game = makeCatalogGame('comet-courier', 'Comet Courier')
     let permissionGranted = false

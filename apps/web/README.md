@@ -362,3 +362,54 @@ Cloudflare Pages is the sole Web host for `apps/web` (`vercel.json` has been rem
 - **Pricing & Distribution Tiers (`game-workspace-views.mjs`, `game-workspace.mjs`, `draft-workspace.mjs`, `public-pages.mjs`, `studio.mjs`, `app.mjs`):** Updates Pricing copy to the locked Demo Day terms: `$0 upfront listing fee`, selectable `15% Standard` (`85% Dev / 15% AZCADE`) and `30% Full-Service Publishing` (`70% Dev / 30% AZCADE`) tiers, and the `0% platform fee for Season 0 Founding Developers` promo badge. Adds an optional Base58 Solana payout wallet input (`^[1-9A-HJ-NP-Za-km-z]{32,44}$`) with inline validation. Tier and wallet preferences persist locally in `sessionStorage` keyed by `gameId` (`azcade.builder.pricing.v1:<gameId>`) awaiting the Phase 2 payout endpoint, keeping the 8-field store listing revision PATCH payload unchanged.
 - **Live R2 Upload Progress & 3-Step Pipeline (`apk-upload.mjs`, `draft-workspace.mjs`, `game-workspace-views.mjs`, `game-workspace.mjs`, `workspace.css`):** Adds optional `onProgress({ loaded, total, percent })` and browser `XMLHttpRequest` progress support to `createR2ApkUpload` while keeping `fetch` default in Node tests and preserving the strict 3-header allowlist, `credentials: 'omit'`, `redirect: 'error'`, zero AZCADE auth headers, and zero auto-retry on uncertain PUTs. Renders a live progress bar (`0%..100%`, bytes uploaded / total) during `Uploading to R2...` and a 3-step `Pending Scan` -> `In Review` -> `Live` status bar in Builds and Overview (never claiming `Live` unless verified live publication matches).
 - **SDK Quickstart Panel (`game-workspace-views.mjs`, `game-workspace.mjs`, `workspace.css`, `app.mjs`):** Adds an SDK Quickstart card to `SDK & Events` with a copyable `GameID`, an honest disabled `AZCADE Unity SDK v1 (.unitypackage) - Coming with SDK v1` download slot (no invented URL), and a concise 3-line C# quickstart snippet (`AzcadeClient`, `StartRoundAsync`, `SubmitRoundAsync`) with a working `Copy snippet` button.
+
+## Domain migration to azcade.fun (#515)
+
+The target canonical web origin is `https://azcade.fun`. Public canonical,
+OpenGraph/Twitter image and waitlist QR URLs use this origin. Builder and admin
+clients recognize the exact new HTTPS origin, retaining the existing
+`https://azcade.zahdoan.space` and legacy Vercel origins during migration.
+`www.azcade.fun` must redirect to the apex before entering the app. HTTP,
+lookalikes, explicit ports and arbitrary preview origins remain rejected.
+
+Activation checklist (not established by source changes or tests):
+
+- Add the apex zone to the same Cloudflare account as `azcade-web`, preserve
+  unrelated DNS records, change Hostinger delegation to the assigned nameservers,
+  and attach the custom domain to Pages. Configure HTTPS and the www redirect.
+- Add the exact apex origin and callback URLs to the existing Privy application.
+- Backend owner (#516) must align approved builder/admin CORS, SIWS domain/URI/issuer
+  configuration and contract documentation before new-origin acceptance.
+  Keep the existing mobile/player identity context unchanged.
+- Add the exact new origin to APK R2 bucket upload CORS.
+- Verify live public routes, real Privy login, API responses and APK upload.
+  Frontend tests use controlled responses and do not establish hosted acceptance.
+
+The earlier domain sections describe the prior deployment. Keep the existing
+site available until these checks pass; do not redirect it ahead of activation.
+
+Deployment evidence on 2026-12-31: the AZCADE Cloudflare account has zone
+`azcade.fun` on Free. Hostinger confirmed delegation to
+`asa.ns.cloudflare.com` and `jonah.ns.cloudflare.com`; public resolvers confirm
+the new nameservers. The apex CNAME targets `azcade-web.pages.dev`; MX/SPF/DMARC
+records are preserved. Pages reports the apex Active with SSL enabled. HTTPS
+root, catalog and login return 200 through curl; Coccoc renders the landing page.
+The enabled www rule returns 301 to the HTTPS apex, retaining path and query.
+
+Privy allowed origins now include the exact new apex and both frontend legacy
+origins. Social OAuth providers remain disabled as before. The R2 APK bucket
+CORS now includes the new apex beside the old portal, retaining existing
+methods, headers, exposed ETag and max age. A saved policy is not real upload
+acceptance.
+
+Zah approved the coordinated merge and deployment. API v38 uses the approved
+#516 source; the four Builder/Admin web settings now use the new canonical
+context. Builder CRUD/auth/upload and Admin review preflights accept the exact
+new origin with 204. Old and lookalike origins fail closed with 403. Protected
+Builder CRUD/upload requests without a session still return 401.
+
+The current frontend production artifact still has old canonical URLs and
+treats the new origin as MOCK until this frontend PR is deployed. Real Privy
+login and APK upload acceptance remain incomplete. Keep the old domain
+available until frontend production activation, then enable the prepared
+GET/HEAD redirect while preserving path and query.

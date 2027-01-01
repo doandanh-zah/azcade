@@ -95,6 +95,419 @@ The adapter supplies the current season ID where required. Refresh season contex
 - `PaintStatus` has `{balance, earnedToday, dailyCap}`. Use the program's current UTC day and authoritative mint accounting. Show zero earned after UTC rollover until the first mint of the new day. Burning never restores allowance. Rounds and achievements share one daily cap enforced atomically onchain at mint, preserved across season changes. Read the program UTC day from the Solana clock; do not reset allowance when a season changes.
 - `PaintGrant` has `{requested, awarded, capReached, paint: PaintStatus}`. Use the server-configured request and the actual confirmed amount after clamping. A positive partial grant is success. `capReached` means no allowance remains after the operation. Only confirmed Paint from verified rounds contributes to a game's Season Pass dev pool share. Exclude all achievement Paint from both `GameSeasonStats.paint_generated` and `SeasonState.total_paint_generated`. Season Pass config stays 60% dev pool and 40% platform.
 
+## Lobby data contract addendum (#502, accepted contract with staged providers)
+
+This section records the Phase 1/2 Lobby contract accepted in #509. Deployment
+status is recorded separately below; contract acceptance does not activate a route,
+editorial selection, review policy, telemetry or achievement source. Remaining
+proposed product policies require explicit agreement before implementation.
+Decision 0011 wins over older Season/on-chain proposals. `LoginAsync` stays gated;
+`programs/azcade/` and SKU commerce remain out of scope.
+
+### Historical baseline and current implementation status
+
+Historical baseline: the 2026-12-30 audit at main `b0637a8` and dev evidence in
+#503 found only the existing catalog/download/player surfaces. There were no
+mounted release, Discovery, Details, review, activity or achievement providers at
+that baseline. It is historical evidence, not the current deployment report.
+
+| Surface | Existing behavior | Integration boundary |
+|---|---|---|
+| `GET /v1/catalog/games` and `/:slug` | Public `GameDto`, including nullable maker | Separate from the new release and optional metadata providers |
+| `POST /v1/catalog/games/:slug/downloads` | Exact current revision resolver returning `gameId,publishedRevisionId,downloadUrl,sha256,byteLength,contentType` | `gameId` here is the catalog slug; legacy descriptor fields do not establish verified APK identity |
+| `GET /v1/me` | Player identity and off-chain AZC summary | No measured playtime, progress or achievement history |
+| `GET /v1/catalog/releases`, `/v1/catalog/games/:slug/release`, `/v1/catalog/games/:slug/versions` | Live on dev API v45 after #524/#523 | Frozen release snapshots, current release and public revision history; five baseline APK identities remain unverified |
+| `GET /v1/catalog/games/:slug/details` | Live on dev API v45 after #527/#532 | Configured source currently returns `notProvided` and null metadata; no approved production curation |
+| `GET /v1/catalog/discovery` | Live on dev API v45; SQL #531 and HTTP #535 (issue #533) | No approved editorial publication; configured HTTP provider returns `notProvided`, null collections/stories and the exact v1 preference vocabulary |
+| Proposed search, review, activity and achievement routes | Not newly implemented or deployed by these changes | Existing catalog search is not the proposed metadata search; unimplemented achievements return `404 NOT_FOUND`, not an authoritative empty list |
+
+Dev verification on 2026-12-31: API v43 established release/Details behavior;
+API v45 retained those providers and activated Discovery. Release evidence: release feed returned five items across three pages; ETag
+revalidation returned 304, malformed query 400, invalid/expired snapshot 409,
+current release and version history 200. Details returned configured
+`notProvided`/null metadata with 200 and ETag 304; HEAD 200, OPTIONS 204, invalid
+query 400 and draft-game lookup 404. At v45, all 42 hosted source files byte-matched merged source `cbc35fb`.
+Discovery GET returned 200 with `availability:notProvided`, null collections and
+stories, and the exact v1 preference vocabulary; ETag revalidation returned 304,
+HEAD 200, OPTIONS 204 and unsupported query 400. Catalog, release/version and
+Details reads remained 200; draft SDK release/Details reads returned 404,
+unauthenticated `/v1/me` returned 401, and proposed catalog search and achievement
+routes returned 404. All three public provider flags were enabled; the native
+login flag remained disabled. These HTTP/source checks do not establish real-device update acceptance,
+verified baseline APK identity or approved metadata. Successful `notProvided` is
+not a load failure; errors retain their error envelope.
+
+SDK verification phase 1 in #528/#511 established a real draft game/revision
+identity only, with no artifact, publication or native registration. Deployed
+runtime defaults are minimum 5000 ms, requested 10 AZC, UTC daily cap 500 and
+hourly limit 30; corresponding override names were absent in the verified runtime
+configuration. Actual award may be zero. Rebuilt APK/source-hash verification,
+review/publication, a manual genuine-SGT round and native device acceptance remain
+pending. Candidate APK inspection is not proof that a baseline public release is
+verified. Native login remains disabled (`503` with its flag off); `LoginAsync`
+remains gated by the separate runtime and Seeker acceptance requirements.
+
+`GameDto.id` is a **catalog slug**, even when it looks like a UUID. It is not the
+stable Postgres game UUID. Preserve the current `GameDto` shape and ID semantics;
+new DTOs expose both `gameId` (stable UUID) and `slug` (catalog ID). Encode the slug
+as one path component, never infer identity by its format or derive a package
+from it. Existing transport/cache/auth errors keep their existing meaning.
+Current Chill Night maker is null. Official maker/studio attribution must come
+from approved owner metadata, not Git authors, wallet identity or a guessed studio.
+No official maker or extra media is established by this proposal.
+
+### Shared availability, snapshots and errors
+
+New optional-provider responses use `availability: "available"|"notProvided"`.
+`available` with an empty array or zero is a successful, authoritative empty result
+within the declared coverage; `notProvided` has null data and means no authoritative
+source was supplied. Nullable individual fields mean unknown/not supplied, never
+false, zero, earned, owned, free or removed. A dependency/read failure returns the
+sanitized error envelope, not `notProvided`, null, an empty list or stale success.
+Feature absent/disabled returns `503 LOBBY_DATA_NOT_CONFIGURED`; malformed input
+`400 BAD_REQUEST`; invalid Player session `401`; forbidden mutation `403`; unknown
+resource `404`; stale write/snapshot `409 CONFLICT`; rate limit `429 RATE_LIMITED`;
+DB/provider uncertainty `500 INTERNAL`. Current unimplemented routes still return
+`404 NOT_FOUND`; clients must not infer that their proposed semantics are live.
+
+All new paginated reads return `{snapshotId,asOf,items,nextCursor}` (plus fields
+specified per resource). `asOf` is ISO UTC, `nextCursor` is opaque or null. Proposed
+`limit` default 20, max 50; unsupported query keys/sort/filter values are `400`.
+Cursor binds resource, filters, sort, visibility and snapshot. Exhausted/expired
+snapshot returns `409 SNAPSHOT_EXPIRED`; restart rather than mix snapshots.
+Public snapshots use ETag and revalidation; `304` is usable only with that exact
+cached snapshot. Personalized reads and all mutations use `Cache-Control:no-store`.
+No public response contains a wallet, SGT mint, owner identity, email or device data.
+
+### Releases, updates and withdrawn catalog entries (frames 12, 14-16, 24)
+
+Proposed public `GET /v1/catalog/releases?cursor=&limit=` is a **global** release
+feed, not a query derived from installed packages. Each page has `complete` equal
+to `nextCursor === null`: a one-page snapshot is complete on its first page,
+including an authoritative empty snapshot with `items:[]` and `nextCursor:null`.
+The client has the complete snapshot only after successfully accumulating every
+page of that same snapshot through its terminal cursor; a terminal page alone
+does not establish coverage of earlier pages. Pagination is ascending stable
+`gameId`. Each item is:
+`{gameId,slug,publicationVersion,state,changedAt,release,withdrawal}`.
+`state` is `live|withdrawn|blocked`. `publicationVersion` is a monotonic positive
+safe integer, never reset/reused by republish or metadata rollback. Draft/review
+or failed replacement does not alter the existing live item. Snapshot publication,
+release-pointer switch and native registration invalidation follow one atomic
+publication transaction; serving different revision/artifact values is forbidden.
+`changedAt` is when the journal projection observes or records a publication
+change; it is not the original historical release time.
+
+A live item has `withdrawal:null` and `release`:
+`{publishedRevisionId,artifactId,apkSha256,byteLength,publishedAt,versionName,
+versionCode,packageName,signingCertificateSha256,identityVerification,releaseNotes}`.
+`publishedAt` is the authoritative atomic publication event time, or null when
+that event cannot be established. Never substitute `games.updated_at`, a generic
+approval time, snapshot observation time or `changedAt` for unknown history.
+`byteLength` is the independently measured full immutable APK length, a positive
+safe integer or null until that proof is recorded for the exact artifact. Existing
+R2 confirmation persists the declared descriptor; its pending-upload HEAD size
+check does not record full-byte length/hash verification or establish immutable
+APK identity. Legacy unverified releases therefore retain null here unless an
+independent measurement is recorded. The existing download DTO retains its
+positive descriptor value and behavior; that value alone is not stronger proof.
+`apkSha256` may still originate as the builder-declared hash; confirmation alone
+does not prove it was server-computed. `identityVerification` is
+`{status:"unverified"|"verified",verifiedAt,verificationProfileId}`. Manifest fields
+and verification fields are nullable until trusted parsing/signature verification
+of those exact bytes is recorded. Verified identity requires every identity field,
+positive safe `versionCode`, profile and timestamp, independently measured positive
+`byteLength`, and full-byte hash computation matching `apkSha256`, all bound to
+the exact immutable artifact and current verification profile. A client-declared
+length/hash or a descriptor/proof mismatch cannot satisfy verification;
+unsupported/multiple signers
+are not verified by this v1. An upload claim, R2 confirm or internal Admin approval
+alone cannot set `verified`. Do not copy native registration evidence to an unrelated
+release or seed fabricated certificates. `releaseNotes` is owner-approved plain
+text or null, bound to this revision. Actual production versionCode must be positive.
+
+Withdrawn/blocked items have `release:null`, and
+`withdrawal:{effectiveAt,reasonCode}` where public reason is
+`publisherWithdrawn|policyBlocked`. Keep durable tombstones for previously public
+game IDs; never expose private review notes. Republishing increments version and
+produces a new live item. Existing downloads/installed APKs are not deleted by a
+tombstone. This does not change signed URL lifetime or authorize silent uninstall.
+An entirely unknown/never-public game is absent, not a withdrawn tombstone.
+
+Proposed `GET /v1/catalog/games/:slug/release` returns the same item for an explicit
+user-opened detail page. A `404`, empty catalog/feed, absent item, offline cache,
+network failure or incomplete snapshot cannot establish withdrawal. FE may display
+removed-from-store only after an explicit tombstone newer than its last known
+publication version. Keep successful local installed-game opening available under
+existing local policy; do not overwrite installation evidence with server absence.
+
+Android installation inventory, package names, versions/certificates and successful
+launch history remain local. Never POST them, send a package batch, or poll per
+installed title. FE may refresh the same global feed used by all users and compare
+locally. The server cannot remotely attest the phone's actual installed version.
+Show Update only when the live release has verified identity, the installed package
+and current single certificate match, and published versionCode is strictly higher.
+Equal version means no upgrade; lower code, mismatched/unknown signer/package or
+unknown local identity is not Update. Verify the downloaded bytes/manifest and use
+Android user consent; do not auto-replace another signer or downgrade. On stale
+revision `409`, refresh the authoritative release before another explicit attempt.
+
+QA examples use a wrapper `{isTestData:true,dataset:"qa",data:<proposed response>}`.
+That wrapper belongs only to the gated QA provider, never the normal public API.
+Synthetic QA envelope (placeholders, **not a current release or verification**):
+
+```json
+{"isTestData":true,"dataset":"qa","data":{"snapshotId":"qa-snapshot","asOf":"2026-12-30T00:00:00Z","complete":true,"items":[{"gameId":"<stable UUID>","slug":"<catalog slug>","publicationVersion":2,"state":"withdrawn","changedAt":"2026-12-30T00:00:00Z","release":null,"withdrawal":{"effectiveAt":"2026-12-30T00:00:00Z","reasonCode":"publisherWithdrawn"}}],"nextCursor":null}}
+```
+
+The upgrade QA artifact pair in #503 is isolated fixture evidence only. Acceptance
+must install its first signed APK, observe the higher code with the same package
+and certificate, update through PackageInstaller, then prove local installed code
+and bytes. Do not mutate/re-sign Chill Night or publish QA as a real upgrade.
+
+### Discovery, preferences and editorial data (frames 06-08b, 18-20)
+
+Proposed public `GET /v1/catalog/discovery` returns
+`{snapshotId,asOf,availability,collections,stories,preferenceVocabulary}`.
+Collections are `{id,kind,title,summary,artwork,gameSlugs,startsAt,endsAt,updatedAt}`,
+where kind is `editorial|weekendPicks`; stories are
+`{id,studioId,title,summary,body,artwork,gameSlugs,publishedAt}`.
+Editorial `artwork` is `ImageRef|null`, where `ImageRef` is exactly
+`{kind:"url",url:string}`; no other discriminator or object shape is accepted.
+`studioId` is a public editor-managed UUID, independent of Builder, Privy, wallet
+and SGT identity. It conveys no authentication, authorization or ownership.
+`preferenceVocabulary` is exactly
+`{version:1,ids:["quick-runs","slow-cozy","puzzles","racing","tactics"]}`,
+including this ID order. Slugs reference only
+currently live catalog games from the same snapshot; filter withdrawn entries
+without inventing replacement selections. Explicit operator/editor curation is
+the source. No random/sorted catalog fallback may be labelled Weekend picks,
+trending, studio story or awards. No chart/ranking is proposed without a measured
+formula/source. No supplied editorial data is `notProvided` with collections and
+stories null; an available configured empty publication has empty arrays.
+
+Proposed `GET /v1/catalog/games/:slug/details` includes optional detail data below
+and `deliveryFormat:"androidApk"|"inApp"`, plus
+`capabilities:{orientation,offlineSupported,oneHandedSupported,sessionMinutes,
+playModes,preferenceTags}`. `deliveryFormat` describes distribution/runtime, not
+gameplay. Phase 1/2 supports only `androidApk`; `inApp` is reserved and must not be
+served or activated until a separately approved runtime contract exists. The
+current FE `BrowseFormat` maps `all` to no delivery filter, `install` to
+`deliveryFormat=androidApk`, and `inApp` to reserved `deliveryFormat=inApp`.
+While unsupported, FE hides that option and the server returns `400 BAD_REQUEST`
+for an explicit `deliveryFormat=inApp` filter, never an invented instant game.
+Orientation is `portrait|landscape|both|null`;
+booleans are `boolean|null`; sessionMinutes is `{min,max}|null` with nonnegative
+safe integers and min <= max; preferenceTags is an array of the five IDs below or
+null (empty only when reviewed and intentionally untagged); playModes is an array of
+`singlePlayer|localMultiplayer|onlineMultiplayer` or null. These are reviewed
+publisher declarations with `capabilitiesProvenance:{source:"publisherDeclaration",
+revisionId,updatedAt}` or null, not measured telemetry or independent QA guarantees.
+Zero minutes/false/empty arrays must not fill unknown metadata.
+
+The exact saved preference IDs are `quick-runs`, `slow-cozy`, `puzzles`, `racing`,
+`tactics` from `apps/mobile/features/onboarding/storage.ts`. Proposed vocabulary
+version 1 maps each ID **only** to an identical curated `preferenceTags` value;
+no name/description substring, category, session-duration or maker inference.
+An item with unknown/no tags has no asserted match. FE scores selected-tag matches
+locally, preserving editor order for ties, and can retain an unpersonalized list
+when none match. Preferences, local inventory and play history are not sent to the
+server. Category filters retain their existing category IDs; categories and taste
+tags are distinct. A later semantic mapping change requires a versioned contract.
+
+Proposed public `GET /v1/catalog/search?text=&category=&deliveryFormat=&orientation=&offline=&oneHanded=&playMode=&sort=&cursor=&limit=`
+intersects supplied explicit metadata filters. Trimmed case-insensitive text
+matches name, description and authoritative maker only, with no semantic promise.
+Unknown capability does not match a true/false capability filter. `playMode` accepts
+one of `singlePlayer|localMultiplayer|onlineMultiplayer`, independently of the
+delivery filter. `sort` accepts only `relevance|name`. Omitted sort defaults to
+`relevance` for nonempty trimmed text, otherwise `name`; explicit `relevance`
+without nonempty text is `400 BAD_REQUEST`. Relevance uses matched field priority
+name, maker, description, then normalized name and slug; name sort uses normalized
+name then slug. Unsupported delivery/play-mode/sort values are `400 BAD_REQUEST`.
+Quick links target explicit supported filters or curated collection IDs; literal
+text links remain literal text search until this new route is implemented.
+The old `/catalog/games?text=&category=` behavior remains unchanged.
+
+### Detail metadata, ratings and reviews (frames 09-13)
+
+Proposed details response is `{gameId,slug,snapshotId,asOf,availability,descriptionLong,
+trailer,supportUrl,relatedGameSlugs,awards,copyright,deliveryFormat,capabilities,capabilitiesProvenance}`.
+Trailer is `{url,posterUrl,durationSeconds}|null`, using approved HTTPS media and
+rights-recorded source; missing trailer never activates a play control. Support URL
+is approved HTTPS or null. Related games are editor-approved live slugs, not an
+inferred recommendation; awards are `{title,issuer,awardedAt,evidenceUrl}` records
+with approved evidence, or null. Copyright is owner-approved text or null. All
+text is plain text, not executable HTML; URLs have no credentials or client access
+tokens. No git author becomes maker/studio and no empty placeholder becomes an award.
+`availability:notProvided` has these optional values null; individual missing fields
+may also be null in an otherwise available response.
+
+Proposed `GET /v1/catalog/games/:slug/versions?cursor=&limit=` returns public
+historical published releases ordered by `publishedAt DESC NULLS LAST`, then
+revision ID descending, with the release object above and `isCurrent`. Return one
+latest public projection per published revision; republishing the same APK does
+not fabricate duplicate versions. `isCurrent` follows the current publication
+pointer independently of the item's position in this ordering. No draft/rejected
+artifact, private feedback, storage key or unverified value presented as verified. Historic records
+are not a source of new download grants; existing current-pointer checks remain.
+
+**Review create/update eligibility approved by the maintainer:** requires a valid
+Player session with genuine SGT and at least one valid, server-accepted terminal
+round for that game in either `confirmed` or `capReached` state. Exclude `open`
+and `rejected`; do not require `awarded > 0` or remaining daily reward capacity. This labels eligibility as `serverAcceptedRound`, never verified
+purchase or proof of independently verified gameplay. Installed-app inventory and
+client-reported playtime cannot grant eligibility. One review per `(SGT,gameId)`
+across wallet sessions; that key stays private. Reviews have no AZC, money, token,
+ranking or gameplay reward. Alternative eligibility needs explicit FE/maintainer
+agreement before implementation. Approval of this eligibility rule does not activate
+an endpoint or approve the proposed mutation budget or aggregate rarity policy.
+This eligibility gates review creation/update, not owner deletion. An authenticated
+owner may delete their own review after game withdrawal or loss of write eligibility;
+retain ownership checks and identical-retry semantics without requiring a currently
+qualifying round, available game or new reward eligibility. DELETE has no request
+body. After deletion, authenticate and match the private ownership tombstone and
+request receipt before returning an identical retry result; never expose another
+player's review existence or introduce a public owner identifier.
+
+| Proposed route | Auth and shape |
+|---|---|
+| `GET /v1/catalog/games/:slug/reviews?sort=&cursor=&limit=` | Public; `sort:newest|highest|lowest`, default newest; returns paged public approved `Review[]` and rating summary |
+| `GET /v1/me/reviews/:slug` | Player; `{eligibility:{eligible,reason,source},review}`; reason `eligible|sgtRequired|roundRequired|gameUnavailable`; source `serverAcceptedRound|null`; own review includes moderation state |
+| `PUT /v1/me/reviews/:slug` | Player; `{rating,body,displayNamePublicationConsent}`; required Idempotency-Key and If-Match (or If-None-Match:* for first create); returns `202` own pending review, ETag |
+| `DELETE /v1/me/reviews/:slug` | Player owner; Idempotency-Key + If-Match; `200 {deleted:true}` with audit retained privately; repeated identical request returns stored result |
+| `PUT /v1/builder/games/:gameId/reviews/:reviewId/reply` | Current owner Builder/Privy subject, checked against game server-side; `{body}` + idempotency/precondition; `202` pending developer reply |
+
+Review fields are `{reviewId,gameId,slug,rating,body,authorDisplayName,createdAt,
+updatedAt,developerReply}`; authorDisplayName is null unless the player explicitly
+consents to publish their server-held display name. No public actor ID, address,
+SGT, profile link or masked identity is emitted. Rating is integer 1..5; body is
+plain text <= 2000 UTF-8 bytes, empty permitted for rating-only; reply <= 2000 bytes.
+Public developer reply is `{body,updatedAt}` with no operator identity. User text
+is untrusted; escape it for display. Public summary is
+`{count,average,distribution:{one,two,three,four,five}}`; count/bin counts are safe
+integers over approved visible reviews only, average null at count 0, otherwise
+server-computed unrounded mean. FE formats the value. No seeded ratings/users.
+
+Write receipts bind subject, canonical route and request body; identical retries
+return stored outcome, conflicting idempotency reuse or failed ETag returns `409`.
+A new edit returns review to pending and hides that review/reply from public reads
+and summary until moderator approval. Moderator hide/reject/delete excludes it
+immediately, retains private history, and supplies no public rejection reason.
+Developer replies are separately moderated, one current reply per review; editing
+a reply does not change the player's rating or moderation. Deleted reviews stay
+as private tombstones and have no public text; future recreation uses the same
+private uniqueness key and a fresh public review ID. Moderation requires a separate
+provisioned admin capability; no new mutation is activated by this spec. Proposed
+write budget is 5 mutations per subject per hour across reviews/replies; reject
+excess with 429 and Retry-After. Roles/ownership are rechecked inside the write
+transaction, including idempotent reads. Create/update recheck current eligibility;
+owner DELETE and identical DELETE retries do not apply create/update eligibility,
+so withdrawal or loss of write eligibility cannot block removal. Unknown/foreign review writes are 403
+without revealing another user's private text. Public cursors freeze ordering and candidates, not authorization or moderation
+visibility: recheck current moderation before emitting each
+page and omit newly hidden rows, never resurrect hidden/deleted text from cache.
+Review page and summary ETags must bind their current moderation/visibility
+generation as well as snapshot, filters and sort. Public review reads use
+`Cache-Control:no-cache, must-revalidate`; recheck current visibility before a
+`304`, and never return `304` for a representation whose visible content changed.
+On revalidation failure, FE does not redisplay cached review text as current.
+These rules stop subsequent reads from restoring hidden text; they cannot recall
+public content already delivered or copied by a client.
+Order is selected rating direction, then createdAt and reviewId descending; newest
+uses createdAt/reviewId descending. Rating summary has its own `asOf` coverage.
+
+Synthetic empty-review example, **not current dev support**:
+
+```json
+{"isTestData":true,"dataset":"qa","data":{"snapshotId":"qa-reviews","asOf":"2026-12-30T00:00:00Z","availability":"available","items":[],"nextCursor":null,"summary":{"count":0,"average":null,"distribution":{"one":0,"two":0,"three":0,"four":0,"five":0},"asOf":"2026-12-30T00:00:00Z"}}}
+```
+
+### Profile activity and achievements (frames 21-22)
+
+Proposed Player `GET /v1/me/activity?cursor=&limit=` returns a private page of
+`{gameId,slug,lastAcceptedRoundAt,acceptedActiveDurationMs,durationCoverage,progress}`.
+`acceptedActiveDurationMs` is a nonnegative safe integer sum of SDK duration claims
+on terminal `confirmed` or `capReached` rounds, counting each sessionId once even
+after retries/replay; exclude `open` and `rejected`. Reward amount and daily cap
+do not determine duration. This is not actual OS usage or an independently measured
+playtime clock. `durationCoverage` is `{source:"acceptedSdkRounds",from,to,
+complete:false}` or null. Use null duration/coverage if no authoritative source;
+zero is permitted only with a configured, explicitly empty coverage window.
+Progress is `{ruleId,ruleVersion,current,target,updatedAt}|null` from approved
+server-side progress rules/evidence, not score-to-percent guessing. Do not collect
+package inventory, installed-app usage or local successful launch order. All data
+is bound to session SGT; non-SGT identity receives no other player's data and
+`availability:notProvided,items:null` until a separate authorized policy exists.
+
+Proposed Player `GET /v1/games/:slug/achievements?cursor=&limit=` resolves the
+catalog slug server-side and returns `{gameId,slug,snapshotId,asOf,availability,
+items,nextCursor}`. The game must be public; unknown is 404. Non-SGT returns
+`notProvided` and items null. Available items are
+`{achievementId,title,description,badge,artwork,criteriaVersion,progress,unlockState,unlockedAt,
+rarity}`. Badge/artwork are approved URL images or null. `unlockState` is exactly
+`unknown|locked|unlocked`, from the authoritative adjudicated-unlock source.
+For a known adjudicated unlock, use `unlocked` even when its source lacks an exact
+timestamp; `unlockedAt` is that source's ISO UTC timestamp or null. For `locked`
+and `unknown`, `unlockedAt` is null. Unknown/missing unlock evidence means `unknown`,
+never a guessed locked/unlocked state, and null time alone determines no state.
+Do not substitute round time, import time or current time for an absent unlock
+timestamp. Progress uses the versioned rule shape above or null.
+No fabricated unlock timestamp, progress, badge, rarity tier or placeholder artwork.
+Definitions, adjudicated unlocks and independent aggregate jobs are separate sources;
+current confirmed round alone is not proof of any achievement criterion.
+
+Rarity MUST remain null until an aggregate privacy policy is explicitly approved.
+A cohort of 20 is only an unapproved proposal, not sufficient authorization to
+expose aggregates. The window, refresh cadence, coarsening and suppression rules
+remain undecided; no exact numerator/denominator counts, ratio or inferred rarity
+tier may be emitted under this proposal. A possible future aggregate source is
+`acceptedAchievementLedger`; its schema and disclosure rules require agreement
+before activation. No raw player membership or SGT is public, and personalized
+progress remains private.
+Unlock ingestion/verification is a separate SDK/server contract; no new unlock
+mutation, reward mint, AZC grant or Phase 3 endpoint is authorized here.
+
+QA datasets must be explicitly synthetic, access-restricted dev-only fixtures,
+separate from public catalog/reviews/progress/rarity. A proposed QA fixture provider
+requires `AZCADE_ENV=dev`, a server-provisioned QA capability and a default-off flag;
+prod/unknown deployments reject it. Fixture IDs/data cannot become genuine Seeker
+verification, entitlement, popularity or earned achievements. No seed into live
+player profiles/ledger, no automatic fake provider fallback. This PR supplies
+schemas only; actual QA achievement data waits for that isolated implementation.
+The maintainer authorizes arbitrary **test** content: use visibly labelled maker
+`AZCADE QA (Test maker)` and similarly synthetic copy in that QA dataset, never as
+official Chill Night credit. Synthetic awards, reviews, duration, unlocks and
+rarity examples must retain the wrapper and cannot contribute to real aggregates.
+No random third-party trailer/music is introduced; unknown or unavailable media
+stays null. Current live Chill Night maker remains unknown until separately updated
+with explicit QA labelling or approved real attribution.
+
+Synthetic unavailable-achievement example, **not a live endpoint response**:
+
+```json
+{"isTestData":true,"dataset":"qa","data":{"gameId":"<stable UUID>","slug":"<catalog slug>","snapshotId":"qa-achievements","asOf":"2026-12-30T00:00:00Z","availability":"notProvided","items":null,"nextCursor":null}}
+```
+
+### Delivery and acceptance order
+
+1. Release/status contracts and their public read projections are accepted and
+   deployed as recorded above. QA fixture update through the user-consent Android
+   install path remains separate device acceptance, not inferred from HTTP checks.
+2. Supply owner-approved maker/detail/capability metadata and editor-curated
+   collections/stories with provenance. Public browse data must work for guests;
+   preference scoring remains local. Unknown data stays absent/null.
+3. Review create/update eligibility is approved as specified above; remaining
+   moderation/privacy policies and proposed write budget need agreement before
+   implementing review read/write/aggregate/reply routes or displaying counts.
+4. Approve activity/achievement sources, ingestion and isolated QA fixtures, then
+   implement reads. Verify known-empty, notProvided, offline/stale, unauthorized,
+   provider failure, pagination, concurrent moderation and publication tombstones.
+   Rarity remains null until its aggregate privacy policy is approved.
+5. Keep backend contract approval, deployed endpoint evidence, fixture artifacts,
+   device acceptance and real data provenance separate in every handoff. Report
+   actual endpoint HTTP statuses; never infer deployment from contract examples.
+
 ## Verified SDK operations
 
 ### Phase 2 SDK handoff, rounds anti-cheat and off-chain `$AZC` ledger (Decision 0011)
@@ -752,13 +1165,22 @@ The named azcade-dev hosted acceptance profile is an explicit development-only
 exception to manual configuration. It applies only to the pinned provider project
 URL, never production or an unknown project/mode. Explicit settings, including
 auth disabled, take precedence. Public defaults select devnet and the project
-HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.zahdoan.space`,
-`BUILDER_SIWS_URI=https://azcade.zahdoan.space/` and exact browser origin
-`https://azcade.zahdoan.space`, as requested in #213/#215. The former
-`https://azcade-builder.vercel.app`
-origin is rejected, with no allow-origin header. Changing this issuer requires
+HTTPS portal context: `BUILDER_SIWS_DOMAIN=azcade.fun`,
+`BUILDER_SIWS_URI=https://azcade.fun/` and exact browser origin
+`https://azcade.fun`, as requested in #515/#516. The former
+`https://azcade.zahdoan.space` and `https://azcade-builder.vercel.app`
+origins are rejected, with no allow-origin header. Changing this issuer requires
 fresh wallet login: old-context tokens fail even with the unchanged signing key.
 Builder IDs and existing game, revision and receipt ownership are preserved.
+Privy subjects and audience remain unchanged; the same verified Privy user maps
+to the same builder identity after signing in on the new origin. Mobile/player
+SIWS contexts, signing secrets and session records are unchanged. The web API
+base URL is unchanged. Explicit runtime overrides must be aligned with these
+canonical values during cutover; source defaults never override an explicit
+old or malformed setting. Deploy the approved frontend first, then switch the
+backend configuration and deploy its approved source, then redirect the old browser host to the HTTPS apex while preserving path and
+query. No parallel backend CORS origin or wildcard is introduced. Recording
+this contract does not establish hosted login or upload acceptance.
 Database credentials remain provider environment values.
 A missing independent builder key may be derived with HKDF-SHA256 from a verified
 private provider secret environment value, with project/builder-purpose separation.
@@ -842,6 +1264,40 @@ Builder wallet sessions retain their session-row and revocation checks. Player
 and admin tokens are not Builder credentials. These routes require a configured
 Builder verifier, repository and HTTPS portal origin, including in Privy-only
 configurations; disabled or unavailable configuration remains fail-closed.
+
+#### One-time SDK verification draft owner migration (#550)
+
+Zah explicitly approved the development-only exception in
+[Decision 0012](decisions/0012-sdk-verification-owner-migration.md).
+Only game `ec87f9d6-18af-4d77-acca-3750620eb903`, slug
+`sdk-target-verification`, and pristine draft
+`cde8dd7d-0a30-4461-ac50-ffb8d5b0b970` may move from the original Privy
+identity to the maintainer-confirmed, freshly SIWS-authenticated Builder wallet.
+There is no HTTP ownership transfer, account linking or recovery endpoint.
+The independently reviewed operator transaction pins the private source/target,
+current session, approval/readback evidence and exact APK v2 hash. It requires
+the expected empty version-1 draft, no artifact, submission, publication,
+SDK round/handoff or native registration; otherwise it stops without repair.
+
+The procedure locks the target session before the game, keeps the identity
+trigger enabled, and uses a transaction-local exception for only this exact
+old/new owner transition. The original guard definition is restored and checked
+before commit. Failure rolls back both DDL and data. Game/revision IDs, slug,
+APK and historical records remain unchanged. Revision version becomes 2, so the
+old ETag cannot authorize a mutation. Existing media approvals remain owned by
+the old identity; exactly three separately audited target-owner approvals are
+created for the reviewed v2 canonical URLs. An identical operator retry returns
+the original receipt and asset IDs without another version increment or write,
+including after later ordinary draft/publication progress. Changed input fails.
+
+Every Builder read/mutation still checks current game ownership. Replaying a
+`POST /v1/dev/games` receipt also rechecks the returned game's current owner,
+returning `403 FORBIDDEN` to the former owner rather than its cached snapshot.
+No identity or session is forged, repurposed, linked or transferred. Upload,
+metadata, submit and Admin publication continue through existing authenticated
+routes only after genuine new-owner reads succeed. This operation neither
+uploads/publishes the APK nor provisions native login. `LoginAsync` remains
+unavailable and `SDK_NATIVE_LOGIN_ENABLED=false`.
 
 `POST /v1/dev/games` accepts only `{name}` and creates metadata
 `{name: normalizedName, description:"", maker:null, category:null, themeKey:null,
@@ -987,10 +1443,13 @@ platform-switch mutation, SDK verification or season operation is added here.
 
 #### Independent admin authentication and capabilities
 
-Canonical dev browser origin is exactly `https://azcade.zahdoan.space`, domain
-`azcade.zahdoan.space`, admin URI and JWT issuer
-`https://azcade.zahdoan.space/admin`, audience `azcade-admin`, fixed SIWS chain
-context `solana:devnet`. These values are server-selected; no redirects or
+Canonical dev browser origin is exactly `https://azcade.fun`, domain
+`azcade.fun`, admin URI and JWT issuer
+`https://azcade.fun/admin`, audience `azcade-admin`, fixed SIWS chain
+context `solana:devnet`. The former `https://azcade.zahdoan.space` browser
+origin and `/admin` issuer are rejected after the #516 cutover; existing
+admin JWTs require fresh authentication, without rotating the signing key or
+changing current identity/role records. These values are server-selected; no redirects or
 caller-selected origin, URI, environment, roles or audience. The admin URI is
 an identity namespace, not a requirement to change the FE hash router. SIWS
 statement is exactly `Sign in to AZCADE Admin. This does not authorize distribution.`
@@ -1690,3 +2149,48 @@ bound-artifact stability, unchanged previous live revision and Admin authorizati
 Actual approved serving artwork, a valid Admin session and hardware download/hash/
 install acceptance remain independent prerequisites. This proposal supplies none
 of those operational records and does not mark end-to-end delivery complete.
+### One published SDK-v2 custody exception (#553)
+
+Decision 0013 authorizes a separate, database-owner-only azcade-dev operator
+transaction for game `ec87f9d6-18af-4d77-acca-3750620eb903`, its approved current
+revision `cde8dd7d-0a30-4461-ac50-ffb8d5b0b970` at version 5 and confirmed R2
+artifact `50f9b30a-8191-47b3-8617-eb15dafb88b3`. Issue #550 remains pristine-only
+and must reject this published state. This adds no HTTP route, generic transfer
+or automatic Privy/wallet linking. The maintainer-selected target needs actual
+canonical Builder SIWS and independently pinned current session proof.
+
+The reviewed exact-input transaction changes only game and same-artifact
+`owner_id`, increments the private revision version once to 6, creates three
+separate target-owner approvals for the already approved v2 image URLs and
+appends one custody audit/idempotency receipt. Original uploader, approval,
+review and request history remain unchanged. The confirmed descriptor's owner
+means its current custodian only through this explicit exception. IDs, object
+key, bytes/hash/status/confirmation time, frozen metadata/submission/review state,
+game `updated_at`, live pointer and all public projection/journal/native source
+remain unchanged. No upload, replacement publication, identity-proof admission
+or native registration occurs. Both existing guards stay enabled; exact
+transaction-local exceptions are restored with identical definitions/owners/ACLs
+before commit, and any assertion failure rolls back DDL plus data together.
+
+Require the exact one-revision/one-artifact publication, no other draft/upload,
+no checkout quote/receipt, no price/payout wallet and no game SDK handoff, round,
+ledger or native registration. Preserve the actual native epoch/audit baseline.
+Any drift stops execution. Lock the genuine session before game writers, then
+revision/artifact and registry state. Recheck validity after lock waits and
+before completion. Descriptor accounting moves exactly 25,880,830 bytes between
+custodians with global descriptor totals and status counts preserved. These
+are metadata counters, not measured bucket usage. Active R2 currently has a
+per-APK bound, without an aggregate per-owner/global admission policy; do not
+invent one or borrow frozen SSD-intake caps. No capacity or aggregate-quota
+compliance is claimed by custody transfer.
+
+A stored identical operator packet is read-only on retry, including after later
+normal draft activity; changed input fails. Existing old-owner authorization
+checks still apply to reads, mutations, R2 binding and receipt replay. A missing
+owner-filtered R2 row follows its existing null/404 behavior, not an invented
+403 mapping. Code review, isolated tests and separately reviewed private
+input/runner hashes precede exact-hash execution GO. Live evidence must prove
+target-wallet access to the same confirmed binding and unchanged public
+catalog/release/versions/Details and download bytes. Real old-owner HTTP tests
+require a genuine session; otherwise report NOT RUN separately from isolated
+repository denial tests. `LoginAsync` remains unavailable and native login OFF.

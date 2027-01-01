@@ -1,8 +1,9 @@
 import { createBuilderClient } from './builder-client.mjs';
 
-export const builderOrigin = 'https://azcade.zahdoan.space';
+export const builderOrigin = 'https://azcade.fun';
+const previousBuilderOrigin = 'https://azcade.zahdoan.space';
 const legacyBuilderOrigin = 'https://azcade-builder.vercel.app';
-export const isBuilderOrigin = origin => origin === builderOrigin || origin === legacyBuilderOrigin;
+export const isBuilderOrigin = origin => origin === builderOrigin || origin === previousBuilderOrigin || origin === legacyBuilderOrigin;
 export const PRIVY_APP_ID = 'cmxu4163r002u0hjo296jixkf';
 export const BUILDER_SESSION_KEY = 'azcade.builder.session.v1';
 const api = 'https://tcqqicjicarycfwxbpks.supabase.co/functions/v1/api';

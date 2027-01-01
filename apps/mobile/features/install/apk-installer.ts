@@ -202,22 +202,55 @@ function parseTrackedRecord(value: unknown): TrackedInstalledGame | null {
   return record
 }
 
-function mapPackageInstallerFailure(event: PackageInstallerCallbackEvent): ApkInstallerError {
-  switch (event.status) {
+// Player copy for native install failures. Android documents EXTRA_STATUS_MESSAGE as raw debugging detail,
+// so native text only travels in `cause`. Each status covers several causes, so a sentence must not guess one.
+const INSTALL_FAILED_MESSAGE = 'Could not install this game. Try again.'
+const NATIVE_FAILURE_MESSAGES: Partial<Record<ApkInstallerErrorCode, string>> = {
+  DOWNLOAD_FAILED: 'Could not download this game. Try again.',
+  INSTALL_PENDING_USER_ACTION: 'Confirm the Android install prompt to finish installing.',
+  INSTALL_ABORTED: 'Install was cancelled.',
+  INSTALL_STORAGE_ERROR: 'Not enough storage to install this game.',
+  INSTALL_INVALID_APK: 'This game file is not valid.',
+  INSTALL_CONFLICT: 'This game conflicts with an app already on this phone.',
+  INSTALL_INCOMPATIBLE: 'This game is not compatible with this phone.',
+  INSTALL_BLOCKED: 'This install was blocked on this phone.',
+  INSTALL_TIMEOUT: 'The install took too long. Try again.',
+  INSTALL_FAILED: INSTALL_FAILED_MESSAGE,
+}
+
+function installStatusCode(status: PackageInstallerStatus): ApkInstallerErrorCode {
+  switch (status) {
     case 'STATUS_PENDING_USER_ACTION':
-      return new ApkInstallerError(
-        'INSTALL_PENDING_USER_ACTION',
-        event.message ?? 'Confirm the Android install prompt to finish installing.',
-      )
+      return 'INSTALL_PENDING_USER_ACTION'
     case 'STATUS_FAILURE_ABORTED':
-      return new ApkInstallerError('INSTALL_ABORTED', event.message ?? 'Install was cancelled.')
+      return 'INSTALL_ABORTED'
     case 'STATUS_FAILURE_STORAGE':
-      return new ApkInstallerError('INSTALL_STORAGE_ERROR', event.message ?? 'Not enough storage to install this APK.')
+      return 'INSTALL_STORAGE_ERROR'
     case 'STATUS_FAILURE_INVALID':
-      return new ApkInstallerError('INSTALL_INVALID_APK', event.message ?? 'The APK package is invalid.')
+      return 'INSTALL_INVALID_APK'
+    case 'STATUS_FAILURE_CONFLICT':
+      return 'INSTALL_CONFLICT'
+    case 'STATUS_FAILURE_INCOMPATIBLE':
+      return 'INSTALL_INCOMPATIBLE'
+    case 'STATUS_FAILURE_BLOCKED':
+      return 'INSTALL_BLOCKED'
+    case 'STATUS_FAILURE_TIMEOUT':
+      return 'INSTALL_TIMEOUT'
     default:
-      return new ApkInstallerError('INSTALL_FAILED', event.message ?? 'Android could not install this APK.')
+      return 'INSTALL_FAILED'
   }
+}
+
+function mapPackageInstallerFailure(event: PackageInstallerCallbackEvent): ApkInstallerError {
+  const code = installStatusCode(event.status)
+  return new ApkInstallerError(code, NATIVE_FAILURE_MESSAGES[code] ?? INSTALL_FAILED_MESSAGE, event.message)
+}
+
+/** Native rejections can carry exception text. Codes without an entry keep their existing fixed message. */
+function rethrowNativeRejection(error: unknown): never {
+  const message = isApkInstallerError(error) ? NATIVE_FAILURE_MESSAGES[error.code] : undefined
+  if (isApkInstallerError(error) && message) throw new ApkInstallerError(error.code, message, error)
+  throw error
 }
 
 export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstaller {
@@ -345,13 +378,16 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
 
       let callback: PackageInstallerCallbackEvent
       if (typeof nativeInstaller.installApkFromUrl === 'function') {
-        callback = await nativeInstaller.installApkFromUrl({
-          gameId: input.slug,
-          packageName: input.packageName,
-          downloadUrl: resolution.downloadUrl,
-          sha256: resolution.sha256,
-          byteLength: resolution.byteLength,
-        })
+        callback = await nativeInstaller
+          .installApkFromUrl({
+            gameId: input.slug,
+            packageName: input.packageName,
+            downloadUrl: resolution.downloadUrl,
+            sha256: resolution.sha256,
+            byteLength: resolution.byteLength,
+            onStage: (stage) => notify(stage === 'verify' ? 'verifying' : 'installing'),
+          })
+          .catch(rethrowNativeRejection)
       } else {
         let response: Response
         try {
@@ -378,13 +414,15 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
         await verifyApkSha256(bytes, resolution.sha256, resolution.byteLength, hasher)
 
         notify('installing')
-        callback = await nativeInstaller.installApk({
-          gameId: input.slug,
-          packageName: input.packageName,
-          bytes,
-          sha256: resolution.sha256,
-          byteLength: resolution.byteLength,
-        })
+        callback = await nativeInstaller
+          .installApk({
+            gameId: input.slug,
+            packageName: input.packageName,
+            bytes,
+            sha256: resolution.sha256,
+            byteLength: resolution.byteLength,
+          })
+          .catch(rethrowNativeRejection)
       }
 
       if (callback.status !== 'STATUS_SUCCESS') {
@@ -411,7 +449,7 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
       }
       notify('error')
       if (isApkInstallerError(error)) throw error
-      throw new ApkInstallerError('INSTALL_FAILED', 'Could not install APK.', error)
+      throw new ApkInstallerError('INSTALL_FAILED', INSTALL_FAILED_MESSAGE, error)
     } finally {
       installsInFlight--
       notifyInstallChanges()

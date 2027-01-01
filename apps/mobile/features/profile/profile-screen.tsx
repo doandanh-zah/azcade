@@ -3,6 +3,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { colors, metrics, radius, spacing } from '@/theme'
+import { ProfileChip } from './profile-chip'
 
 const tone = colors.mobileLean
 const tokens = colors.mobileLobby
@@ -33,6 +34,7 @@ export interface ProfilePresentation {
 interface ProfileProps {
   name?: string
   wallet?: string
+  /** Undefined while the SGT check is unknown, so neither status shows. */
   verified?: boolean
   presentation?: ProfilePresentation
   done: () => void
@@ -95,16 +97,13 @@ export function ProfileScreen({ name, wallet, verified, presentation, done, chil
               </Text>
             )}
             <View style={styles.chips}>
-              <Text
-                variant="ui.caption"
-                color={verified ? colors.status.success : tokens.profileHint}
-                style={verified && styles.verified}
-              >
-                {verified ? 'Seeker verified' : 'Seeker not verified'}
-              </Text>
-              <Text variant="ui.caption" color={tokens.profileHint} style={styles.private}>
-                Only you can see this
-              </Text>
+              {verified === true && <ProfileChip kind="verified" label="Seeker verified" />}
+              {verified === false && (
+                <Text variant="ui.caption" color={tokens.profileHint}>
+                  Seeker not verified
+                </Text>
+              )}
+              <ProfileChip kind="private" label="Only you can see this" />
             </View>
           </View>
         )}
@@ -238,8 +237,6 @@ export const styles = StyleSheet.create({
   },
   center: { textAlign: 'center' },
   chips: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: spacing[2] },
-  private: { backgroundColor: tokens.profileGuestButton, paddingHorizontal: spacing[3], borderRadius: radius.full },
-  verified: { backgroundColor: tokens.profileVerifiedPanel, paddingHorizontal: spacing[3], borderRadius: radius.full },
   stats: {
     flexDirection: 'row',
     borderRadius: radius.mobileLobby.profilePanel,

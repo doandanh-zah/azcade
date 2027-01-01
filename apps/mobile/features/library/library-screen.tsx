@@ -5,6 +5,7 @@ import { AccessibilityInfo, Pressable, RefreshControl, ScrollView, StyleSheet, V
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { Icon } from '@/components/ui/icon'
 import { Text } from '@/components/ui/text'
+import { LAUNCH_ERROR_MESSAGE } from '@/features/install/use-open-game'
 import { colors, metrics, radius, spacing } from '@/theme'
 
 const tone = colors.mobileLean
@@ -195,6 +196,15 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
   )
 }
 
+const LOADING_MESSAGE = 'Loading games…'
+
+// Announces each message once when it appears. The matching visible text is not a live region.
+function useAnnouncement(message?: string) {
+  useEffect(() => {
+    if (message) AccessibilityInfo.announceForAccessibility(message)
+  }, [message])
+}
+
 export function LibraryScreen({
   tab,
   deviceAvailable = true,
@@ -214,10 +224,7 @@ export function LibraryScreen({
   goTo,
   goToProfile,
 }: LibraryProps) {
-  useEffect(() => {
-    if (launchError) AccessibilityInfo.announceForAccessibility('Could not open this game.')
-    else if (error) AccessibilityInfo.announceForAccessibility(error)
-  }, [launchError, error])
+  useAnnouncement(pending ? LOADING_MESSAGE : error)
 
   const isDevice = tab === 'device'
   const showingUpdates = !isDevice && layout === 'updates' && updates.length > 0
@@ -226,6 +233,7 @@ export function LibraryScreen({
   const hasUpdates = !isDevice && updates.length > 0
   const list = layout === 'list'
   const onlyRecent = !list && recent.length > 0 && !more.length
+  const showsRecent = !list && !onlyRecent && recent.length > 0
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.page}>
       <ScrollView
@@ -294,7 +302,11 @@ export function LibraryScreen({
             <Glyph name="next" />
           </Pressable>
         )}
-        {pending || error ? null : showingUpdates ? (
+        {pending || error ? (
+          <Text variant="ui.body" color={pending ? tone.muted : tone.text}>
+            {pending ? LOADING_MESSAGE : error}
+          </Text>
+        ) : showingUpdates ? (
           <View style={styles.stack}>
             <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
               Updates
@@ -345,7 +357,7 @@ export function LibraryScreen({
           </View>
         ) : (
           <>
-            {!list && !onlyRecent && recent.length > 0 && (
+            {showsRecent && (
               <View style={styles.stack}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
                   Recently played
@@ -355,7 +367,7 @@ export function LibraryScreen({
                 ))}
               </View>
             )}
-            <View style={styles.stack}>
+            <View style={[styles.stack, showsRecent && styles.sectionSplit]}>
               <View style={styles.header}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
                   {list ? 'All games' : onlyRecent ? 'Recently played' : 'More games'}
@@ -379,6 +391,12 @@ export function LibraryScreen({
           </>
         )}
       </ScrollView>
+      {/* Outside the scroll area, so a failed Open is visible from any row. */}
+      {launchError && (
+        <Text variant="ui.body" color={tone.text} style={styles.launchError}>
+          {LAUNCH_ERROR_MESSAGE}
+        </Text>
+      )}
       <SafeAreaView edges={['bottom']} style={styles.navSurface}>
         <View accessibilityRole="tablist" style={styles.tabs}>
           {tabs.map((entry) => {
@@ -417,8 +435,16 @@ export function LibraryScreen({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tone.background },
   content: { paddingHorizontal: spacing[6], paddingTop: size.headerOffset, paddingBottom: spacing[7], gap: spacing[5] },
+  launchError: { paddingHorizontal: spacing[6], paddingVertical: spacing[3] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[4] },
   stack: { gap: spacing[3] },
+  // With the content gap, this leaves spacing[7] above the line (Figma 3305:3130).
+  sectionSplit: {
+    marginTop: spacing[3],
+    paddingTop: spacing[6],
+    borderTopWidth: metrics.borderWidth,
+    borderTopColor: lobby.line,
+  },
   copy: { flex: 1, minWidth: spacing[0], gap: spacing[1], alignItems: 'flex-start' },
   profile: {
     width: size.profile,
@@ -515,6 +541,8 @@ const styles = StyleSheet.create({
     top: spacing[0],
     width: size.navIndicator,
     height: size.navBar,
+    borderBottomLeftRadius: size.navBar,
+    borderBottomRightRadius: size.navBar,
     backgroundColor: tone.accent,
   },
   badge: {

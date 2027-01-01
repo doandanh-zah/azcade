@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState, DeviceEventEmitter } from 'react-native'
+import { AccessibilityInfo, AppState, DeviceEventEmitter } from 'react-native'
 import { getAuthSessionId, getAuthToken } from '@/features/data/auth-token'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
@@ -66,6 +66,7 @@ export function useInstalledAzcadeGames() {
   })
 }
 
+/** Each failure is announced here once, so the visible `errorMessage` must not be an alert or a live region. */
 export function useGameInstall(
   game: Game,
   signedIn: boolean,
@@ -102,6 +103,11 @@ export function useGameInstall(
     const sessionId = getAuthSessionId()
     const token = getAuthToken()
     const wallet = walletRef.current
+    function fail(message: string) {
+      setStage('error')
+      setErrorMessage(message)
+      AccessibilityInfo.announceForAccessibility(message)
+    }
     function requestSignIn() {
       setStage('idle')
       setNeedsSignIn(true)
@@ -121,8 +127,7 @@ export function useGameInstall(
       const player = await getClient().getPlayer()
       if (!mounted.current) return
       if (!sameSession() || wallet !== walletRef.current) {
-        setStage('error')
-        setErrorMessage('Could not install this game. Try again.')
+        fail('Could not install this game. Try again.')
         return
       }
       if (wallet && player.wallet !== wallet) {
@@ -147,8 +152,7 @@ export function useGameInstall(
     } catch (error) {
       if (!mounted.current) return
       if (!sameSession() || wallet !== walletRef.current) {
-        setStage('error')
-        setErrorMessage('Could not install this game. Try again.')
+        fail('Could not install this game. Try again.')
         return
       }
       if (isClientError(error) && (error.code === 'UNAUTHORIZED' || error.code === 'FORBIDDEN')) {
@@ -161,8 +165,7 @@ export function useGameInstall(
         setErrorMessage(null)
         return
       }
-      setStage('error')
-      setErrorMessage(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
+      fail(isApkInstallerError(error) ? error.message : 'Could not install this game. Try again.')
     } finally {
       inFlight.current = false
       if (mounted.current) setCheckingSession(false)

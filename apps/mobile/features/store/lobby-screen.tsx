@@ -5,6 +5,7 @@ import { SafeAreaView } from 'react-native-safe-area-context'
 import { Text } from '@/components/ui/text'
 import { TBD, type Game } from '@/features/data/types'
 import type { DiscoveredAzcadeGame } from '@/features/install/apk-installer'
+import { LAUNCH_ERROR_MESSAGE } from '@/features/install/use-open-game'
 import { openGame } from '@/features/library/shared'
 import { colors, metrics, radius, spacing } from '@/theme'
 import { imageSource } from './catalog'
@@ -71,6 +72,7 @@ interface LobbyProps {
   offline: boolean
   loading: boolean
   failed: boolean
+  curationFailed?: boolean
   launchError: boolean
   refreshing: boolean
   local: LocalGame[]
@@ -91,7 +93,6 @@ function Artwork({ source, square }: { source?: ImageSource; square?: boolean })
 function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolean; launch: LobbyProps['launch'] }) {
   const { game, entry, art = game, packageName } = row
   const details = online && game ? openGame(game) : undefined
-  const label = online ? 'Play' : 'Open'
   return (
     <View style={styles.installedCard}>
       {details ? (
@@ -120,7 +121,7 @@ function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolea
           <Pressable accessibilityRole="button" onPress={() => launch(packageName)} style={styles.heroHit}>
             <View style={styles.heroAction}>
               <Text variant="mobileLobby.cardAction" color={lobby.heroActionInk}>
-                {label}
+                Open
               </Text>
             </View>
           </Pressable>
@@ -283,9 +284,11 @@ function StudioStory({ story }: { story: NonNullable<LobbyPresentation['story']>
         <Image source={story.artwork} style={styles.storyArt} contentFit="cover" />
         <View style={styles.storyCopy}>
           <Text variant="mobileLobby.heading">{story.title}</Text>
-          <Text variant="mobileLobby.search" color={tone.muted}>
-            {story.description}
-          </Text>
+          {!!story.description && (
+            <Text variant="mobileLobby.search" color={tone.muted}>
+              {story.description}
+            </Text>
+          )}
           <View style={styles.storyLink}>
             <Text variant="ui.body" color={tone.primary}>
               See the game
@@ -302,6 +305,7 @@ export function LobbyScreen({
   offline,
   loading,
   failed,
+  curationFailed,
   launchError,
   refreshing,
   local,
@@ -388,11 +392,7 @@ export function LobbyScreen({
             </Text>
           </View>
         )}
-        {launchError && (
-          <Text variant="ui.body" accessibilityRole="alert">
-            Could not open this game.
-          </Text>
-        )}
+        {launchError && <Text variant="ui.body">{LAUNCH_ERROR_MESSAGE}</Text>}
         {offline && recentlyPlayed.length > 0 && (
           <View style={styles.section}>
             <Text variant="mobileLobby.heading" accessibilityRole="header">
@@ -421,6 +421,11 @@ export function LobbyScreen({
               </View>
             )
           ))}
+        {!offline && curationFailed && (
+          <Text variant="ui.caption" accessibilityRole="alert">
+            Could not load curated games. Pull to refresh.
+          </Text>
+        )}
         {!offline && !primaryLocal && !!presentation?.weekendPicks?.length && (
           <WeekendPicks picks={presentation.weekendPicks} />
         )}
