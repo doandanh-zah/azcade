@@ -352,9 +352,12 @@ function liveQueue(live) {
     return `${liveFeedback(live)}<div class="ac-confirm"><h2>Admin sign-in required</h2><p>Sign in with an explicit admin bearer token to load the live review queue.</p>${link("login", "Go to Admin Login")}</div>`;
   }
   const busy = Boolean(live.loading || live.busyKey);
-  const toolbar = `<div class="ac-heading"><p>Live review queue from M1-BE-05. Approve, Reject, or Unpublish games directly.</p><div class="ac-actions"><button type="button" data-admin-action="refresh"${busy ? " disabled" : ""}>${live.loading ? "Refreshing..." : "Reload queue"}</button><button type="button" data-admin-action="signout">Sign out</button></div></div>`;
+  const toolbar = `<div class="ac-heading"><p>Inspect each revision before making a publishing decision.</p><div class="ac-actions"><button type="button" data-admin-action="refresh"${busy ? " disabled" : ""}>${live.loading ? "Refreshing..." : "Reload queue"}</button><button type="button" data-admin-action="signout">Sign out</button></div></div>`;
   const filters = `<nav class="ac-actions" aria-label="Publication filter">
-    ${link("queue", "All")}${link("queue?filter=published", "Published")}${link("queue?filter=unpublished", "Unpublished")}
+    ${[["", "All"], ["published", "Published"], ["unpublished", "Unpublished"]].map(([key, label]) => {
+      const query = key ? "?filter=" + key : "";
+      return `<a href="/admin/queue${query}"${live.query === query ? ' aria-current="page"' : ""}>${label}</a>`;
+    }).join("")}
   </nav>`;
   let body = "";
   if (live.loading && live.items.length === 0) {
@@ -380,6 +383,7 @@ function liveQueue(live) {
             </div>
             ${link(inspectPath + live.query, "Inspect revision")}
           </div>
+          <details><summary>Build details and actions</summary>
           ${properties([
             ["Game ID", item.gameId],
             ["Revision ID", item.revisionId],
@@ -388,6 +392,7 @@ function liveQueue(live) {
             ...(item.latestReason ? [["Latest reason", item.latestReason]] : []),
           ])}
           ${liveActions(item, live)}
+          </details>
         </article>`;
       })
       .join("");
