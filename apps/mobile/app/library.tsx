@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router, useFocusEffect } from 'expo-router'
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { useGlobalPublications } from '@/features/data/publication-state'
 import { getClient } from '@/features/data/client'
-import { getApkInstaller } from '@/features/install/apk-installer'
 import { useInstalledCards } from '@/features/store/installed-artwork'
 import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
+import { useOpenGame } from '@/features/install/use-open-game'
 import { LibraryScreen, type LibraryItem, type LibraryLayout } from '@/features/library/library-screen'
 import { openGame } from '@/features/library/shared'
 import { imageSource, profileInitial } from '@/features/store/catalog'
@@ -20,37 +20,13 @@ export default function Library() {
   const library = useInstalledAzcadeGames()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const [layout, setLayout] = useState<LibraryLayout>('grid')
-  // The number of the failed Open, so a repeated failure is a new value and is announced again.
-  const [launchError, setLaunchError] = useState<number>()
-  const latestOpen = useRef(0)
+  const { launchError, launch } = useOpenGame()
   const { refetch } = library
   useFocusEffect(
     useCallback(() => {
       void Promise.all([refetch(), refetchPublications()])
     }, [refetch, refetchPublications]),
   )
-
-  // Pushed routes keep the Library mounted, so losing focus is what makes a pending Open stale.
-  useFocusEffect(
-    useCallback(
-      () => () => {
-        latestOpen.current += 1
-      },
-      [],
-    ),
-  )
-
-  async function launch(packageName: string) {
-    const attempt = ++latestOpen.current
-    setLaunchError(undefined)
-    let opened = false
-    try {
-      opened = await getApkInstaller().launchGame(packageName)
-    } catch {
-      // A rejected launch is reported like a refused one.
-    }
-    if (!opened && attempt === latestOpen.current) setLaunchError(attempt)
-  }
 
   const cards = useInstalledCards(library.data, catalog.data)
   const installed: LibraryItem[] = cards.map(({ entry, game, art, packageName }) => {

@@ -1,7 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
-import { Button } from 'react-native'
+import { useEffect } from 'react'
+import { AccessibilityInfo, Button } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import GameRoute from '@/app/game'
 import Home from '@/app/home'
@@ -53,9 +54,23 @@ const params = vi.hoisted(() => ({ slug: 'comet-courier', visit: 'returning' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
 vi.mock('@/components/seeker-wallet-provider', () => ({ useSeekerWallet: () => ({}) }))
 vi.mock('expo-image', () => ({ Image: () => null }))
+// Runs focus effects on mount. blurScreen() runs their cleanups while the screen stays mounted.
+const focusCleanups = vi.hoisted(() => new Set<() => void>())
+function blurScreen() {
+  for (const cleanup of focusCleanups) cleanup()
+  focusCleanups.clear()
+}
 vi.mock('expo-router', () => ({
   router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true },
-  useFocusEffect: () => undefined,
+  useFocusEffect: (effect: () => void | (() => void)) =>
+    useEffect(() => {
+      const cleanup = effect()
+      if (!cleanup) return
+      focusCleanups.add(cleanup)
+      return () => {
+        if (focusCleanups.delete(cleanup)) cleanup()
+      }
+    }, [effect]),
   useLocalSearchParams: () => params,
   usePathname: () => '/home',
   useSitemap: () => ({ children: [{ href: '/search' }, { href: '/categories' }, { href: '/library' }] }),
@@ -381,6 +396,118 @@ it('resolves remote URL artwork only', () => {
     uri: 'https://example.org/art.png',
   })
   expect(imageSource(undefined)).toBeUndefined()
+})
+
+const OPEN_ERROR = 'Could not open this game.'
+const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+
+function openErrorAnnouncements() {
+  return announce.mock.calls.filter(([text]) => text === OPEN_ERROR).length
+}
+
+// Two installed games on the Lobby. Their Opens settle only when the test says so, in press order.
+async function renderPendingOpens() {
+  const installer = getApkInstaller()
+  const settle: ((result: boolean | Error) => void)[] = []
+  const query = vi.spyOn(installer, 'queryAzcadeGames').mockResolvedValue([
+    { packageName: 'com.azcade.first', name: 'First game', source: 'intentQuery' },
+    { packageName: 'com.azcade.second', name: 'Second game', source: 'intentQuery' },
+  ])
+  const launch = vi.spyOn(installer, 'launchGame').mockImplementation(
+    () =>
+      new Promise((resolve, reject) => {
+        settle.push((result) => (result instanceof Error ? reject(result) : resolve(result)))
+      }),
+  )
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: async () => new Response('[]', { status: 200 }) }))
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Home />
+    </QueryClientProvider>,
+  )
+  await screen.findByText('Second game')
+  return {
+    screen,
+    launch,
+    openFirst: () => fireEvent.press(screen.getByRole('button', { name: 'Open' })),
+    openSecond: () => fireEvent.press(screen.getByText('Second game')),
+    settle: (attempt: number, result: boolean | Error) => act(async () => settle[attempt](result)),
+    restore: () => {
+      query.mockRestore()
+      launch.mockRestore()
+    },
+  }
+}
+
+it.each([false, new Error('Unavailable')])('ignores a late failure of an earlier Lobby Open (%s)', async (failure) => {
+  const { screen, launch, openFirst, openSecond, settle, restore } = await renderPendingOpens()
+  try {
+    await openFirst()
+    await openSecond()
+    expect(launch.mock.calls).toEqual([['com.azcade.first'], ['com.azcade.second']])
+    await settle(1, true)
+    await settle(0, failure)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(openErrorAnnouncements()).toBe(0)
+  } finally {
+    restore()
+  }
+})
+
+it('keeps the latest Lobby Open failure when an earlier Open succeeds late, and clears it on the next Open', async () => {
+  const { screen, openFirst, openSecond, settle, restore } = await renderPendingOpens()
+  try {
+    await openFirst()
+    await openSecond()
+    await settle(1, false)
+    await settle(0, true)
+    const message = screen.getByText(OPEN_ERROR)
+    // Announced directly, so the visible text must not announce itself as well.
+    expect(message.props.accessibilityLiveRegion).toBeUndefined()
+    expect(message.props.accessibilityRole).not.toBe('alert')
+    expect(openErrorAnnouncements()).toBe(1)
+    await openFirst()
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(openErrorAnnouncements()).toBe(1)
+  } finally {
+    restore()
+  }
+})
+
+it.each([false, new Error('Unavailable')])('announces two identical Lobby Open failures (%s)', async (failure) => {
+  const { screen, launch, openFirst, restore } = await renderPendingOpens()
+  // Fails before the cleared message can render, so both updates land in one commit.
+  launch.mockImplementation(async () => {
+    if (failure) throw failure
+    return false
+  })
+  try {
+    await openFirst()
+    expect(openErrorAnnouncements()).toBe(1)
+    await openFirst()
+    expect(launch).toHaveBeenCalledTimes(2)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(openErrorAnnouncements()).toBe(2)
+  } finally {
+    restore()
+  }
+})
+
+it('ignores an Open failure after the Lobby loses focus and reports the next one', async () => {
+  const { screen, openFirst, settle, restore } = await renderPendingOpens()
+  try {
+    await openFirst()
+    blurScreen()
+    await settle(0, false)
+    expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+    expect(openErrorAnnouncements()).toBe(0)
+    await openFirst()
+    await settle(1, false)
+    expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+    expect(openErrorAnnouncements()).toBe(1)
+  } finally {
+    restore()
+  }
 })
 
 it('keeps all four offline games accessible, separates real recent launches and refreshes on resume', async () => {

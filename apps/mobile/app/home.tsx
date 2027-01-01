@@ -11,9 +11,9 @@ import { isClientError } from '@/features/data/client-error'
 import { profileInitial } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { openGame } from '@/features/library/shared'
-import { getApkInstaller } from '@/features/install/apk-installer'
 import { useInstalledCards } from '@/features/store/installed-artwork'
 import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
+import { useOpenGame } from '@/features/install/use-open-game'
 
 export default function Home() {
   const cache = useQueryClient()
@@ -22,22 +22,13 @@ export default function Home() {
   const curated = useCuratedDiscovery()
   const sections = discoverySections(curated.isError ? undefined : curated.data, catalog.data ?? [])
   const installed = useInstalledAzcadeGames()
-  const [launchError, setLaunchError] = useState(false)
+  const { launchError, launch } = useOpenGame()
   const games = catalog.data ?? []
   const local = useInstalledCards(installed.data, catalog.data)
   const { offline, refresh } = useOfflineRecovery(catalog)
   const browse = games.filter((game) => !local.some((row) => row.game?.id === game.id))
 
   const featured = browse[0]
-
-  async function launch(packageName: string) {
-    setLaunchError(false)
-    try {
-      setLaunchError(!(await getApkInstaller().launchGame(packageName)))
-    } catch {
-      setLaunchError(true)
-    }
-  }
 
   return (
     <LobbyScreen
