@@ -22,6 +22,8 @@ export default function Profile() {
   const dismissBlocked = useRef(false)
   const player = useQuery({ queryKey: ['player'], queryFn: getClient().getPlayer, enabled: signedIn, retry: false })
   const data = player.data
+  // A failed refresh, such as an expired session, keeps the last player but no longer confirms its SGT.
+  const verified = player.isError ? undefined : data?.seekerVerified
   const name =
     data?.displayName && data.displayName !== TBD ? data.displayName : data?.seekerVerified ? 'Seeker player' : 'Player'
 
@@ -50,7 +52,7 @@ export default function Profile() {
     <ProfileScreen
       name={data ? name : undefined}
       wallet={data && `${data.wallet.slice(0, 4)}…${data.wallet.slice(-4)}`}
-      verified={data?.seekerVerified}
+      verified={verified}
       done={done}
     >
       {!data && (
@@ -58,7 +60,7 @@ export default function Profile() {
           {player.isError ? 'Could not load your profile.' : 'Loading profile…'}
         </Text>
       )}
-      <ProfileSettings accountVerified={data?.seekerVerified} />
+      <ProfileSettings accountVerified={data && verified === true} />
       <Pressable
         accessibilityRole="button"
         style={styles.disconnect}

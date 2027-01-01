@@ -12,6 +12,18 @@ export const metrics = {
     portrait: { width: 6.88333, height: 11.55 },
     landscape: { width: 11.55, height: 6.88333 },
   },
+  /**
+   * Profile status chips (3350:107, 3350:114). The lock SVG fills the slot because its viewBox
+   * carries the off-center Figma placement. The check is centered, so it keeps its intrinsic size.
+   */
+  profileChip: {
+    minHeight: 20,
+    slot: 11,
+    gap: 3,
+    inset: 7,
+    verified: { width: 7.51667, height: 5.68334 },
+    private: { width: 11, height: 11 },
+  },
   icon: {
     /** On device badge inline glyph (2254:6674). */
     xs: 12,

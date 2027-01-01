@@ -9,6 +9,7 @@ import { gamePreferences } from '@/features/onboarding/choices'
 import { OnboardingScreen } from '@/features/onboarding/screen'
 import { readOnboarding, sanitizePreferences, saveOnboarding } from '@/features/onboarding/storage'
 import { colors, metrics, radius, spacing } from '@/theme'
+import { ProfileChip } from './profile-chip'
 
 const tone = colors.mobileLean
 const panel = colors.mobileLobby
@@ -129,13 +130,7 @@ export function ProfileSettings({ accountVerified }: { accountVerified?: boolean
               title="Seeker wallet"
               icon="shield"
               detail="Linked to this profile"
-              trailing={
-                accountVerified ? (
-                  <Text variant="ui.caption" color={colors.status.success}>
-                    Verified
-                  </Text>
-                ) : undefined
-              }
+              trailing={accountVerified ? <ProfileChip kind="verified" label="Verified" /> : undefined}
             />
           </View>
         </View>
