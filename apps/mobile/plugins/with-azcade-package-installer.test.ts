@@ -121,6 +121,11 @@ class MainApplication : Application(), ReactApplication {
       expect(moduleKt).toContain('fun installApk(')
       expect(moduleKt).toContain('fun queryAzcadeGames(')
       expect(moduleKt).toContain('fun launchPackage(')
+      // Names that features/install/native-installer.ts reads. This checks the text, not the Kotlin behavior.
+      for (const status of ['CONFLICT', 'INCOMPATIBLE', 'BLOCKED', 'TIMEOUT'])
+        expect(moduleKt).toContain(`PackageInstaller.STATUS_FAILURE_${status} -> "STATUS_FAILURE_${status}"`)
+      for (const name of ['AzcadeInstallStage', 'installId', 'verify', 'confirm'])
+        expect(moduleKt).toContain(`"${name}"`)
 
       const receiverKt = readFileSync(
         join(tempRoot, 'app/src/main/java/com/azcade/lobby/installer/AzcadeInstallResultReceiver.kt'),

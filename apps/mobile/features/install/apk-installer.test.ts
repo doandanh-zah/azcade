@@ -314,6 +314,10 @@ describe('createApkInstaller', () => {
     ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED'],
     ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR'],
     ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK'],
+    ['STATUS_FAILURE_CONFLICT', 'INSTALL_CONFLICT'],
+    ['STATUS_FAILURE_INCOMPATIBLE', 'INSTALL_INCOMPATIBLE'],
+    ['STATUS_FAILURE_BLOCKED', 'INSTALL_BLOCKED'],
+    ['STATUS_FAILURE_TIMEOUT', 'INSTALL_TIMEOUT'],
     ['STATUS_FAILURE', 'INSTALL_FAILED'],
   ])('does not mark game installed when PackageInstaller returns %s', async (status, expectedCode) => {
     const storage = createMemoryStorage()
@@ -395,6 +399,10 @@ describe('createApkInstaller', () => {
       ['STATUS_FAILURE_ABORTED', 'INSTALL_ABORTED', 'Install was cancelled.'],
       ['STATUS_FAILURE_STORAGE', 'INSTALL_STORAGE_ERROR', 'Not enough storage to install this game.'],
       ['STATUS_FAILURE_INVALID', 'INSTALL_INVALID_APK', 'This game file is not valid.'],
+      ['STATUS_FAILURE_CONFLICT', 'INSTALL_CONFLICT', 'This game conflicts with an app already on this phone.'],
+      ['STATUS_FAILURE_INCOMPATIBLE', 'INSTALL_INCOMPATIBLE', 'This game is not compatible with this phone.'],
+      ['STATUS_FAILURE_BLOCKED', 'INSTALL_BLOCKED', 'This install was blocked on this phone.'],
+      ['STATUS_FAILURE_TIMEOUT', 'INSTALL_TIMEOUT', 'The install took too long. Try again.'],
       ['STATUS_FAILURE', 'INSTALL_FAILED', GENERIC],
     ]
 
@@ -664,6 +672,7 @@ describe('createApkInstaller', () => {
     expect(stages).toEqual(['downloading', 'installed'])
     expect(fetchMock).toHaveBeenCalledTimes(1)
     expect(nativeInstallFromUrl).toHaveBeenCalledWith({
+      installId: expect.any(String),
       gameId: 'comet-courier',
       packageName: 'com.azcade.cometcourier',
       downloadUrl: 'https://r2.azcade.invalid/apks/comet-courier.apk',

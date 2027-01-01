@@ -92,6 +92,7 @@ class AzcadePackageInstallerModule(
             } else {
                 null
             }
+        val installId = if (payload.hasKey("installId")) payload.getString("installId") else null
 
         if (gameId.isEmpty()) {
             promise.reject("INVALID_DOWNLOAD", "Game identifier is required.")
@@ -126,11 +127,13 @@ class AzcadePackageInstallerModule(
                     destination = tempFile,
                     expectedSha256 = expectedSha256,
                     expectedByteLength = expectedByteLength,
+                    installId = installId,
                 )
                 commitApkFileSession(
                     apkFile = tempFile,
                     expectedByteLength = expectedByteLength,
                     packageName = packageName,
+                    installId = installId,
                     promise = promise,
                 )
             } catch (error: NativeInstallerException) {
@@ -332,6 +335,7 @@ class AzcadePackageInstallerModule(
         destination: File,
         expectedSha256: String,
         expectedByteLength: Long,
+        installId: String?,
     ) {
         val connection = (URL(downloadUrl).openConnection() as HttpURLConnection).apply {
             requestMethod = "GET"
@@ -370,6 +374,7 @@ class AzcadePackageInstallerModule(
                 }
             }
 
+            emitStage(installId, STAGE_VERIFY)
             if (totalBytes != expectedByteLength) {
                 throw NativeInstallerException(
                     "SIZE_MISMATCH",
@@ -394,6 +399,7 @@ class AzcadePackageInstallerModule(
         apkFile: File,
         expectedByteLength: Long,
         packageName: String?,
+        installId: String?,
         promise: Promise,
     ) {
         val packageInstaller = reactApplicationContext.packageManager.packageInstaller
@@ -435,7 +441,8 @@ class AzcadePackageInstallerModule(
                     pendingFlags,
                 )
 
-            pendingSessions[sessionId] = PendingInstall(promise = promise, packageName = packageName, tempFile = apkFile)
+            pendingSessions[sessionId] =
+                PendingInstall(promise = promise, packageName = packageName, tempFile = apkFile, installId = installId)
             session.commit(pendingIntent.intentSender)
         } catch (error: Exception) {
             pendingSessions.remove(sessionId)
@@ -505,13 +512,14 @@ class AzcadePackageInstallerModule(
         val promise: Promise,
         val packageName: String?,
         val tempFile: File?,
+        val installId: String? = null,
     )
 
     companion object {
         private const val OWNED = "azcade-owned-packages"
         private const val REMOVALS = "azcade-package-removals"
         private val removalLock = Any()
-        private var activeContext: ReactApplicationContext? = null
+        @Volatile private var activeContext: ReactApplicationContext? = null
 
         fun recordRemoval(context: Context, name: String) {
             synchronized(removalLock) {
@@ -525,6 +533,9 @@ class AzcadePackageInstallerModule(
         }
 
         const val NAME = "AzcadePackageInstaller"
+        private const val STAGE_EVENT = "AzcadeInstallStage"
+        private const val STAGE_VERIFY = "verify"
+        private const val STAGE_CONFIRM = "confirm"
         private const val APK_CACHE_SUBDIR = "azcade-apks"
         private const val MAX_APK_BYTE_LENGTH = 536_870_912L
         private const val STREAM_BUFFER_SIZE = 65_536
@@ -535,6 +546,19 @@ class AzcadePackageInstallerModule(
         private val HEX_CHARS = "0123456789abcdef".toCharArray()
 
         private val pendingSessions = ConcurrentHashMap<Int, PendingInstall>()
+
+        fun reportConfirmStage(sessionId: Int) = emitStage(pendingSessions[sessionId]?.installId, STAGE_CONFIRM)
+
+        /** Progress only: a failed or unmatched event must never change the install result. */
+        private fun emitStage(installId: String?, stage: String) {
+            if (installId.isNullOrEmpty()) return
+            runCatching {
+                val event = Arguments.createMap()
+                event.putString("installId", installId)
+                event.putString("stage", stage)
+                activeContext?.getJSModule(DeviceEventManagerModule.RCTDeviceEventEmitter::class.java)?.emit(STAGE_EVENT, event)
+            }
+        }
 
         fun completeSession(
             sessionId: Int,
@@ -574,6 +598,11 @@ class AzcadePackageInstallerModule(
                 PackageInstaller.STATUS_FAILURE_ABORTED -> "STATUS_FAILURE_ABORTED"
                 PackageInstaller.STATUS_FAILURE_STORAGE -> "STATUS_FAILURE_STORAGE"
                 PackageInstaller.STATUS_FAILURE_INVALID -> "STATUS_FAILURE_INVALID"
+                PackageInstaller.STATUS_FAILURE_CONFLICT -> "STATUS_FAILURE_CONFLICT"
+                PackageInstaller.STATUS_FAILURE_INCOMPATIBLE -> "STATUS_FAILURE_INCOMPATIBLE"
+                PackageInstaller.STATUS_FAILURE_BLOCKED -> "STATUS_FAILURE_BLOCKED"
+                // Added in API 34. Older Android versions never send it.
+                PackageInstaller.STATUS_FAILURE_TIMEOUT -> "STATUS_FAILURE_TIMEOUT"
                 else -> "STATUS_FAILURE"
             }
 

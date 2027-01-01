@@ -203,8 +203,7 @@ function parseTrackedRecord(value: unknown): TrackedInstalledGame | null {
 }
 
 // Player copy for native install failures. Android documents EXTRA_STATUS_MESSAGE as raw debugging detail,
-// so native text only travels in `cause`. AzcadePackageInstallerModule reports conflict, incompatible,
-// blocked and timeout as STATUS_FAILURE, so those share the generic sentence.
+// so native text only travels in `cause`. Each status covers several causes, so a sentence must not guess one.
 const INSTALL_FAILED_MESSAGE = 'Could not install this game. Try again.'
 const NATIVE_FAILURE_MESSAGES: Partial<Record<ApkInstallerErrorCode, string>> = {
   DOWNLOAD_FAILED: 'Could not download this game. Try again.',
@@ -212,6 +211,10 @@ const NATIVE_FAILURE_MESSAGES: Partial<Record<ApkInstallerErrorCode, string>> = 
   INSTALL_ABORTED: 'Install was cancelled.',
   INSTALL_STORAGE_ERROR: 'Not enough storage to install this game.',
   INSTALL_INVALID_APK: 'This game file is not valid.',
+  INSTALL_CONFLICT: 'This game conflicts with an app already on this phone.',
+  INSTALL_INCOMPATIBLE: 'This game is not compatible with this phone.',
+  INSTALL_BLOCKED: 'This install was blocked on this phone.',
+  INSTALL_TIMEOUT: 'The install took too long. Try again.',
   INSTALL_FAILED: INSTALL_FAILED_MESSAGE,
 }
 
@@ -225,6 +228,14 @@ function installStatusCode(status: PackageInstallerStatus): ApkInstallerErrorCod
       return 'INSTALL_STORAGE_ERROR'
     case 'STATUS_FAILURE_INVALID':
       return 'INSTALL_INVALID_APK'
+    case 'STATUS_FAILURE_CONFLICT':
+      return 'INSTALL_CONFLICT'
+    case 'STATUS_FAILURE_INCOMPATIBLE':
+      return 'INSTALL_INCOMPATIBLE'
+    case 'STATUS_FAILURE_BLOCKED':
+      return 'INSTALL_BLOCKED'
+    case 'STATUS_FAILURE_TIMEOUT':
+      return 'INSTALL_TIMEOUT'
     default:
       return 'INSTALL_FAILED'
   }
@@ -374,6 +385,7 @@ export function createApkInstaller(options: ApkInstallerOptions = {}): ApkInstal
             downloadUrl: resolution.downloadUrl,
             sha256: resolution.sha256,
             byteLength: resolution.byteLength,
+            onStage: (stage) => notify(stage === 'verify' ? 'verifying' : 'installing'),
           })
           .catch(rethrowNativeRejection)
       } else {

@@ -1,5 +1,5 @@
 import { fromUint8Array } from 'js-base64'
-import { NativeModules, Platform } from 'react-native'
+import { DeviceEventEmitter, NativeModules, Platform } from 'react-native'
 
 export const AZCADE_GAME_INTENT_ACTION = 'com.azcade.GAME'
 
@@ -9,7 +9,14 @@ export type PackageInstallerStatus =
   | 'STATUS_FAILURE_ABORTED'
   | 'STATUS_FAILURE_STORAGE'
   | 'STATUS_FAILURE_INVALID'
+  | 'STATUS_FAILURE_CONFLICT'
+  | 'STATUS_FAILURE_INCOMPATIBLE'
+  | 'STATUS_FAILURE_BLOCKED'
+  | 'STATUS_FAILURE_TIMEOUT'
   | 'STATUS_FAILURE'
+
+/** `verify`: the download ended and the file is being checked. `confirm`: the Android prompt was opened. */
+export type NativeInstallStage = 'verify' | 'confirm'
 
 export interface PackageInstallerCallbackEvent {
   installedAt?: number
@@ -40,6 +47,7 @@ export interface NativeInstallApkFromUrlInput {
   downloadUrl: string
   sha256: string
   byteLength: number
+  onStage?: (stage: NativeInstallStage) => void
 }
 
 export interface NativeApkInstaller {
@@ -64,6 +72,10 @@ export type ApkInstallerErrorCode =
   | 'INSTALL_ABORTED'
   | 'INSTALL_STORAGE_ERROR'
   | 'INSTALL_INVALID_APK'
+  | 'INSTALL_CONFLICT'
+  | 'INSTALL_INCOMPATIBLE'
+  | 'INSTALL_BLOCKED'
+  | 'INSTALL_TIMEOUT'
   | 'INSTALL_PENDING_USER_ACTION'
   | 'INSTALL_FAILED'
   | 'UNSUPPORTED_RUNTIME'
@@ -88,6 +100,7 @@ interface RawAzcadePackageInstallerModule {
   canRequestPackageInstalls?: () => Promise<unknown>
   openInstallPermissionSettings?: () => Promise<unknown>
   installApkFromUrl?: (payload: {
+    installId: string
     gameId: string
     packageName?: string
     downloadUrl: string
@@ -113,6 +126,10 @@ const VALID_STATUSES = new Set<string>([
   'STATUS_FAILURE_ABORTED',
   'STATUS_FAILURE_STORAGE',
   'STATUS_FAILURE_INVALID',
+  'STATUS_FAILURE_CONFLICT',
+  'STATUS_FAILURE_INCOMPATIBLE',
+  'STATUS_FAILURE_BLOCKED',
+  'STATUS_FAILURE_TIMEOUT',
   'STATUS_FAILURE',
 ])
 
@@ -194,6 +211,22 @@ function normalizeGameEntry(raw: unknown): AzcadeGameEntry | null {
     entry.versionCode = raw.versionCode
   }
   return entry
+}
+
+const INSTALL_STAGE_EVENT = 'AzcadeInstallStage'
+const NATIVE_STAGES: readonly unknown[] = ['verify', 'confirm'] satisfies NativeInstallStage[]
+let installCount = 0
+
+/** Reports each stage of one install attempt once and in order. Events of any other attempt are ignored. */
+function listenForStages(installId: string, onStage: (stage: NativeInstallStage) => void) {
+  let reached = -1
+  return DeviceEventEmitter.addListener(INSTALL_STAGE_EVENT, (event: unknown) => {
+    if (!isRecord(event) || event.installId !== installId) return
+    const index = NATIVE_STAGES.indexOf(event.stage)
+    if (index <= reached) return
+    reached = index
+    onStage(event.stage as NativeInstallStage)
+  })
 }
 
 function resolveDefaultNativeModule(): unknown {
@@ -289,8 +322,12 @@ export function createNativeApkInstaller(...args: [nativeModule?: unknown]): Nat
   if (mod && typeof mod.installApkFromUrl === 'function') {
     const installFromUrl = mod.installApkFromUrl.bind(mod)
     installer.installApkFromUrl = async (input) => {
+      // The time keeps ids unique after a JavaScript reload, when an older install may still be running.
+      const installId = `${input.gameId}:${Date.now()}:${++installCount}`
+      const subscription = input.onStage && listenForStages(installId, input.onStage)
       try {
         const raw = await installFromUrl({
+          installId,
           gameId: input.gameId,
           packageName: input.packageName,
           downloadUrl: input.downloadUrl,
@@ -300,6 +337,8 @@ export function createNativeApkInstaller(...args: [nativeModule?: unknown]): Nat
         return normalizeCallbackEvent(raw)
       } catch (error) {
         throw mapNativeModuleError(error, 'Could not download and install APK.')
+      } finally {
+        subscription?.remove()
       }
     }
   }
