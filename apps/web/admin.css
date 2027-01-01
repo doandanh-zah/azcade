@@ -603,3 +603,10 @@ body:has(.ac-console) {
   .ac-console .ac-live-card .ac-heading { align-items:start; }
   .ac-console .ac-dependency { padding:var(--web-dimension-n12) var(--web-dimension-n16); }
 }
+
+.ac-comparison { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n200)),1fr)); gap:var(--web-dimension-n16); padding:var(--web-dimension-n20); margin-block:var(--web-dimension-n20); border-radius:var(--web-dimension-n14); background:var(--web-color-surface); }
+.ac-comparison dd { margin:var(--web-dimension-n6) 0 0; overflow-wrap:anywhere; }
+.ac-comparison dt { color:var(--web-color-text-secondary); }
+@media (min-width:1081px) {
+  .ac-inspection .ac-decision { align-self:start; position:sticky; top:var(--web-dimension-n20); }
+}

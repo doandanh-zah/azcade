@@ -409,11 +409,21 @@ function liveInspect(live, gameId, revisionId) {
   if (!item) {
     return `${liveFeedback(live)}<div class="ac-confirm"><h2>Revision not found in loaded queue</h2><p>Reload the review queue to inspect active revisions.</p>${link("queue", "Back to review queue")}</div>`;
   }
+  const index = live.items.indexOf(item);
+  const adjacent = (offset, label) => {
+    const row = live.items[index + offset];
+    if (!row) return "";
+    return link(`inspect/${encodeURIComponent(row.gameId)}/${encodeURIComponent(row.revisionId)}${live.query}`, label);
+  };
   const title =
     typeof item.metadata?.name === "string" && item.metadata.name.trim()
       ? item.metadata.name.trim()
       : item.slug || item.gameId;
-  return `<div class="ac-heading"><p>Live revision inspection for <strong>${escape(title)}</strong>.</p>${link("queue", "Back to review queue")}</div>${liveFeedback(live)}<div class="ac-inspection"><div>${section(
+  return `<div class="ac-heading"><p>Live revision inspection for <strong>${escape(title)}</strong>.</p>${link("queue" + live.query, "Back to review queue")}${adjacent(-1, "Previous")}${adjacent(1, "Next")}</div>${liveFeedback(live)}
+    <dl class="ac-comparison">
+      <div><dt>Selected revision</dt><dd>${escape(item.revisionId)}</dd></div>
+      <div><dt>Live revision</dt><dd>${item.isPublished ? escape(item.publishedRevisionId || "Unknown") : "Not published"}</dd></div>
+    </dl><div class="ac-inspection"><div>${section(
     "1. Revision metadata",
     properties([
       ["Title", title],
