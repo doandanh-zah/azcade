@@ -143,7 +143,8 @@ it('keeps confirmation and errors in the sticky action region outside long detai
   const sticky = within(screen.getByTestId('game-action-region'))
   expect(sticky.getByText('Review the Android prompt to finish installing.')).toBeTruthy()
   expect(sticky.getByText('Android installation needs attention.')).toBeTruthy()
-  expect(sticky.getByRole('alert')).toBeTruthy()
+  // The install hook announces the error, so the visible text must not announce itself as well.
+  expect(sticky.queryByRole('alert')).toBeNull()
   expect(sticky.queryByText('Information')).toBeNull()
   expect(sticky.getByRole('button', { name: 'Confirm in Android' })).toBeTruthy()
 })

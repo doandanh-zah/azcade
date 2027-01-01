@@ -281,7 +281,7 @@ export function GameDetail({
             </Text>
           )}
           {!suppliedAction && (installer.errorMessage || launchError) && (
-            <Text variant="ui.body" accessibilityRole={launchError ? undefined : 'alert'} color={colors.status.error}>
+            <Text variant="ui.body" color={colors.status.error}>
               {launchError ? LAUNCH_ERROR_MESSAGE : installer.errorMessage}
             </Text>
           )}
