@@ -8,6 +8,9 @@ export const metrics = {
     android: { width: 9.8, height: 10.9667 },
     shield: { width: 10.5, height: 12.375 },
     shieldSlot: 15,
+    /** Plays in glyphs inside the 14 dp slot (3350:1702, 3305:1890). */
+    portrait: { width: 6.88333, height: 11.55 },
+    landscape: { width: 11.55, height: 6.88333 },
   },
   icon: {
     /** On device badge inline glyph (2254:6674). */

@@ -28,6 +28,8 @@ it('accepts live source-free state without turning it into errors or fake metada
     availability: 'notProvided',
     descriptionLong: null,
     orientation: null,
+    offlineSupported: null,
+    oneHandedSupported: null,
   })
   expect(() => parseDetails({ ...source, descriptionLong: 'invented' }, 'test')).toThrow()
   expect(() => parseDetails(source, 'different')).toThrow()
@@ -37,7 +39,12 @@ it('requires declared provenance for capabilities, preserving only approved cons
     ...source,
     availability: 'available',
     descriptionLong: 'Approved',
-    capabilities: { ...source.capabilities, orientation: 'portrait' },
+    capabilities: {
+      ...source.capabilities,
+      orientation: 'portrait',
+      offlineSupported: false,
+      oneHandedSupported: true,
+    },
   }
   expect(() => parseDetails(available, 'test')).toThrow()
   expect(
@@ -48,7 +55,13 @@ it('requires declared provenance for capabilities, preserving only approved cons
       },
       'test',
     ),
-  ).toMatchObject({ descriptionLong: 'Approved', orientation: 'portrait' })
+  ).toMatchObject({
+    revisionId: 'revision',
+    descriptionLong: 'Approved',
+    orientation: 'portrait',
+    offlineSupported: false,
+    oneHandedSupported: true,
+  })
 })
 it('retains public HTTP failure separately from a successful missing source', async () => {
   const request = vi
