@@ -356,3 +356,10 @@ test('public home page reflects locked $0 upfront, 15% Standard / 30% Full-Servi
 test('catalog azcPerRound preserves null and zero with legacy fallback',async()=>{
  const {games}=await fetchPublicCatalog({fetch:async()=>new Response(JSON.stringify([{name:'New',azcPerRound:0,paintPerRound:9},{name:'Null',azcPerRound:null,paintPerRound:9},{name:'Legacy',paintPerRound:3}]))});assert.deepEqual(games.map(g=>g.azcPerRound),[0,null,3]);
 });
+
+test("hero keeps creation available without preview records on live origins", () => {
+  const html = renderPublic("home", "", { liveCatalog: {status:"empty",games:[]} });
+  assert.match(html, /From APK to Lobby/);
+  assert.match(html, /href="\/new">Create game/);
+  assert.doesNotMatch(html, /Cinderstep Courier|data-slide-to/);
+});
