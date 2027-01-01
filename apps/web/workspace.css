@@ -1122,3 +1122,6 @@
   .gw-main .gw-columns { grid-template-columns:minmax(0,55fr) minmax(0,45fr); }
   .gw-columns>aside { position:sticky; top:var(--spacing-7); }
 }
+
+.gw-media .gw-header { flex-wrap:wrap; }
+.gw-media .gw-asset-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n165)),1fr)); }

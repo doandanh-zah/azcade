@@ -299,7 +299,7 @@ function renderArtworkPicker({ revision, options, readonly, busy, locked }) {
         : groups
             .map(([kind, heading]) => {
               const items = assets.filter((item) => item.kind === kind);
-              return `<p class="gw-eyebrow">${escape(heading)}</p>${
+              return `<p class="gw-eyebrow" data-art-group="${kind}">${escape(heading)}</p>${
                 items.length
                   ? `<div class="gw-asset-grid">${items
                       .map((asset) => {
@@ -660,7 +660,10 @@ export function renderGameWorkspace({
 
   let body;
   if (activeView === "artwork")
-    body = renderArtworkPicker({ revision, options, readonly, busy, locked });
+    body = `<div class="gw-columns">
+      <section class="gw-media">${renderArtworkPicker({ revision, options, readonly, busy, locked })}</section>
+      <aside>${renderStorePreview(metadata, options.categories)}</aside>
+    </div>`;
   else if (activeView === "listing")
     body = renderListing({
       revision,
