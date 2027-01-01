@@ -195,6 +195,16 @@ function MoreGames({ rows }: { rows: LibraryItem[] }) {
   )
 }
 
+const LOADING_MESSAGE = 'Loading games…'
+const LAUNCH_ERROR_MESSAGE = 'Could not open this game.'
+
+// Announces each message once when it appears. The matching visible text is not a live region.
+function useAnnouncement(message?: string) {
+  useEffect(() => {
+    if (message) AccessibilityInfo.announceForAccessibility(message)
+  }, [message])
+}
+
 export function LibraryScreen({
   tab,
   deviceAvailable = true,
@@ -214,10 +224,8 @@ export function LibraryScreen({
   goTo,
   goToProfile,
 }: LibraryProps) {
-  useEffect(() => {
-    if (launchError) AccessibilityInfo.announceForAccessibility('Could not open this game.')
-    else if (error) AccessibilityInfo.announceForAccessibility(error)
-  }, [launchError, error])
+  useAnnouncement(pending ? LOADING_MESSAGE : error)
+  useAnnouncement(launchError ? LAUNCH_ERROR_MESSAGE : undefined)
 
   const isDevice = tab === 'device'
   const showingUpdates = !isDevice && layout === 'updates' && updates.length > 0
@@ -294,7 +302,11 @@ export function LibraryScreen({
             <Glyph name="next" />
           </Pressable>
         )}
-        {pending || error ? null : showingUpdates ? (
+        {pending || error ? (
+          <Text variant="ui.body" color={pending ? tone.muted : tone.text}>
+            {pending ? LOADING_MESSAGE : error}
+          </Text>
+        ) : showingUpdates ? (
           <View style={styles.stack}>
             <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
               Updates
@@ -379,6 +391,12 @@ export function LibraryScreen({
           </>
         )}
       </ScrollView>
+      {/* Outside the scroll area, so a failed Open is visible from any row. */}
+      {launchError && (
+        <Text variant="ui.body" color={tone.text} style={styles.launchError}>
+          {LAUNCH_ERROR_MESSAGE}
+        </Text>
+      )}
       <SafeAreaView edges={['bottom']} style={styles.navSurface}>
         <View accessibilityRole="tablist" style={styles.tabs}>
           {tabs.map((entry) => {
@@ -417,6 +435,7 @@ export function LibraryScreen({
 const styles = StyleSheet.create({
   page: { flex: 1, backgroundColor: tone.background },
   content: { paddingHorizontal: spacing[6], paddingTop: size.headerOffset, paddingBottom: spacing[7], gap: spacing[5] },
+  launchError: { paddingHorizontal: spacing[6], paddingVertical: spacing[3] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[4] },
   stack: { gap: spacing[3] },
   copy: { flex: 1, minWidth: spacing[0], gap: spacing[1], alignItems: 'flex-start' },
