@@ -233,6 +233,7 @@ export function LibraryScreen({
   const hasUpdates = !isDevice && updates.length > 0
   const list = layout === 'list'
   const onlyRecent = !list && recent.length > 0 && !more.length
+  const showsRecent = !list && !onlyRecent && recent.length > 0
   return (
     <SafeAreaView edges={['top', 'left', 'right']} style={styles.page}>
       <ScrollView
@@ -356,7 +357,7 @@ export function LibraryScreen({
           </View>
         ) : (
           <>
-            {!list && !onlyRecent && recent.length > 0 && (
+            {showsRecent && (
               <View style={styles.stack}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
                   Recently played
@@ -366,7 +367,7 @@ export function LibraryScreen({
                 ))}
               </View>
             )}
-            <View style={styles.stack}>
+            <View style={[styles.stack, showsRecent && styles.sectionSplit]}>
               <View style={styles.header}>
                 <Text variant="mobileLobby.heading" accessibilityRole="header" color={tone.text}>
                   {list ? 'All games' : onlyRecent ? 'Recently played' : 'More games'}
@@ -437,6 +438,13 @@ const styles = StyleSheet.create({
   launchError: { paddingHorizontal: spacing[6], paddingVertical: spacing[3] },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: spacing[4] },
   stack: { gap: spacing[3] },
+  // With the content gap, this leaves spacing[7] above the line (Figma 3305:3130).
+  sectionSplit: {
+    marginTop: spacing[3],
+    paddingTop: spacing[6],
+    borderTopWidth: metrics.borderWidth,
+    borderTopColor: lobby.line,
+  },
   copy: { flex: 1, minWidth: spacing[0], gap: spacing[1], alignItems: 'flex-start' },
   profile: {
     width: size.profile,
@@ -533,6 +541,8 @@ const styles = StyleSheet.create({
     top: spacing[0],
     width: size.navIndicator,
     height: size.navBar,
+    borderBottomLeftRadius: size.navBar,
+    borderBottomRightRadius: size.navBar,
     backgroundColor: tone.accent,
   },
   badge: {
