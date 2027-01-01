@@ -80,6 +80,7 @@
 - #510: Shared avatar initial uses cached player identity when displayName is absent: S for verified Seeker, P for other authenticated players. No cached player retains guest fallback. Source regression complete; Seeker recheck pending.
 
 - #515: FE prepares `azcade.fun` canonical metadata, waitlist QR and exact builder/admin origin support, retaining old origins during migration. Build and all 176 frontend checks pass. DNS, Pages Active/SSL and www 301 path/query redirect verified; Privy origins and R2 CORS saved. Zah approved merge/deployment. API v38 and all four web runtime settings are active: Builder/Admin new-origin preflights return 204, old/lookalike origins return 403. Frontend production deployment and real login/upload acceptance remain pending.
+- #570: Internal QA developer menu entries copy a one-use SDK handoff code and show the AZC summary for the manual round in #511 and #545. Dev build with `EXPO_PUBLIC_INTERNAL_QA=1` only. Source tests only: device use, live handoff, SDK round and ledger reconciliation have not been run. `LoginAsync` stays unavailable.
 
 ## Backend validation notes
 
