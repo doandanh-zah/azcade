@@ -20,7 +20,7 @@ import { LAUNCH_ERROR_MESSAGE, useOpenGame } from '@/features/install/use-open-g
 import { displayAmount } from '@/features/profile/purchase'
 import { GameMedia } from '@/features/store/game-detail-media'
 import { RelatedGameRow } from '@/features/store/game-detail-actions'
-import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
+import { DetailSection, GameExtras, GameTags, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { AppConfig } from '@/constants/app-config'
@@ -32,6 +32,18 @@ const REMOVED_NOTICE = {
   title: 'No longer on AZCADE',
   body: 'This game was removed from the catalog. Your installed copy still opens, but it will not get updates.',
 } as const
+
+/** Approved copy only. `both` has none yet, so it stays hidden. */
+const ORIENTATION_LABELS = { portrait: 'Portrait', landscape: 'Landscape' } as const
+
+/** Figma 3350:2372 order. A tag appears only for a declared value, never for null or false. */
+function playTags(metadata: DetailMetadata, orientation?: keyof typeof ORIENTATION_LABELS) {
+  const tags: string[] = []
+  if (orientation) tags.push(ORIENTATION_LABELS[orientation])
+  if (metadata.oneHandedSupported === true) tags.push('One-handed')
+  if (metadata.offlineSupported === true) tags.push('Offline play')
+  return tags
+}
 
 export default function GameScreen() {
   const cache = useQueryClient()
@@ -60,13 +72,23 @@ export default function GameScreen() {
     (details.data.gameId === release.data.gameId &&
       (!details.data.revisionId ||
         (release.data.state === 'live' && details.data.revisionId === release.data.release?.publishedRevisionId)))
+  // Play metadata is declared per revision, so it waits until the live release confirms that revision.
+  // A failed refetch keeps the last data: only another revision or a removal withdraws the confirmation.
+  const revisionConfirmed =
+    release.data?.state === 'live' &&
+    !!details.data?.revisionId &&
+    details.data.revisionId === release.data.release?.publishedRevisionId
+  const metadata =
+    details.data && !revisionConfirmed
+      ? { ...details.data, orientation: null, offlineSupported: null, oneHandedSupported: null }
+      : details.data
   return (
     <SafeAreaView style={styles.page}>
       {game.data ? (
         <GameDetail
           key={game.data.id}
           game={game.data}
-          metadata={details.isError || !coherent ? undefined : details.data}
+          metadata={!coherent || (details.isError && !revisionConfirmed) ? undefined : metadata}
           releaseNotes={
             release.isError || release.data?.state !== 'live'
               ? undefined
@@ -119,13 +141,17 @@ export function GameDetail({
   metadataFailed?: boolean
   retryMetadata?: () => void
 }) {
+  const available = metadata?.slug === game.id && metadata.availability === 'available' ? metadata : undefined
+  const orientation =
+    available?.orientation === 'portrait' || available?.orientation === 'landscape' ? available.orientation : undefined
   const extra =
     presentation ??
-    (releaseNotes || (metadata?.slug === game.id && metadata.availability === 'available')
+    (releaseNotes || available
       ? {
-          layout: metadata?.orientation === 'portrait' ? ('portrait' as const) : ('landscape' as const),
-          about: metadata?.descriptionLong ?? undefined,
-          copyright: metadata?.copyright ?? undefined,
+          layout: orientation ?? ('landscape' as const),
+          tags: available && playTags(available, orientation),
+          about: available?.descriptionLong ?? undefined,
+          copyright: available?.copyright ?? undefined,
           release: releaseNotes ? { summary: releaseNotes } : undefined,
         }
       : undefined)
@@ -216,6 +242,7 @@ export function GameDetail({
           <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
+          <GameTags tags={extras?.tags} />
           {catalogApk && !installer.installed && !installBlocked && (
             <View style={styles.inline}>
               <View style={styles.shieldSlot}>
@@ -251,6 +278,9 @@ export function GameDetail({
               value={presentation?.format ?? 'Android game'}
             />
             <Information label="Category" value={STAGE1_CATEGORY_LABELS[game.category]} />
+            {orientation && (
+              <Information label="Plays in" glyph={orientation} value={ORIENTATION_LABELS[orientation]} />
+            )}
             {catalogApk && installer.installedByLobby && (
               <Information label="Install source" glyph="shield" value="AZCADE, file checked" />
             )}
@@ -267,7 +297,7 @@ export function GameDetail({
             </DetailSection>
           )}
           {extra?.copyright && (
-            <Text variant="ui.caption" color={lean.muted}>
+            <Text variant="ui.caption" color={lean.muted} style={styles.copyright}>
               {extra.copyright}
             </Text>
           )}
@@ -330,7 +360,15 @@ export function GameDetail({
   )
 }
 
-function Information({ label, value, glyph }: { label: string; value: string; glyph?: 'android' | 'shield' }) {
+function Information({
+  label,
+  value,
+  glyph,
+}: {
+  label: string
+  value: string
+  glyph?: 'android' | 'shield' | 'portrait' | 'landscape'
+}) {
   return (
     <View style={styles.information}>
       <Text variant="mobileLobby.gameInfo" color={lean.muted}>
@@ -338,8 +376,21 @@ function Information({ label, value, glyph }: { label: string; value: string; gl
       </Text>
       <View style={styles.inline}>
         {glyph === 'android' && (
-          <View style={styles.androidSlot}>
+          <View style={styles.glyphSlot}>
             <Image source={require('../assets/game/android-format.svg')} tintColor={lean.text} style={styles.android} />
+          </View>
+        )}
+        {(glyph === 'portrait' || glyph === 'landscape') && (
+          <View style={styles.glyphSlot}>
+            <Image
+              source={
+                glyph === 'portrait'
+                  ? require('../assets/library/phone.svg')
+                  : require('../assets/library/landscape.svg')
+              }
+              tintColor={lean.text}
+              style={metrics.gameInfo[glyph]}
+            />
           </View>
         )}
         {glyph === 'shield' && (
@@ -370,7 +421,8 @@ const styles = StyleSheet.create({
   flexible: { flexShrink: 1 },
   value: { flexShrink: 1, textAlign: 'right' },
   inline: { flexShrink: 1, flexDirection: 'row', alignItems: 'center', gap: metrics.iconGapTight },
-  androidSlot: { width: metrics.icon.sm, height: metrics.icon.sm, alignItems: 'center', justifyContent: 'center' },
+  copyright: { textAlign: 'center' },
+  glyphSlot: { width: metrics.icon.sm, height: metrics.icon.sm, alignItems: 'center', justifyContent: 'center' },
   android: metrics.gameInfo.android,
   shieldSlot: {
     width: metrics.gameInfo.shieldSlot,

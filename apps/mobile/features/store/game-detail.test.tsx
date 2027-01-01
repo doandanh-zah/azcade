@@ -1,6 +1,6 @@
-import { Share } from 'react-native'
+import { Share, StyleSheet } from 'react-native'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, waitFor, within } from '@testing-library/react-native'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import GameScreen, { GameDetail } from '@/app/game'
 import type { GamePresentation } from './game-detail-presentation'
@@ -8,6 +8,7 @@ import type { Publication } from '@/features/data/catalog-release'
 import { ClientError } from '@/features/data/client-error'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
 import { observePublication } from '@/features/data/publication-state'
+import { spacing } from '@/theme'
 
 const permission = vi.hoisted(() => ({ continue: undefined as (() => void) | undefined }))
 vi.mock('@/features/install/install-permission-sheet', async (importOriginal) => {
@@ -258,6 +259,8 @@ it('renders real extra metadata while preserving Share and APK install', async (
         descriptionLong: 'Owner approved long description.',
         copyright: 'Owner copyright',
         orientation: 'portrait',
+        offlineSupported: null,
+        oneHandedSupported: null,
       }}
     />,
   )
@@ -381,4 +384,198 @@ it('never shows the removed card for a withdrawal older than the live publicatio
   expect(providers.release).toHaveBeenCalledOnce()
   expect(screen.queryByText('No longer on AZCADE')).toBeNull()
   expect(screen.getByRole('button', { name: 'Open game' })).toBeTruthy()
+})
+
+const REVISION = 'published-revision'
+const METADATA_ERROR = 'Could not load additional game information.'
+const livePublication = () => ({
+  ...publication(1, 'live'),
+  release: { publishedRevisionId: REVISION, releaseNotes: null },
+})
+const playDetails = (over: Record<string, unknown> = {}) => ({
+  slug: 'real-game',
+  gameId: '09b6123a-9c0e-4798-ba37-da60377de2ad',
+  revisionId: REVISION,
+  availability: 'available',
+  descriptionLong: 'Declared description.',
+  copyright: null,
+  orientation: null,
+  offlineSupported: null,
+  oneHandedSupported: null,
+  ...over,
+})
+type DetailScreen = Awaited<ReturnType<typeof detail>>
+function expectNoPlayMetadata(screen: DetailScreen) {
+  for (const label of ['Plays in', 'Portrait', 'Landscape', 'One-handed', 'Offline play'])
+    expect(screen.queryByText(label)).toBeNull()
+}
+
+it.each([
+  ['portrait', 'Portrait', 'Landscape'],
+  ['landscape', 'Landscape', 'Portrait'],
+])('shows the declared %s orientation as a tag and a Plays in row', async (orientation, label, other) => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails({ orientation }))
+  const screen = await detail()
+  await screen.findByText('Plays in')
+  expect(screen.getAllByText(label)).toHaveLength(2)
+  expect(screen.queryByText(other)).toBeNull()
+  expect(screen.queryByText(METADATA_ERROR)).toBeNull()
+})
+
+it('shows true play tags in the Figma order', async () => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(
+    playDetails({ orientation: 'portrait', offlineSupported: true, oneHandedSupported: true }),
+  )
+  const screen = await detail()
+  await screen.findByText('One-handed')
+  const tree = JSON.stringify(screen.toJSON())
+  const order = ['"Portrait"', '"One-handed"', '"Offline play"', '"Plays in"'].map((text) => tree.indexOf(text))
+  expect(order[0]).toBeGreaterThan(-1)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+})
+
+it.each([
+  ['offlineSupported', 'Offline play', 'One-handed'],
+  ['oneHandedSupported', 'One-handed', 'Offline play'],
+])('shows only the %s tag when the other value is false', async (key, shown, hidden) => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails({ offlineSupported: false, oneHandedSupported: false, [key]: true }))
+  const screen = await detail()
+  await screen.findByText(shown)
+  expect(screen.queryByText(hidden)).toBeNull()
+  expect(screen.queryByText('Plays in')).toBeNull()
+})
+
+it.each([
+  ['both', { orientation: 'both' }],
+  ['null', {}],
+  ['false', { offlineSupported: false, oneHandedSupported: false }],
+])('hides %s play values without reporting a load error', async (_name, over) => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails(over))
+  const screen = await detail()
+  await screen.findByText('Declared description.')
+  expectNoPlayMetadata(screen)
+  expect(screen.queryByText(METADATA_ERROR)).toBeNull()
+})
+
+it('treats notProvided as no metadata, not as a load error', async () => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(
+    playDetails({ availability: 'notProvided', revisionId: null, descriptionLong: null }),
+  )
+  const client = new QueryClient()
+  const screen = await detail(client)
+  await waitFor(() => expect(client.getQueryState(['game-details', 'real-game'])?.status).toBe('success'))
+  await waitFor(() => expect(client.getQueryState(['game-release', 'real-game'])?.status).toBe('success'))
+  expectNoPlayMetadata(screen)
+  expect(screen.queryByText(METADATA_ERROR)).toBeNull()
+})
+
+const declared = { orientation: 'portrait', offlineSupported: true, oneHandedSupported: true }
+
+it('ignores play metadata declared for another revision', async () => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails({ ...declared, revisionId: 'old-revision' }))
+  const screen = await detail()
+  await screen.findByText(METADATA_ERROR)
+  expectNoPlayMetadata(screen)
+})
+
+it('withholds play metadata until the live release confirms its revision', async () => {
+  let resolve: (value: unknown) => void = () => undefined
+  providers.release.mockReturnValue(new Promise((done) => (resolve = done)))
+  providers.details.mockResolvedValue(playDetails(declared))
+  const screen = await detail()
+  await screen.findByText('Declared description.')
+  expectNoPlayMetadata(screen)
+  resolve(livePublication())
+  await screen.findByText('Plays in')
+  expect(screen.getByText('Offline play')).toBeTruthy()
+})
+
+it('withholds play metadata when the release read fails', async () => {
+  providers.release.mockRejectedValue(new ClientError('NETWORK', 'Release read failed.'))
+  providers.details.mockResolvedValue(playDetails(declared))
+  const screen = await detail()
+  await screen.findByText(METADATA_ERROR)
+  await screen.findByText('Declared description.')
+  expectNoPlayMetadata(screen)
+})
+
+it('centers the supplied copyright', async () => {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails({ copyright: 'Owner copyright' }))
+  const screen = await detail()
+  const copyright = await screen.findByText('Owner copyright')
+  expect(StyleSheet.flatten(copyright.props.style).textAlign).toBe('center')
+})
+
+async function confirmedDetail() {
+  providers.release.mockResolvedValue(livePublication())
+  providers.details.mockResolvedValue(playDetails(declared))
+  const client = new QueryClient()
+  const screen = await detail(client)
+  await screen.findByText('Plays in')
+  return { client, screen }
+}
+const refetch = (client: QueryClient, key: string) =>
+  act(async () => client.refetchQueries({ queryKey: [key, 'real-game'] }))
+
+it.each([
+  ['release', ['game-release']],
+  ['details', ['game-details']],
+  ['release and details', ['game-release', 'game-details']],
+])('keeps confirmed play metadata and the portrait media when a %s refetch fails', async (_name, keys) => {
+  const { client, screen } = await confirmedDetail()
+  const portraitMedia = () =>
+    JSON.stringify(screen.toJSON()).includes(`"height":${spacing.mobileLobby.gameMediaHeight}`)
+  expect(portraitMedia()).toBe(true)
+  if (keys.includes('game-release')) providers.release.mockRejectedValue(new ClientError('NETWORK', 'Offline.'))
+  if (keys.includes('game-details')) providers.details.mockRejectedValue(new ClientError('NETWORK', 'Offline.'))
+  for (const key of keys) await refetch(client, key)
+  await screen.findByText(METADATA_ERROR)
+  expect(screen.getAllByText('Portrait')).toHaveLength(2)
+  for (const label of ['Plays in', 'One-handed', 'Offline play']) expect(screen.getByText(label)).toBeTruthy()
+  expect(portraitMedia()).toBe(true)
+})
+
+it('replaces play metadata only after details match a revision that changes while the page is open', async () => {
+  const { client, screen } = await confirmedDetail()
+  providers.release.mockResolvedValue({
+    ...publication(2, 'live'),
+    release: { publishedRevisionId: 'next-revision', releaseNotes: null },
+  })
+  await refetch(client, 'game-release')
+  await waitFor(() => expectNoPlayMetadata(screen))
+  // A failed read after the change must not bring the old revision back.
+  providers.release.mockRejectedValue(new ClientError('NETWORK', 'Offline.'))
+  await refetch(client, 'game-release')
+  expectNoPlayMetadata(screen)
+  providers.details.mockResolvedValue(playDetails({ revisionId: 'next-revision', orientation: 'landscape' }))
+  await refetch(client, 'game-details')
+  await waitFor(() => expect(screen.getAllByText('Landscape')).toHaveLength(2))
+  expect(screen.queryByText('Portrait')).toBeNull()
+  expect(screen.queryByText('One-handed')).toBeNull()
+})
+
+it('drops play metadata when a removal is confirmed while the page is open', async () => {
+  installer.installed = true
+  const { client, screen } = await confirmedDetail()
+  providers.release.mockResolvedValue(publication(2, 'withdrawn'))
+  await refetch(client, 'game-release')
+  await screen.findByText(removedBody)
+  expectNoPlayMetadata(screen)
+})
+
+it('places tags between the tagline and the install check', async () => {
+  const { screen } = await confirmedDetail()
+  const tree = JSON.stringify(screen.toJSON())
+  const order = [game.description, '"One-handed"', 'AZCADE checks the game before installation.'].map((text) =>
+    tree.indexOf(text),
+  )
+  expect(order[0]).toBeGreaterThan(-1)
+  expect(order).toEqual([...order].sort((a, b) => a - b))
 })
