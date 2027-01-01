@@ -100,3 +100,5 @@
 - #542: Installed Library consumes one coherent global release feed and uses shared monotonic publication observations with explicit tombstones. Unknown/absent/error responses do not remove games, stable UUID and catalog slug remain distinct, native Open is preserved and Update remains gated. Source tests complete, device acceptance pending.
 
 - #538: Live Discovery provider wired into Lobby/Discover. `notProvided` retains null sources and hides curated sections without a load error. Only approved collections/stories joined to currently live catalog slugs appear; no fabricated editorial fallback. Source tests complete, Seeker and real approved curation acceptance pending.
+
+- #553: Separate one-game published SDK-v2 custody operator preserves live game/revision/artifact identity, public journal and native baseline while atomically moving game/artifact owner fields, adding target-scoped image approvals and an audited idempotent receipt. Both guards stay enabled and are restored before commit. Isolated tests and hosted exact-input execution/readback are separate gates. #550 remains pristine-only. LoginAsync unavailable, native flag OFF.
