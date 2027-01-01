@@ -39,6 +39,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     maxWidth: '100%',
+    minHeight: size.minHeight,
     gap: size.gap,
     paddingHorizontal: size.inset,
     borderRadius: radius.full,

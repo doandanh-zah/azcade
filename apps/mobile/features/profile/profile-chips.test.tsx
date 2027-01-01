@@ -149,13 +149,19 @@ it('lets chips wrap and never truncates long names or scaled labels', async () =
   expect(label.props.allowFontScaling).not.toBe(false)
   expect(StyleSheet.flatten(label.props.style)).toMatchObject({ flexShrink: 1 })
   const chip = label.parent
-  expect(StyleSheet.flatten(chip?.props.style)).toMatchObject({ flexDirection: 'row', maxWidth: '100%' })
+  expect(StyleSheet.flatten(chip?.props.style)).toMatchObject({
+    flexDirection: 'row',
+    maxWidth: '100%',
+    minHeight: 20,
+  })
   expect(StyleSheet.flatten(chip?.props.style).height).toBeUndefined()
   expect(StyleSheet.flatten(chip?.parent?.props.style)).toMatchObject({ flexWrap: 'wrap' })
 })
 
-it('bundles a small, self-contained lock SVG', () => {
+it('bundles a small, self-contained lock SVG placed as in the Figma slot', () => {
   const svg = readFileSync(join(__dirname, '../../assets/profile/lock.svg'), 'utf8')
   expect(svg.length).toBeLessThan(2048)
+  // The glyph box is 7.24167 x 8.61667 at (1.87917, 1.42083) in the 11 x 11 slot.
+  expect(svg).toContain('width="11" height="11" viewBox="-1.87917 -1.42083 11 11"')
   expect(svg).not.toMatch(/<script|<image|href|url\(|data:/i)
 })
