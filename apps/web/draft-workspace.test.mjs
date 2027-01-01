@@ -602,3 +602,15 @@ test('real listing changes and screenshot order remain dirty after JSONB capture
  await g.model.open('game');g.model.action('artwork');g.model.action('asset:first');g.model.action('asset:first');
  await g.model.action('preflight');assert.match(g.model.render(),/data-workspace-action="submit" disabled/);await g.model.action('submit');assert.equal(g.calls.length,0);
 });
+
+test("selecting Media again keeps the artwork panel open and marks its step", async () => {
+  const { model } = fixture();
+  await model.open("game");
+  model.action("listing");
+  model.action("artwork");
+  model.action("artwork");
+  assert.match(model.render(), /data-workspace-action="artwork" aria-current="step"/);
+  assert.match(model.render(), /Draft store preview/);
+  model.action("listing");
+  assert.match(model.render(), /data-workspace-action="listing" aria-current="step"/);
+});
