@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { cleanup, fireEvent, render, within } from '@testing-library/react-native'
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react-native'
 import { router } from 'expo-router'
+import { AccessibilityInfo } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import Categories from '@/app/categories'
 import Library from '@/app/library'
@@ -343,6 +344,92 @@ it('shows and opens an SDK-visible game when the public catalog is empty', async
     launch.mockRestore()
   }
 })
+
+const announce = vi.spyOn(AccessibilityInfo, 'announceForAccessibility').mockImplementation(() => undefined)
+
+function announcements(message: string) {
+  return announce.mock.calls.filter(([text]) => text === message).length
+}
+
+async function renderLibrary() {
+  setClient(
+    createApiClient({
+      apiBaseUrl: DEFAULT_API_BASE,
+      fetch: vi.fn<typeof fetch>(async () => new Response('[]', { status: 200 })),
+    }),
+  )
+  return render(
+    <QueryClientProvider client={new QueryClient({ defaultOptions: { queries: { retry: false } } })}>
+      <Library />
+    </QueryClientProvider>,
+  )
+}
+
+it('shows and announces loading once while installed games are pending', async () => {
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockImplementation(() => new Promise(() => {}))
+  try {
+    const screen = await renderLibrary()
+    const message = screen.getByText('Loading games…')
+    expect(message.props.accessibilityLiveRegion).toBeUndefined()
+    expect(announcements('Loading games…')).toBe(1)
+    expect(screen.queryByText('No games installed yet.')).toBeNull()
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it('shows a load error apart from an empty Library and recovers with pull to refresh', async () => {
+  const query = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockRejectedValue(new Error('Unavailable'))
+  try {
+    const screen = await renderLibrary()
+    const message = await screen.findByText('Could not load installed games')
+    expect(message.props.accessibilityLiveRegion).toBeUndefined()
+    expect(message.props.accessibilityRole).not.toBe('alert')
+    expect(announcements('Could not load installed games')).toBe(1)
+    expect(screen.queryByText('Loading games…')).toBeNull()
+    expect(screen.queryByText('No games installed yet.')).toBeNull()
+    query.mockResolvedValue([{ packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery' }])
+    await act(async () => {
+      screen.container.queryAll((node) => typeof node.props.onRefresh === 'function')[0].props.onRefresh()
+    })
+    expect(await screen.findByText('Local game')).toBeTruthy()
+    expect(screen.queryByText('Could not load installed games')).toBeNull()
+  } finally {
+    query.mockRestore()
+  }
+})
+
+it.each(['returns false', 'throws'])(
+  'keeps games visible when Open %s and clears on the next Open',
+  async (failure) => {
+    const installer = getApkInstaller()
+    const query = vi
+      .spyOn(installer, 'queryAzcadeGames')
+      .mockResolvedValue([{ packageName: 'com.azcade.local', name: 'Local game', source: 'intentQuery' }])
+    const launch = vi.spyOn(installer, 'launchGame')
+    if (failure === 'throws') launch.mockRejectedValueOnce(new Error('Unavailable'))
+    else launch.mockResolvedValueOnce(false)
+    try {
+      const screen = await renderLibrary()
+      await fireEvent.press(await screen.findByRole('button', { name: 'Open' }))
+      const message = await screen.findByText('Could not open this game.')
+      expect(message.props.accessibilityLiveRegion).toBeUndefined()
+      expect(message.props.accessibilityRole).not.toBe('alert')
+      expect(announcements('Could not open this game.')).toBe(1)
+      expect(screen.getByText('Local game')).toBeTruthy()
+      // The next launch stays unresolved, so the message must clear on the press itself.
+      launch.mockImplementationOnce(() => new Promise(() => {}))
+      await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+      expect(launch).toHaveBeenCalledTimes(2)
+      expect(screen.queryByText('Could not open this game.')).toBeNull()
+      expect(screen.getByText('Local game')).toBeTruthy()
+      expect(announcements('Could not open this game.')).toBe(1)
+    } finally {
+      query.mockRestore()
+      launch.mockRestore()
+    }
+  },
+)
 
 it('retains an art and title destination when Android has no package name yet', async () => {
   const client = createApiClient({
