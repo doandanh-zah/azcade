@@ -370,3 +370,12 @@ test("admin access requires successful verification and expires on denied queue 
   await controller.refresh();
   assert.equal(controller.snapshot().signedIn,false);
 });
+
+test("publication filter only includes matching rows", () => {
+  const live = {enabled:true, signedIn:true, items:[true,false].map(isPublished => ({
+    gameId: isPublished ? "first" : "second", revisionId:"rev", isPublished, version:1,
+  }))};
+  const html = renderAdminConsole("queue", live, "published");
+  assert.match(html, /inspect\/first\/rev/);
+  assert.doesNotMatch(html, /inspect\/second\/rev/);
+});
