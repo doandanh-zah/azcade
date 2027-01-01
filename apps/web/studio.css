@@ -732,3 +732,10 @@ body:has(.st-light) {
 .st-create-flow { display:flex; flex-wrap:wrap; gap:var(--web-dimension-n16); border-bottom:thin solid var(--web-color-border); margin-block:var(--web-dimension-n24); color:var(--web-color-text-secondary); }
 .st-create-flow strong { padding-bottom:var(--web-dimension-n12); border-bottom:var(--web-dimension-n2) solid var(--web-color-action-primary); }
 .st-create .st-actions { align-items:center; flex-wrap:wrap; }
+
+.st-main .st-account, .st-session {
+  margin-block:var(--web-dimension-n20); padding:clamp(var(--web-dimension-n16),2vw,var(--web-dimension-n28)); border-radius:var(--web-dimension-n16);
+  background:var(--web-color-surface); border:thin solid var(--web-color-border);
+}
+.st-main .st-account dd { overflow-wrap:anywhere; }
+.st-session .st-button { margin-block:var(--web-dimension-n12); }
