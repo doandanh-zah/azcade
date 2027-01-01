@@ -399,6 +399,21 @@ function liveQueue(live) {
   }
   return `${toolbar}${filters}${liveFeedback(live)}${body}`;
 }
+function changeRequestPreview() {
+  return `<details class="ac-request">
+    <summary>Request changes</summary>
+    <p>Preview only. Feedback delivery is unavailable. Reject is a separate decision.</p>
+    <fieldset disabled>
+      <legend>What needs to change</legend>
+      <label><input type="checkbox"> Store listing</label>
+      <label><input type="checkbox"> Media</label>
+      <label><input type="checkbox"> Build</label>
+      <label>Note to the builder<textarea rows="4" maxlength="1000"></textarea></label>
+      <button type="button" disabled>Send feedback</button>
+    </fieldset>
+  </details>`;
+}
+
 function liveInspect(live, gameId, revisionId) {
   if (!live.signedIn) {
     return `${liveFeedback(live)}<div class="ac-confirm"><h2>Admin sign-in required</h2><p>Sign in with an explicit admin bearer token to inspect live revisions.</p>${link("login", "Go to Admin Login")}</div>`;
@@ -449,7 +464,7 @@ function liveInspect(live, gameId, revisionId) {
           ["SHA-256", item.artifact.sha256],
         ])
       : "<p>No uploaded R2 artifact attached to this revision. Approving will be rejected by the server until an artifact is uploaded and confirmed.</p>",
-  )}</div><aside class="ac-decision"><h2>Review actions</h2>${liveActions(item, live)}</aside></div>`;
+  )}</div><aside class="ac-decision"><h2>Review actions</h2>${changeRequestPreview()}${liveActions(item, live)}</aside></div>`;
 }
 function liveControl(live) {
   const total = live.items.length;

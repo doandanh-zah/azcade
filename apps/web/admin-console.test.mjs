@@ -394,3 +394,12 @@ test("live inspection follows the filtered queue and rejects unknown filters", (
   assert.doesNotMatch(unknown,/filter=invalid/);
   assert.match(renderAdminConsole("inspect/two/two",live,"published"),/Revision not found/);
 });
+
+test("request changes preview cannot submit a rejection", () => {
+  const live = {enabled:true, signedIn:true, items:[{gameId:"g",revisionId:"r",version:2}]};
+  const html = renderAdminConsole("inspect/g/r",live);
+  const preview = html.split('<details class="ac-request">')[1].split("</details>")[0];
+  assert.match(preview, /<fieldset disabled>/);
+  assert.match(preview, /type="button" disabled>Send feedback/);
+  assert.doesNotMatch(preview, /<form|data-admin-/);
+});
