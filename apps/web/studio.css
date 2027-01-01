@@ -722,3 +722,13 @@ body:has(.st-light) {
 :is(.st-light,.ac-console,.cs-public,.st-header) :focus-visible { outline:var(--web-dimension-n2) solid var(--color-mobileLean-primary); outline-offset:var(--web-dimension-n2); }
 .st-sidebar .st-quota a { color:var(--web-color-text-secondary); font:500 var(--web-dimension-n14)/1.6 var(--web-type-ui); text-decoration:none; }
 .st-sidebar .st-quota a:hover { text-decoration:underline; }
+
+@media (min-width:761px) {
+  .st-login.st-create { justify-content:start; padding:4%; }
+  .st-login.st-create>section { width:100%; max-width:var(--web-dimension-n960); border:none; background:transparent; padding:0; }
+  .st-create .st-back { width:auto; }
+}
+
+.st-create-flow { display:flex; flex-wrap:wrap; gap:var(--web-dimension-n16); border-bottom:thin solid var(--web-color-border); margin-block:var(--web-dimension-n24); color:var(--web-color-text-secondary); }
+.st-create-flow strong { padding-bottom:var(--web-dimension-n12); border-bottom:var(--web-dimension-n2) solid var(--web-color-action-primary); }
+.st-create .st-actions { align-items:center; flex-wrap:wrap; }
