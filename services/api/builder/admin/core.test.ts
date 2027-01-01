@@ -372,6 +372,13 @@ Deno.test({
       await f.auth.logout(token)
       await sql`insert into azcade_admin.roles(admin_id,role) values(${a.id},'Reviewer')`
       await rejected(() => f.auth.session(token))
+      const expired = await f.auth.challenge(f.wallet),
+        expiredProof = await f.sign(expired.message)
+      await sql`update azcade_admin.challenges set issued_at=issued_at-interval '6 minutes',expires_at=expires_at-interval '6 minutes' where nonce=${expired.nonce}`
+      await rejected(() => f.auth.verify(expiredProof))
+      const [expiredRow] =
+        await sql`select consumed_at from azcade_admin.challenges where nonce=${expired.nonce}`
+      assert(expiredRow.consumed_at === null)
       const c2 = await f.auth.challenge(f.wallet), p2 = await f.sign(c2.message)
       await sql`delete from azcade_admin.roles where admin_id=${a.id}`
       await rejected(() => f.auth.verify(p2), 'FORBIDDEN')

@@ -290,6 +290,7 @@ export async function createAdminAuth(options: {
       if (result.outcome === 'forbidden') throw new AdminAuthError('FORBIDDEN')
       if (
         result.outcome !== 'ok' || result.sessionId !== sessionId ||
+        !Number.isSafeInteger(result.expiresAt) ||
         result.expiresAt < claims.exp * 1000
       ) throw new AdminAuthError('INTERNAL')
       const admin = await stored(() => identity(result.admin))
