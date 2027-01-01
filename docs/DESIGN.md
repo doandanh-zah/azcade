@@ -2,7 +2,9 @@
 
 **Design first, code second.** No app screen is built before its Figma frame is approved by the maintainer. Figma is the source of truth for UI and UX. Code follows Figma, the same way code follows `docs/API.md`.
 
-This file describes **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them.
+The mobile sections from [Figma](#figma) to [Accessibility](#accessibility) describe **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them. Web sections (Builder publication states, Clean Studio v2, Store draft preview polish) are not v4.1 and carry their own approvals.
+
+For the mobile Lobby, the refresh sections directly below win over v4.1 wherever they differ. The v4.1 text stays as history and for screens that were not redesigned.
 
 ## Mobile Lobby refresh (#440, #445)
 
@@ -12,6 +14,12 @@ is the source for Lobby on Android: [Returning](https://www.figma.com/design/lFb
 [Offline](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3324-626).
 The `mobileLobby` tokens capture frame-only layout and typography alongside the existing
 `mobileLean` palette. They are not part of the historical v4.1 variable checksum.
+
+The active Lobby flows use three colors (#484, PRs #489 and #497): red `#D61723`, paper `#F2F1EE` and ink `#121212`, plus opacity variants of them.
+Ink is the page background, paper is text and light fills, and red is the accent, including action buttons, selection and the active tab icon.
+Status text, errors included, uses paper, so always pair it with clear words and never rely on color. Game art, illustrations and brand artwork keep their own colors.
+Exception: the theme does not override `tint.success`, `tint.warning`, `tint.error` or `tint.neutral`. Shared status chips and toasts outside the linked Lobby flows, such as on the hidden Rewards route, still use those v4.1 green, yellow, orange and gray fills. Paint chips there also keep the v4.1 `tint.paint`.
+Values live in `mobileLobby` in `docs/design/tokens.json` and are mapped in `apps/mobile/theme/index.ts`. Use the tokens, not the hex values.
 
 - The AZCADE wordmark and navigation artwork are bundled exports from the frame. The device renders status and gesture chrome.
 - The Lobby uses Search and Profile in the header and three tabs: Lobby, Discover, and Library. Rewards is hidden in the redesigned Lobby by direction from the maintainer.
@@ -31,7 +39,7 @@ and [Search](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=
 [Achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3308-590)
 and [Sign in](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3308-726)
 use the refreshed mobile profile tokens. Sign in uses the exact Figma artwork and wordmark, and preserves MWA/SIWS and guest browsing.
-Profile keeps supported wallet, device preference, Library and license actions; the Settings route reuses the same settings group for wallet-independent local permissions.
+Profile keeps supported wallet, Game Preferences, Library and license actions; the Settings route, opened from Manage in Library, reuses the same settings group and works for guests. The device games toggle and consent sheet are no longer in active flows (#505, PR #508).
 Profile activity, badges, aggregate play time and achievement completion rates require data providers before being shown live.
 Achievements uses real game and achievement data and the existing tracked-package Open action.
 
@@ -45,15 +53,16 @@ only supported preference IDs and does not claim live recommendations. Guests, V
 finish when they enter Lobby. Reopening a pending wallet result requires a current player response; without
 a live session, wallet connection is shown again. An explicit Lobby exit during an unavailable profile response leaves onboarding unfinished; it does not infer a verification outcome. Completion and preferences survive an app update and are
 independent of wallet sign-out. A failed completion save leaves the user on the current step to retry. Onboarding
-does not interrupt the result or Lobby with the legacy device-discovery prompt; an unset preference remains off
-until explicitly enabled in Settings. The design does not specify a dedicated Game Preferences entry in Settings;
-that placement and live recommendation mapping are still pending. For QA, run the Expo dev server with `EXPO_PUBLIC_INTERNAL_QA=1`, then select **Reset AZCADE onboarding** in the React Native developer menu. This clears only the onboarding record and reloads the app. Release builds have no reset route or control.
+does not interrupt the result or Lobby with the legacy device-discovery prompt. Game Preferences is a row in Settings
+and Profile (#487, PR #493). It reopens Taste to edit the local choices: Continue saves, Skip and Android Back discard.
+Live recommendation mapping is still pending. For QA, run the Expo dev server with `EXPO_PUBLIC_INTERNAL_QA=1`, then select **Reset AZCADE onboarding** in the React Native developer menu. This clears only the onboarding record and reloads the app. Release builds have no reset route or control.
 Prototype copy about instant play, playtime and linked reviews does not appear as a production capability.
 
 ## Figma
 
 - File: [AZCADE on Figma](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE)
-- Pages: `01 Foundations`, `02 Components`, `03 Screens`, `04 Prototype`, `05 Web` (builder web), `v4 Mock art (MOCK)`. `00 Brief`, `v3 Final theme`, `v3 Fresh directions` and `99 Archive` are history; never build from them.
+- Mobile Lobby source: [11 Mobile · Prototype](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3298-2) and [12 Mobile · Components](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=3349-2). Build redesigned mobile screens from these two pages. The v4.1 pages and boards below are history for those screens.
+- v4.1 pages: `01 Foundations`, `02 Components`, `03 Screens`, `04 Prototype`, `05 Web` (builder web), `v4 Mock art (MOCK)`. `00 Brief`, `v3 Final theme`, `v3 Fresh directions` and `99 Archive` are history; never build from them.
 - Boards: [v4 patterns](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6408) and [v4.1 parts](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2250-57340) on `02 Components`. Previews: [v4 preview board](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2243-24734) and [v4.1 preview board](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2277-31936) on `03 Screens`.
 - Tokens: every color, text style, spacing, radius and effect is in `docs/design/tokens.json` (format and check: `docs/design/README.md`). Never hardcode a color, size or font that is not a token.
 - Frames are 412 dp wide with 16 dp side margins (380 dp content). The real Seeker density, width and safe areas are `[TBD: measure on a real Seeker]`.
@@ -62,6 +71,8 @@ Prototype copy about instant play, playtime and linked reviews does not appear a
 ## Theme
 
 The mobile app has one dark theme. There is no mobile light mode: do not build a theme switch or light tokens. The Figma color collection `AZCADE color` has a single mode.
+
+> **Superseded for the mobile Lobby (#484, PR #489).** The Page, Surface, Text, Action, Paint and Tints rows below record the v4.1 palette. In the mobile app, red leads actions instead of blue, and errors use paper text instead of orange. See [Mobile Lobby refresh](#mobile-lobby-refresh-440-445). This also replaces later mentions in this file of mobile red being only for paint or mobile errors being orange. Web rules are unchanged.
 
 | Layer | Tokens | Use |
 |---|---|---|
@@ -148,7 +159,7 @@ The store follows Apple Games patterns, in our own colors, art and type. Each pa
 | Ranked chart card | [Ranked chart card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6542) | Top charts and Top paid. Two per row, huge `type.display.rank` numeral behind a tilted icon |
 | Media card and row card | [Media card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6743), [Row card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6746) | Screenshot over an art tinted bar, with row cards stacked under it. The whole card is the target |
 | 2 column media card | [Media card 2 column](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6749) | Two per row. Bottom row: icon on the left, View on the right, bottom aligned |
-| Floating capsule tab bar | [Tab bar v4](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6479) | Glass capsule over content with 4 tabs: Home, Canvas, Library, Search. Search is a tab, not a separate button |
+| Floating capsule tab bar (superseded) | [Tab bar v4](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2217-6479) | Superseded for the mobile Lobby by three tabs: Lobby, Discover, Library, with Search and Profile in the header (#440). v4.1 history: glass capsule over content with 4 tabs: Home, Canvas, Library, Search. Search is a tab, not a separate button |
 | Chip row | [Chip row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6530), [Category chip](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2228-6529) | Under the Search hero and on category pages. Scrolls sideways, exactly one chip selected |
 
 v4.1 parts: [On device badge](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6674), [Row card device](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6761), [Library filter](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6812), [Paint note](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2254-6813), [Device games sheet](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2255-6725), [Device games state](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2255-6787), [Achievement badge](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2265-6755), [Achievement row](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2265-6789), [Achievement toast](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6782) (In app or SDK overlay, Reward or Cap reached), [SDK overlay spec](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6783), [Game achievements card](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6793), [Profile achievements](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZIL/AZCADE?node-id=2266-6834).
@@ -163,7 +174,7 @@ v4.1 parts: [On device badge](https://www.figma.com/design/lFb9UsHFPjcHfZy5XauZI
 - **Contrast:** text at least 4.5:1, icons and control edges at least 3:1. `node docs/design/check-tokens.mjs` checks the token pairs.
 - **No dashes in copy.** No em dash or en dash in any user facing text. Use commas, colons, parentheses or periods.
 - **Tokens only.** No raw colors, sizes, fonts or effects in code. If a value is missing, add it in Figma first, then to `tokens.json`.
-- **Paint red is never a button.** Errors are orange (`color.status.error`) and always come with an icon and text.
+- **Paint red is never a button (v4.1, superseded for the mobile Lobby by #484).** Mobile actions use the red accent. v4.1 errors are orange (`color.status.error`) with an icon and text; mobile errors now use paper and still need clear text.
 - **Numbers in mono,** words in Be Vietnam Pro. Unknown numbers show `[TBD]` in design and never a made up value in code.
 
 ## Screens and states
