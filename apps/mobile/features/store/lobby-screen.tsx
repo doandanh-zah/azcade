@@ -92,7 +92,6 @@ function Artwork({ source, square }: { source?: ImageSource; square?: boolean })
 function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolean; launch: LobbyProps['launch'] }) {
   const { game, entry, art = game, packageName } = row
   const details = online && game ? openGame(game) : undefined
-  const label = online ? 'Play' : 'Open'
   return (
     <View style={styles.installedCard}>
       {details ? (
@@ -121,7 +120,7 @@ function InstalledCard({ row, online, launch }: { row: LocalGame; online: boolea
           <Pressable accessibilityRole="button" onPress={() => launch(packageName)} style={styles.heroHit}>
             <View style={styles.heroAction}>
               <Text variant="mobileLobby.cardAction" color={lobby.heroActionInk}>
-                {label}
+                Open
               </Text>
             </View>
           </Pressable>

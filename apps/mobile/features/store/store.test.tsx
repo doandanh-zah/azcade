@@ -1,13 +1,15 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render } from '@testing-library/react-native'
 import { router } from 'expo-router'
+import { Button } from 'react-native'
 import { afterEach, expect, it, vi } from 'vitest'
 import GameRoute from '@/app/game'
 import Home from '@/app/home'
 import { AchievementToast } from '@/components/ui/toast'
+import { SessionProvider, useSession } from '@/features/auth/session'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '../data/client'
 import type { CatalogGame } from '../data/stage1-catalog'
-import { getApkInstaller } from '@/features/install/apk-installer'
+import { getApkInstaller, type DiscoveredAzcadeGame } from '@/features/install/apk-installer'
 import { imageSource, profileInitial } from './catalog'
 import { LobbyScreen } from './lobby-screen'
 import { RoundNotice } from './round'
@@ -48,11 +50,13 @@ function makeCatalogGame(id = 'comet-courier', name = 'Comet Courier'): CatalogG
 
 const params = vi.hoisted(() => ({ slug: 'comet-courier', visit: 'returning' }))
 vi.mock('@/components/ui/icon', () => ({ Icon: () => null }))
+vi.mock('@/components/seeker-wallet-provider', () => ({ useSeekerWallet: () => ({}) }))
 vi.mock('expo-image', () => ({ Image: () => null }))
 vi.mock('expo-router', () => ({
   router: { push: vi.fn(), back: vi.fn(), canGoBack: () => true },
   useFocusEffect: () => undefined,
   useLocalSearchParams: () => params,
+  usePathname: () => '/home',
   useSitemap: () => ({ children: [{ href: '/search' }, { href: '/categories' }, { href: '/library' }] }),
 }))
 
@@ -140,6 +144,85 @@ it('opens a locally tracked game when the live catalog is offline', async () => 
   } finally {
     read.mockRestore()
     launch.mockRestore()
+  }
+})
+
+it.each([false, true])('labels an installed APK Open and launches its package (offline=%s)', async (offline) => {
+  const launch = vi.fn()
+  const entry = { packageName: 'com.azcade.cometcourier', name: 'Comet Courier', source: 'packageInstaller' as const }
+  const screen = await render(
+    <LobbyScreen
+      offline={offline}
+      loading={false}
+      failed={false}
+      launchError={false}
+      refreshing={false}
+      local={[{ entry, packageName: entry.packageName }]}
+      recentlyPlayed={[]}
+      browse={[]}
+      launch={launch}
+      refresh={vi.fn()}
+      navigate={vi.fn()}
+      navigateTab={vi.fn()}
+    />,
+  )
+  expect(screen.queryByText('Play')).toBeNull()
+  await fireEvent.press(screen.getByRole('button', { name: 'Open' }))
+  expect(launch).toHaveBeenCalledExactlyOnceWith(entry.packageName)
+})
+
+function SessionControls() {
+  const { enter, disconnect } = useSession()
+  return (
+    <>
+      <Button title="TEST SIGN IN" onPress={() => void enter('returning')} />
+      <Button title="TEST SIGN OUT" onPress={disconnect} />
+    </>
+  )
+}
+
+async function renderHomeWithSession() {
+  const fetchMock = async () => new Response(JSON.stringify([makeCatalogGame()]), { status: 200 })
+  setClient(createApiClient({ apiBaseUrl: DEFAULT_API_BASE, fetch: fetchMock }))
+  return render(
+    <QueryClientProvider client={new QueryClient()}>
+      <SessionProvider>
+        <Home />
+        <SessionControls />
+      </SessionProvider>
+    </QueryClientProvider>,
+  )
+}
+
+it('shows the wallet install caption to guests only and claims no orientation or one-handed play', async () => {
+  const screen = await renderHomeWithSession()
+  expect(await screen.findByText('Wallet required to install')).toBeTruthy()
+  expect(screen.queryByText(/Portrait|Landscape|One-handed/)).toBeNull()
+
+  await fireEvent.press(screen.getByText('TEST SIGN IN'))
+  expect(screen.queryByText('Wallet required to install')).toBeNull()
+  expect(screen.getByText('Action')).toBeTruthy()
+
+  await fireEvent.press(screen.getByText('TEST SIGN OUT'))
+  expect(await screen.findByText('Wallet required to install')).toBeTruthy()
+})
+
+it('holds the wallet install caption until device discovery resolves and omits it for an installed game', async () => {
+  let resolve: (games: DiscoveredAzcadeGame[]) => void = () => undefined
+  const read = vi
+    .spyOn(getApkInstaller(), 'queryAzcadeGames')
+    .mockReturnValueOnce(new Promise<DiscoveredAzcadeGame[]>((done) => (resolve = done)))
+  try {
+    const screen = await renderHomeWithSession()
+    expect(await screen.findByText('Comet Courier')).toBeTruthy()
+    expect(screen.queryByText('Wallet required to install')).toBeNull()
+    await act(async () => {
+      resolve([{ gameId: 'comet-courier', packageName: 'com.azcade.cometcourier', source: 'packageInstaller' }])
+    })
+    expect(await screen.findByRole('button', { name: 'Open' })).toBeTruthy()
+    expect(screen.queryByText('Wallet required to install')).toBeNull()
+  } finally {
+    read.mockRestore()
   }
 })
 

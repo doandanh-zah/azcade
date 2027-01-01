@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { router } from 'expo-router'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { AppState } from 'react-native'
+import { useSignedIn } from '@/features/auth/session'
 import { LobbyScreen } from '@/features/store/lobby-screen'
 import { useCuratedDiscovery } from '@/features/data/discovery'
 import { discoverySections } from '@/features/store/discovery-presentation'
@@ -15,6 +16,7 @@ import { useInstalledAzcadeGames } from '@/features/install/use-apk-install'
 
 export default function Home() {
   const cache = useQueryClient()
+  const signedIn = useSignedIn()
   const catalog = useQuery({ queryKey: ['catalog'], queryFn: getClient().getGames, retry: false })
   const curated = useCuratedDiscovery()
   const sections = discoverySections(curated.isError ? undefined : curated.data, catalog.data ?? [])
@@ -47,10 +49,14 @@ export default function Home() {
       local={local}
       profileInitial={profileInitial(cache)}
       presentation={{
-        featured:
-          featured && (featured.price.kind === 'free' || featured.owned)
-            ? { action: { label: 'Install', run: openGame(featured) } }
-            : undefined,
+        featured: featured && {
+          action:
+            featured.price.kind === 'free' || featured.owned
+              ? { label: 'Install', run: openGame(featured) }
+              : undefined,
+          // Wait for device discovery so an installed game never flashes the install caption.
+          detail: !signedIn && installed.data ? 'Wallet required to install' : undefined,
+        },
         weekendPicks: sections.weekendPicks,
         story:
           sections.story && sections.story.artwork && sections.storyGame
