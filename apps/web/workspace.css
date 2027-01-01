@@ -1125,3 +1125,10 @@
 
 .gw-media .gw-header { flex-wrap:wrap; }
 .gw-media .gw-asset-grid { grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n165)),1fr)); }
+
+.gw-build-card {
+  margin-block:var(--web-dimension-n24); padding:clamp(var(--web-dimension-n16),2vw,var(--web-dimension-n32)); overflow-wrap:anywhere;
+  background:var(--web-color-surface); border:thin solid var(--web-color-border); border-radius:var(--web-dimension-n16);
+}
+.gw-build-card .gw-helper { margin-bottom:var(--web-dimension-n16); }
+.gw-main .gw-kv dd { min-width:0; overflow-wrap:anywhere; }
