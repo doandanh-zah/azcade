@@ -659,14 +659,8 @@
   gap: var(--web-dimension-n12);
 }
 
-/* Builder surfaces share the approved palette with the editor. */
-body:has(.st-light,.ac-console) {
-  --web-color-background:var(--web-color-admin-header);
-  --web-color-surface:var(--web-color-admin-sidebar);
-  --web-color-border:var(--web-color-codeBorder);
-  --web-color-controlBorder:var(--color-mobileLean-border);
-}
-.st-workspace,.st-header,.st-sidebar,.st-login { background:var(--web-color-background); }
+/* Builder surfaces share the brand dark palette from web.color tokens. */
+.st-light,.st-workspace,.st-header,.st-sidebar,.st-login { background:var(--web-color-background); }
 .st-main { max-width:none; }
 .st-light h1,.st-light h2 { font-family:var(--web-type-ui); }
 .st-login:not(.st-create)>section,.st-privy-primary {
@@ -711,7 +705,7 @@ body:has(.st-light,.ac-console) {
 .st-metrics>div,.st-empty,.st-light .st-table-wrap { background:var(--web-color-surface); border-radius:var(--web-dimension-n16); }
 .st-light .st-table-wrap { padding-inline:var(--web-dimension-n16); }
 .st-light :is(input,textarea,select) { background:var(--web-color-background); border-radius:var(--web-dimension-n10); }
-:is(.st-light,.ac-console,.cs-public,.st-header) :focus-visible { outline:var(--web-dimension-n2) solid var(--color-mobileLean-primary); outline-offset:var(--web-dimension-n2); }
+:is(.st-light,.ac-console,.cs-public,.st-header) :focus-visible { outline:var(--web-dimension-n2) solid var(--web-color-accent); outline-offset:var(--web-dimension-n2); }
 @media (min-width:761px) {
   .st-login.st-create { justify-content:start; padding:4%; }
   .st-login.st-create>section { width:100%; max-width:var(--web-dimension-n960); border:none; background:transparent; padding:0; }

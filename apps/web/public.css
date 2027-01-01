@@ -707,21 +707,16 @@ body.cs-page,.cs-public {
   }
 }
 
-/* Round 3 preview, scoped to the storefront and authenticated workspaces. */
+/* Brand dark palette from web.color tokens. */
 body:has(.cs-public, .st-light, .ac-console) {
   color-scheme: dark;
-  --web-color-background: var(--color-mobileLean-background);
-  --web-color-surface: var(--color-mobileLean-panel);
-  --web-color-border: var(--color-mobileLean-border);
-  --web-color-controlBorder: var(--color-mobileLean-muted);
-  --web-color-text-primary: var(--color-mobileLean-text);
-  --web-color-text-secondary: var(--color-mobileLean-muted);
-  --web-color-text-muted: var(--web-color-onDarkMuted);
-  --web-color-action-primary: var(--color-mobileLobby-core-accent);
   color: var(--web-color-text-primary);
-  background: var(--web-color-surface);
+  background: var(--web-color-background);
 }
-.cs-public-home { --web-color-surface: color-mix(in srgb, var(--color-mobileLean-background) 65%, var(--color-mobileLean-selection)); }
+body.cs-page,.cs-public,.cs-public-home {
+  background: var(--web-color-background);
+  color: var(--web-color-text-primary);
+}
 .cs-public-home .cs-content { max-width: none; padding-inline:5%; }
 .cs-public-home :is(.cs-primary, .cs-secondary), .st-login .st-button {
   min-height: var(--web-dimension-n44);
@@ -742,21 +737,15 @@ body:has(.cs-public, .st-light, .ac-console) {
   background:var(--web-color-controlBorder);
 }
 .cs-pager button[aria-pressed=true]::before { background:var(--web-color-accent); }
-.cs-home .cs-qr-svg { background:var(--web-color-admin-text); color:var(--web-color-admin-header); }
+.cs-home .cs-qr-svg { background:var(--web-color-text-primary); color:var(--web-color-background); }
 @media (min-width:761px) {
   .cs-content.cs-home>.cs-hero { grid-template-columns:1fr 1fr; gap:4%; }
   .cs-home .cs-hero h1 { font-size:clamp(var(--web-dimension-n32),3.5vw,var(--web-dimension-n64)); line-height:1.12; }
 }
-.cs-public {
-  --web-color-surface:color-mix(in srgb,var(--color-mobileLean-background) 53%,var(--color-mobileLean-selection));
-  --web-color-background:color-mix(in srgb,var(--web-color-surface) 50%,var(--color-mobileLean-selection));
-  --web-color-border:color-mix(in srgb,var(--color-mobileLean-border) 54%,transparent);
-  --web-color-text-primary:color-mix(in srgb,var(--color-mobileLean-text) 88%,var(--web-color-warning));
-}
-.cs-public .cs-header { padding-inline:5%; position:sticky; top:0; z-index:8; background:var(--web-color-surface); }
+.cs-public .cs-header { padding-inline:5%; position:sticky; top:0; z-index:8; background:var(--web-color-background); border-bottom:var(--web-dimension-hairline) solid var(--web-color-border); }
 .cs-header .cs-brand-logo { display:none; }
 .cs-header .cs-brand { font-size:var(--web-dimension-n18); letter-spacing:normal; }
-.cs-public .cs-header>.cs-primary { background:transparent; border-color:var(--color-mobileLean-border); }
+.cs-public .cs-header>.cs-primary { background:transparent; border-color:var(--web-color-controlBorder); color:var(--web-color-text-primary); }
 .cs-public :is(.cs-primary,.cs-secondary,.cs-filter a) { border-radius:var(--web-dimension-n32); }
 .cs-public a:is(.cs-primary,.cs-secondary,.cs-cover):hover { text-decoration:none; filter:brightness(1.16); }
 .cs-public .cs-content { width:100%; max-width:none; padding-inline:5%; }
@@ -771,42 +760,42 @@ body:has(.cs-public, .st-light, .ac-console) {
 .cs-hero-preview figure .cs-game-art { display:block; height:clamp(var(--web-dimension-n420),38vw,var(--web-dimension-n700)); border-radius:0; }
 .cs-hero-preview figure::after {
   content:""; position:absolute; inset:0; z-index:1;
-  background:linear-gradient(to right,var(--web-color-surface),transparent 29%),
-    linear-gradient(to top,var(--web-color-surface),transparent 52%);
+  background:linear-gradient(to right,var(--web-color-background),transparent 29%),
+    linear-gradient(to top,var(--web-color-background),transparent 52%);
 }
 .cs-hero-preview figcaption { position:absolute; z-index:2; inset:auto 10% var(--web-dimension-n64) 12%; display:grid; gap:var(--web-dimension-n6); }
 .cs-hero-preview figcaption strong { font:800 clamp(var(--web-dimension-n20),2vw,var(--web-dimension-n40))/1.22 var(--web-type-display); }
 .cs-hero-preview figcaption a { justify-self:start; text-decoration:underline; }
 .cs-hero-preview .cs-pager { position:absolute; z-index:3; inset:auto 0 0; }
-.cs-hero-preview figure:not(:has(img)) { min-height:var(--web-dimension-n420); background:var(--web-color-background); }
+.cs-hero-preview figure:not(:has(img)) { min-height:var(--web-dimension-n420); background:var(--web-color-surface); }
 .cs-public .cs-shelf { padding-top:0; gap:var(--web-dimension-n8); border:0; }
-.cs-shelf button { width:var(--web-dimension-n44); height:var(--web-dimension-n44); border-radius:50%; background:transparent; border:thin solid var(--color-mobileLean-border); color:inherit; font-size:var(--web-dimension-n24); cursor:pointer; }
-.cs-shelf button:hover { background:var(--web-color-background); }
-.cs-track { display:flex; gap:var(--web-dimension-n20); scroll-snap-type:x mandatory; overflow-x:auto; scrollbar-color:var(--color-mobileLean-border) transparent; scrollbar-width:thin; padding-block:var(--web-dimension-n12); }
+.cs-shelf button { width:var(--web-dimension-n44); height:var(--web-dimension-n44); border-radius:50%; background:transparent; border:thin solid var(--web-color-controlBorder); color:inherit; font-size:var(--web-dimension-n24); cursor:pointer; }
+.cs-shelf button:hover { background:var(--web-color-surface); }
+.cs-track { display:flex; gap:var(--web-dimension-n20); scroll-snap-type:x mandatory; overflow-x:auto; scrollbar-color:var(--web-color-controlBorder) transparent; scrollbar-width:thin; padding-block:var(--web-dimension-n12); }
 .cs-track .cs-cover {
   flex:0 0 clamp(var(--web-dimension-n300),23vw,var(--web-dimension-n460)); aspect-ratio:16/9; border-radius:var(--web-dimension-n16);
   scroll-snap-align:start; padding:var(--web-dimension-n16); overflow:hidden; position:relative; isolation:isolate;
   display:flex; flex-direction:column; gap:var(--web-dimension-n6); justify-content:end;
-  background:var(--web-color-background);
+  background:var(--web-color-surface);
 }
 .cs-cover img,.cs-cover::after { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
-.cs-cover::after { content:""; z-index:-1; background:linear-gradient(transparent 20%,var(--web-color-surface)); }
-.cs-cover span { align-self:end; margin-bottom:auto; background:var(--web-color-surface); padding:var(--web-dimension-n4) var(--web-dimension-n10); border-radius:var(--web-dimension-n6); }
+.cs-cover::after { content:""; z-index:-1; background:linear-gradient(transparent 20%,var(--web-color-background)); }
+.cs-cover span { align-self:end; margin-bottom:auto; background:var(--web-color-surface); color:var(--web-color-text-primary); padding:var(--web-dimension-n4) var(--web-dimension-n10); border-radius:var(--web-dimension-n6); }
 .cs-cover strong { font:800 clamp(var(--web-dimension-n16),1.3vw,var(--web-dimension-n24))/1.2 var(--web-type-display); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .cs-cover small { font-size:var(--web-dimension-n14); }
-.cs-cover small::before { content:"/ "; font-weight:900; color:var(--color-mobileLean-accent); }
+.cs-cover small::before { content:"/ "; font-weight:900; color:var(--web-color-accent); }
 .cs-cover:focus-visible { outline-offset:calc(-1 * var(--web-dimension-n4))!important; }
 .cs-tour>div,.cs-detail,.cs-story { display:grid; grid-template-columns:1fr 1fr; gap:var(--web-dimension-n32); }
 .cs-tour figure { margin:0; }
 .cs-tour img,.cs-story img,.cs-detail img { display:block; width:100%; border-radius:var(--web-dimension-n16); margin-bottom:var(--web-dimension-n16); }
 .cs-detail { grid-template-columns:2.2fr 1fr; margin-top:var(--web-dimension-n24); align-items:start; }
-.cs-detail aside { padding:var(--web-dimension-n24); border-radius:var(--web-dimension-n16); background:var(--web-color-background); display:grid; gap:var(--web-dimension-n20); }
+.cs-detail aside { padding:var(--web-dimension-n24); border-radius:var(--web-dimension-n16); background:var(--web-color-surface); border:var(--web-dimension-hairline) solid var(--web-color-border); display:grid; gap:var(--web-dimension-n20); }
 .cs-detail .cs-table>div { display:flex; justify-content:space-between; }
 .cs-public :is(.cs-detail,.cs-game,.cs-hero-preview) { overflow-wrap:anywhere; }
-.cs-public .cs-game { border-radius:var(--web-dimension-n16); padding:var(--web-dimension-n16); background:var(--web-color-background); }
+.cs-public .cs-game { border-radius:var(--web-dimension-n16); padding:var(--web-dimension-n16); background:var(--web-color-surface); border:var(--web-dimension-hairline) solid var(--web-color-border); }
 .cs-game>.cs-link { text-decoration:underline; }
 .cs-story>img { position:sticky; top:15%; }
-.cs-story .cs-pipeline { display:block; border-left:thin solid var(--color-mobileLean-border); }
+.cs-story .cs-pipeline { display:block; border-left:thin solid var(--web-color-border); }
 .cs-story article { min-height:52vh; padding:var(--web-dimension-n32); display:flex; flex-direction:column; gap:var(--web-dimension-n16); justify-content:center; }
 .cs-story h3 { font:800 clamp(var(--web-dimension-n26),2.6vw,var(--web-dimension-n48))/1.1 var(--web-type-display); }
 #how-it-works,#waitlist { scroll-margin-top:var(--web-dimension-n80); }
@@ -827,7 +816,7 @@ body:has(.cs-public, .st-light, .ac-console) {
   .cs-hero>div { padding-block:var(--web-dimension-n32) var(--web-dimension-n12); }
   .cs-home .cs-hero-preview { border-radius:var(--web-dimension-n16); }
   .cs-hero-preview figure .cs-game-art { height:auto; min-height:var(--web-dimension-n250); }
-  .cs-hero-preview figure::after { background:linear-gradient(to top,var(--web-color-surface),transparent 75%); }
+  .cs-hero-preview figure::after { background:linear-gradient(to top,var(--web-color-background),transparent 75%); }
   .cs-hero-preview figcaption { left:6%; bottom:var(--web-dimension-n48); gap:0; }
   .cs-tour>div,.cs-detail,.cs-story { grid-template-columns:1fr; }
   .cs-story>img { position:static; }
