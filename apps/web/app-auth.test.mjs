@@ -1140,7 +1140,7 @@ test("canonical builder login is Privy-first, persists across reload in sessionS
   // Sign out wipes sessionStorage immediately
   await reloaded.click("logout");
   assert.equal(sharedStorage.getItem(BUILDER_SESSION_KEY), null);
-  assert.match(reloaded.html(), /Login to AZCADE/);
+  assert.match(reloaded.html(), /Sign in to Studio/);
 
   // 401 during initial games read clears Privy session and sessionStorage immediately
   const rejectedStorage = createMemoryStorage();
@@ -1159,7 +1159,7 @@ test("canonical builder login is Privy-first, persists across reload in sessionS
   await rejectedPage.flush();
   await rejectedPage.builderSubmit("privy-signin", { token: "expired.jwt.token" });
   assert.match(rejectedPage.message(), /rejected/i);
-  assert.match(rejectedPage.html(), /Login to AZCADE/);
+  assert.match(rejectedPage.html(), /Sign in to Studio/);
   assert.equal(rejectedStorage.getItem(BUILDER_SESSION_KEY), null);
 
   // Non-canonical origin hides Privy token form and makes zero network calls
@@ -1309,4 +1309,14 @@ test("official Privy embedded modal flow, cancel handling, reload restore, sign-
   await preview.privyActionClick("login");
   assert.equal(sdkEvents.length, previewEventsBefore);
   assert.ok(!preview.loadedModules().includes("/privy-auth.mjs"));
+});
+
+test("Create game keeps its destination after wallet sign-in", async () => {
+  const page = portal({ initialUrl: "/new" });
+  await page.flush();
+  assert.match(page.html(), /Sign in to Studio/);
+  assert.doesNotMatch(page.html(), /Admin Operations Login|Offchain signature only/);
+  await page.click("signin");
+  assert.equal(page.path(), "/new");
+  assert.match(page.html(), /data-workspace-form="create"/);
 });
