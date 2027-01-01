@@ -824,13 +824,13 @@ function render() {
   }
 
   if (publicPage) {
-    let options = {};
+    let options = { slug: publicPage.slug };
     if (["home", "catalog", "listing"].includes(publicPage.page) && realAuth) {
       loadLivePublicCatalog(publicPage.section, publicPage.text || "");
       options = { liveCatalog: publicCatalogState, slug: publicPage.slug };
     }
     commitHtml(renderPublic(publicPage.page, publicPage.section, options));
-    document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
+    document.title = publicPage.page === "home" ? "AZCADE | Publish your game on Seeker" : `${publicPage.page} · AZCADE`;
     if (publicPage.page === "guide" && publicPage.section)
       requestAnimationFrame(() =>
         document
@@ -910,6 +910,7 @@ function render() {
     } else
       body = renderStudio({
         view: studioView,
+        filter: new URLSearchParams(location.search).get("filter"),
         rows: realAuth ? drafts.ownedRows() : [],
         busy: Boolean(snapshot.busy),
         message: snapshot.message || authMessage,
@@ -1197,6 +1198,14 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const scroll = event.target.closest?.("[data-scroll-games]");
+  if (scroll) {
+    const track = scroll.closest(".cs-shelf").querySelector(".cs-track");
+    const card = track.firstElementChild;
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({ left: Number(scroll.dataset.scrollGames) * (card.offsetWidth + gap) });
+    return;
+  }
   const slide = event.target.closest?.("[data-slide-to]");
   if (slide) {
     const group = slide.closest(".cs-hero-preview");
@@ -1211,6 +1220,8 @@ app.addEventListener("click", async (event) => {
   const anchor = event.target.closest?.("a[href]");
   if (anchor && typeof anchor.getAttribute === "function") {
     const rawHref = anchor.getAttribute("href") || "";
+    const menu = anchor.closest?.(".cs-mobile-nav");
+    if (menu) menu.open = false;
     const isModified =
       event.defaultPrevented ||
       (typeof event.button === "number" && event.button !== 0) ||
