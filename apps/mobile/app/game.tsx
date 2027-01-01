@@ -20,7 +20,7 @@ import { LAUNCH_ERROR_MESSAGE, useOpenGame } from '@/features/install/use-open-g
 import { displayAmount } from '@/features/profile/purchase'
 import { GameMedia } from '@/features/store/game-detail-media'
 import { RelatedGameRow } from '@/features/store/game-detail-actions'
-import { DetailSection, GameExtras, type GamePresentation } from '@/features/store/game-detail-presentation'
+import { DetailSection, GameExtras, GameTags, type GamePresentation } from '@/features/store/game-detail-presentation'
 import { imageSource } from '@/features/store/catalog'
 import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { AppConfig } from '@/constants/app-config'
@@ -73,8 +73,8 @@ export default function GameScreen() {
       (!details.data.revisionId ||
         (release.data.state === 'live' && details.data.revisionId === release.data.release?.publishedRevisionId)))
   // Play metadata is declared per revision, so it waits until the live release confirms that revision.
+  // A failed refetch keeps the last data: only another revision or a removal withdraws the confirmation.
   const revisionConfirmed =
-    !release.isError &&
     release.data?.state === 'live' &&
     !!details.data?.revisionId &&
     details.data.revisionId === release.data.release?.publishedRevisionId
@@ -88,7 +88,7 @@ export default function GameScreen() {
         <GameDetail
           key={game.data.id}
           game={game.data}
-          metadata={details.isError || !coherent ? undefined : metadata}
+          metadata={!coherent || (details.isError && !revisionConfirmed) ? undefined : metadata}
           releaseNotes={
             release.isError || release.data?.state !== 'live'
               ? undefined
@@ -242,6 +242,7 @@ export function GameDetail({
           <Text variant="mobileLobby.gameTagline" color={lean.muted}>
             {presentation?.tagline ?? game.description}
           </Text>
+          <GameTags tags={extras?.tags} />
           {catalogApk && !installer.installed && !installBlocked && (
             <View style={styles.inline}>
               <View style={styles.shieldSlot}>

@@ -117,21 +117,25 @@ export function ReviewCard({ review }: { review: GameReview }) {
     </View>
   )
 }
+/** Figma 3305:1413. Directly under the tagline, above the install check and the removed notice. */
+export function GameTags({ tags }: { tags?: string[] }) {
+  if (!tags?.length) return null
+  return (
+    <View style={styles.tags}>
+      {tags.map((tag) => (
+        <View key={tag} style={[styles.tag, styles.gameTag]}>
+          <Text variant="ui.caption" color={tone.text}>
+            {tag}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
 export function GameExtras({ data, installed }: { data: GamePresentation; installed: boolean }) {
   const progress = data.progress
   return (
     <>
-      {!!data.tags?.length && (
-        <View style={styles.tags}>
-          {data.tags.map((tag) => (
-            <View key={tag} style={styles.tag}>
-              <Text variant="ui.caption" color={tone.text}>
-                {tag}
-              </Text>
-            </View>
-          ))}
-        </View>
-      )}
       {data.notice && (
         <View style={[styles.card, data.notice.kind === 'removed' && styles.removed]}>
           {data.notice.kind === 'removed' && (
@@ -346,6 +350,7 @@ const styles = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.mobileLobby.line,
   },
+  gameTag: { minHeight: spacing.mobileLobby.formatHeight, justifyContent: 'center' },
   card: { padding: spacing[5], borderRadius: radius.button, backgroundColor: tone.raised, gap: spacing[3] },
   removed: { flexDirection: 'row', alignItems: 'flex-start' },
   // Figma 3350:2383: the glyph fills 82.5% of its 18 dp slot.
