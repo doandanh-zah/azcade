@@ -817,8 +817,8 @@ export function createDraftWorkspace({
           state.revision?.submittedAt === null &&
           state.revision.review.state === "draft"
         ) {
-          state.artOpen = !state.artOpen;
-          state.section = state.artOpen ? "artwork" : "listing";
+          state.artOpen = true;
+          state.section = "artwork";
           emit();
         }
         return;

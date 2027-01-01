@@ -620,3 +620,15 @@ test("storage failure is reported and a rejected save cannot submit or change th
   assert.equal(model.snapshot().revision.metadata.name,"Keep my input");
   assert.equal(model.destination(),"/game/game/revision/listing");
 });
+
+test("selecting Media again keeps the artwork panel open and marks its step", async () => {
+  const { model } = fixture();
+  await model.open("game");
+  model.action("listing");
+  model.action("artwork");
+  model.action("artwork");
+  assert.match(model.render(), /data-workspace-action="artwork" aria-current="step"/);
+  assert.match(model.render(), /Draft store preview/);
+  model.action("listing");
+  assert.match(model.render(), /data-workspace-action="listing" aria-current="step"/);
+});

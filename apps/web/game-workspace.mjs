@@ -629,13 +629,14 @@ export function renderGameWorkspace({
   const steps = [
     ["listing", "Listing"], ["artwork", "Media"], ["builds", "Build"], ["review", "Review"],
   ];
+  const currentStep = activeView === "artwork" ? activeView : activeNav;
   const progress = readonly ? "" : `<nav class="gw-steps" aria-label="Draft progress">
-    ${steps.map(([action, title]) => {
+    ${steps.map(([action, title], index) => {
       const status = action === "review"
         ? (issues.length ? "Incomplete" : dirty || pending || refreshRequired ? "Check save" : "Check submission")
         : needs(action) ? "Incomplete" : "Complete";
-      return `<button type="button" data-workspace-action="${action}"${busy || locked ? " disabled" : ""}>
-        ${title}<small>${status}</small></button>`;
+      return `<button type="button" data-workspace-action="${action}"${action === currentStep ? ' aria-current="step"' : ""}${busy || locked ? " disabled" : ""}>
+        <span>${index + 1}</span> ${title}<small>${status}</small></button>`;
     }).join("")}
   </nav>`;
   const fixes = !readonly && ["review", "preflight"].includes(activeView) && issues.length
@@ -659,7 +660,10 @@ export function renderGameWorkspace({
 
   let body;
   if (activeView === "artwork")
-    body = renderArtworkPicker({ revision, options, readonly, busy, locked });
+    body = `<div class="gw-columns">
+      <section class="gw-media">${renderArtworkPicker({ revision, options, readonly, busy, locked })}</section>
+      <aside>${renderStorePreview(metadata, options.categories)}</aside>
+    </div>`;
   else if (activeView === "listing")
     body = renderListing({
       revision,
