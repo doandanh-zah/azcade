@@ -25,6 +25,13 @@ import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { AppConfig } from '@/constants/app-config'
 import { colors, metrics, radius, spacing } from '@/theme'
 
+/** Figma 3308:764. Only for an installed game with an explicit catalog withdrawal. */
+const REMOVED_NOTICE = {
+  kind: 'removed',
+  title: 'No longer on AZCADE',
+  body: 'This game was removed from the catalog. Your installed copy still opens, but it will not get updates.',
+} as const
+
 export default function GameScreen() {
   const cache = useQueryClient()
   const { slug } = useLocalSearchParams<{ slug?: string }>()
@@ -127,6 +134,8 @@ export function GameDetail({
   const invalidateSession = useSessionInvalidation()
   const installer = useGameInstall(game, signedIn, account?.address, invalidateSession)
   const installBlocked = !!removedFromCatalog && !installer.installed
+  const extras: GamePresentation | undefined =
+    removedFromCatalog && installer.installed ? { layout: 'landscape', ...extra, notice: REMOVED_NOTICE } : extra
   const blocked = useRef(installBlocked)
   const { stage, needsSignIn, dismissPermissionGuide, dismissSignIn } = installer
   useLayoutEffect(() => {
@@ -226,13 +235,9 @@ export function GameDetail({
               </Text>
             </View>
           )}
-          {extra && <GameExtras data={extra} installed={installer.installed} />}
-          {removedFromCatalog && (
-            <Text variant="ui.caption">
-              {installer.installed
-                ? 'No longer on AZCADE. Your installed copy can still open.'
-                : 'No longer on AZCADE. This game is unavailable to install.'}
-            </Text>
+          {extras && <GameExtras data={extras} installed={installer.installed} />}
+          {installBlocked && (
+            <Text variant="ui.caption">No longer on AZCADE. This game is unavailable to install.</Text>
           )}
           {metadataFailed && (
             <View>

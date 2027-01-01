@@ -4,7 +4,10 @@ import { cleanup, fireEvent, render, waitFor, within } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import GameScreen, { GameDetail } from '@/app/game'
 import type { GamePresentation } from './game-detail-presentation'
+import type { Publication } from '@/features/data/catalog-release'
+import { ClientError } from '@/features/data/client-error'
 import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
+import { observePublication } from '@/features/data/publication-state'
 
 const permission = vi.hoisted(() => ({ continue: undefined as (() => void) | undefined }))
 vi.mock('@/features/install/install-permission-sheet', async (importOriginal) => {
@@ -54,6 +57,16 @@ const game = {
   price: { kind: 'free' },
   owned: true,
 }
+const removedBody =
+  'This game was removed from the catalog. Your installed copy still opens, but it will not get updates.'
+const publication = (publicationVersion: number, state: 'live' | 'withdrawn') => ({
+  slug: 'real-game',
+  gameId: '09b6123a-9c0e-4798-ba37-da60377de2ad',
+  publicationVersion,
+  state,
+  release: null,
+  withdrawal: state === 'live' ? null : { effectiveAt: '2026-12-31T00:00:00Z', reasonCode: 'publisherWithdrawn' },
+})
 beforeEach(() => {
   providers.details.mockReset().mockResolvedValue({
     slug: 'real-game',
@@ -87,9 +100,9 @@ afterEach(async () => {
   await cleanup()
   setClient(undefined)
 })
-async function detail() {
+async function detail(client = new QueryClient()) {
   const screen = await render(
-    <QueryClientProvider client={new QueryClient()}>
+    <QueryClientProvider client={client}>
       <GameScreen />
     </QueryClientProvider>,
   )
@@ -255,7 +268,9 @@ it('renders real extra metadata while preserving Share and APK install', async (
 it('keeps native Open when the shared publication observer reports withdrawal', async () => {
   installer.installed = true
   const screen = await render(<GameDetail game={await getClient().getGame(game.id)} removedFromCatalog />)
-  expect(screen.getByText('No longer on AZCADE. Your installed copy can still open.')).toBeTruthy()
+  expect(screen.getByText('No longer on AZCADE')).toBeTruthy()
+  expect(screen.getByText(removedBody)).toBeTruthy()
+  expect(screen.queryByText('No longer on AZCADE. This game is unavailable to install.')).toBeNull()
   await fireEvent.press(screen.getByRole('button', { name: 'Open game' }))
   expect(installer.launch).toHaveBeenCalledOnce()
 })
@@ -292,7 +307,9 @@ it.each(['different-game', 'different-revision'])(
 it('does not offer installation for a withdrawn game that is no longer installed', async () => {
   const screen = await render(<GameDetail game={await getClient().getGame(game.id)} removedFromCatalog />)
   expect(screen.queryByRole('button', { name: 'Install' })).toBeNull()
-  expect(screen.queryByText('No longer on AZCADE. Your installed copy can still open.')).toBeNull()
+  expect(screen.getByText('No longer on AZCADE. This game is unavailable to install.')).toBeTruthy()
+  expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+  expect(screen.queryByText(removedBody)).toBeNull()
   expect(installer.install).not.toHaveBeenCalled()
 })
 it('closes an obsolete permission guide and gates its retained Continue callback after withdrawal', async () => {
@@ -306,4 +323,60 @@ it('closes an obsolete permission guide and gates its retained Continue callback
   expect(installer.dismissPermissionGuide).toHaveBeenCalledOnce()
   await continueInstall()
   expect(installer.install).not.toHaveBeenCalled()
+})
+
+it('shows the removed card between the tags and the description, keeping other detail content', async () => {
+  installer.installed = true
+  const screen = await render(
+    <GameDetail
+      game={await getClient().getGame(game.id)}
+      presentation={{ layout: 'portrait', tags: ['Sample tag'], about: 'Sample about text.' }}
+      removedFromCatalog
+    />,
+  )
+  const tree = JSON.stringify(screen.toJSON())
+  const order = ['Sample tag', removedBody, 'Sample about text.'].map((text) => tree.indexOf(text))
+  expect(order[0]).toBeGreaterThan(-1)
+  expect(order[1]).toBeGreaterThan(order[0])
+  expect(order[2]).toBeGreaterThan(order[1])
+})
+
+it('shows the removed card when the release route reports an explicit withdrawal', async () => {
+  installer.installed = true
+  providers.release.mockResolvedValue(publication(2, 'withdrawn'))
+  const screen = await detail()
+  await screen.findByText(removedBody)
+  await fireEvent.press(screen.getByRole('button', { name: 'Open game' }))
+  expect(installer.launch).toHaveBeenCalledOnce()
+})
+
+it.each(['NOT_FOUND', 'NETWORK', 'INTERNAL'] as const)(
+  'never shows the removed card when the release read fails with %s',
+  async (code) => {
+    installer.installed = true
+    providers.release.mockRejectedValue(new ClientError(code, 'Release read failed.'))
+    const screen = await detail()
+    await screen.findByText('Could not load additional game information.')
+    expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Open game' })).toBeTruthy()
+  },
+)
+
+it('never shows the removed card while no publication has been observed', async () => {
+  installer.installed = true
+  providers.release.mockReturnValue(new Promise(() => undefined))
+  const screen = await detail()
+  expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+})
+
+it('never shows the removed card for a withdrawal older than the live publication', async () => {
+  installer.installed = true
+  providers.release.mockResolvedValue(publication(2, 'withdrawn'))
+  const client = new QueryClient()
+  observePublication(client, publication(3, 'live') as Publication)
+  const screen = await detail(client)
+  await waitFor(() => expect(client.getQueryState(['game-release', 'real-game'])?.fetchStatus).toBe('idle'))
+  expect(providers.release).toHaveBeenCalledOnce()
+  expect(screen.queryByText('No longer on AZCADE')).toBeNull()
+  expect(screen.getByRole('button', { name: 'Open game' })).toBeTruthy()
 })
