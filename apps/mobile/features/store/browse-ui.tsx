@@ -354,7 +354,7 @@ export function BrowseGame({
       )}
       {result && presentation?.progress && <SearchProgress progress={presentation.progress} />}
       {(installer.errorMessage || launchError) && (
-        <Text variant="ui.caption" accessibilityRole={launchError ? undefined : 'alert'} color={colors.status.error}>
+        <Text variant="ui.caption" color={colors.status.error}>
           {launchError ? LAUNCH_ERROR_MESSAGE : installer.errorMessage}
         </Text>
       )}
