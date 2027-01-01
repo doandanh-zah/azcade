@@ -159,12 +159,29 @@ export const publicGames = [
   ['Rune Runner', 'Strategy', '1.1.0', '14d762fe5098e562.png', 'f5a1b6683fdb00a6.png'],
 ];
 
+// Preview-only art supplied with the Round 3 design. Never append to the API feed.
+const examples = [
+  ['Cinderstep Courier', 'Action', 'Lantern Studio', 'f870927c410e5aed.png', 'Deliver letters across a moonlit cliff city by lantern light. Chain jumps to keep your streak alive.'],
+  ['Kelpward Tactics', 'Strategy', 'Harbor Games', '2f2ea8099adb4481.png', 'Lead a reef squad across an underwater battlefield.'],
+  ['Glasshouse Signal', 'Puzzle', 'Prism Yard', '8ce169d0ac6b637d.png', 'Bend light through crystals to reconnect the signal.'],
+  ['Risobloom Express', 'Racing', 'Two Lanes', '918e8e0513a97dfb.png', 'Race through the mountains on a winding sunset road.'],
+  ['Vellum Beat Radio', 'Casual', 'Loud Paper', '02c01ab0a7fa726a.png', 'Find the beat and keep the rhythm going.'],
+  ['Mossmail Sundays', 'Adventure', 'Small Fern', 'e26920dbb7c4563f.png', 'Explore a woodland village on your Sunday mail route.'],
+].map(([name, category, maker, art, description]) => ({
+  id: name.toLowerCase().replaceAll(' ', '-'), name, category, maker, description,
+  keyArtUrl: '/assets/clean-studio/' + art,
+}));
+
 const brandLogo = '<img class="cs-brand-logo" src="/assets/brand/azcade-logo.webp" alt="" width="24" height="24" decoding="async">';
 
 function nav(page) {
   const links = [['', 'Overview'], ['catalog', 'Catalog'], ['tools', 'Tools & APK'], ['guide', 'Guide'], ['reference', 'API & SDK'], ['admin', 'Admin']];
+  const desktop = page === 'home'
+    ? '<a href="#how-it-works">How it works</a>' + a('catalog', 'Listing examples')
+    : '';
+  if (desktop) links.unshift(['#how-it-works', 'How it works'], ['dashboard', 'Sign in to Studio']);
   const items = links.map(([href, label]) => a(href, label, (href || 'home') === page ? 'cs-current' : '')).join('');
-  return `<header class="cs-header"><a class="cs-brand" href="/">${brandLogo}AZCADE</a><nav class="cs-desktop-nav" aria-label="Public navigation">${items}</nav><details class="cs-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">${items}</nav></details>${a('dashboard', 'Builder Login', 'cs-primary')}</header>`;
+  return `<header class="cs-header"><a class="cs-brand" href="/">${img("b60b3ec4979d9868.png", "AZCADE", "cs-wordmark")}</a><nav class="cs-desktop-nav" aria-label="Public navigation">${desktop || items}</nav><details class="cs-mobile-nav"><summary>Menu</summary><nav aria-label="Mobile navigation">${items}</nav></details>${a('dashboard', 'Sign in to Studio', 'cs-primary')}</header>`;
 }
 
 function footer() {
@@ -191,7 +208,7 @@ function liveGameCard(game) {
 }
 
 const pipeline = [
-  ['Draft store listing', 'Sign in with Phantom, name your game, fill listing metadata, and pick approved art when available.'],
+  ['Draft store listing', 'Sign in to Studio, name your game, fill listing metadata, and pick approved art when available.'],
   ['Upload signed APK', 'Pilot target: signed Android/Unity APK, up to 50 MiB. Upload is not enabled yet.'],
   ['Immutable review', 'Pilot target: reviewers approve, request changes with notes, or reject a submitted revision.'],
   ['Catalog publication', 'Pilot target: Ops publishes approved revisions separately, preserving the existing live build.'],
@@ -204,8 +221,52 @@ function waitlistSection() {
   return `<section id="waitlist" class="cs-waitlist" aria-labelledby="waitlist-heading"><div class="cs-waitlist-copy"><p class="cs-eyebrow">SEEKER WAITLIST · EARLY ACCESS</p><h2 id="waitlist-heading">Join the AZCADE waitlist</h2><p>Scan the QR code on Solana Seeker or open the link below to follow the Stage 1 APK catalog pilot and upcoming game drops.</p><div class="cs-waitlist-url-row"><code class="cs-waitlist-url">${escapeHtml(PUBLIC_WAITLIST_URL)}</code><button type="button" class="cs-secondary" data-waitlist-copy="${escapeHtml(PUBLIC_WAITLIST_URL)}">Copy URL</button></div><div class="cs-actions"><a class="cs-primary" href="${escapeHtml(PUBLIC_WAITLIST_URL)}">Open waitlist link</a>${a('catalog', 'Browse catalog →', 'cs-secondary')}</div></div><div class="cs-waitlist-qr">${qrSvg}<p class="cs-mono">Scan with Seeker or phone camera</p></div></section>`;
 }
 
-function home() {
-  return `<main id="main" tabindex="-1" class="cs-content cs-home"><section class="cs-hero"><div><p class="cs-eyebrow">SEEKER GAME PUBLISHING · STAGE 1 APK PILOT</p><h1><span class="cs-desktop-copy">Bring your Android & Unity game to Seeker players.</span><span class="cs-mobile-copy">Publish your mobile game on AZCADE for Seeker.</span></h1><p class="cs-mobile-copy cs-mobile-intro">Draft listings live today. Signed APK upload and review are Stage 1 pilot features, not enabled yet.</p><p class="cs-lead cs-desktop-copy">One clean studio portal to draft store listings, validate signed Android APKs, track immutable reviews, and publish to the AZCADE catalog. $0 upfront listing fee, with 0% platform fee for Season 0 Founding Developers.</p><div class="cs-actions">${a('dashboard', 'Open Builder Portal', 'cs-primary')}${a('catalog', 'Browse catalog preview', 'cs-secondary')}${a('guide', 'Publishing guide →')}</div></div><aside class="cs-hero-preview">${img(publicGames[0][3], 'Comet Courier, MOCK preview', 'cs-game-art')}<div class="cs-game-meta">${img(publicGames[0][4], '', 'cs-game-icon')}<div><h3>Comet Courier</h3><p>Action · Android APK · MOCK preview</p></div><span class="cs-mono">Seeker</span></div></aside></section>${waitlistSection()}<section><div class="cs-section-heading"><div><h2>What players see in AZCADE Lobby</h2><p>Your store listing, approved key art, and theme power your Seeker store page. Sample games below are MOCK.</p></div>${a('catalog', 'View full catalog preview →', 'cs-secondary')}</div>${games(publicGames.slice(0, 3))}</section><section><h2>From build to Seeker catalog</h2><p>AZCADE review approval, AZCADE catalog publication, and Solana dApp Store approval are three separate steps.</p><div class="cs-pipeline">${pipeline.map(([title, body], i) => `<article><span class="cs-mono">0${i + 1}</span><h3>${title}</h3>${dot(i ? 'Stage 1 Pilot · Not enabled' : 'Live today', !i)}<p>${body}</p></article>`).join('')}</div></section><section class="cs-rules"><div><p class="cs-eyebrow">BUILT FOR INDIE & UNITY TEAMS</p><h2>Transparent rules, zero upfront fees.</h2><p>$0 upfront listing fee with direct Cloudflare R2 hosting. Choose 15% Standard or 30% Full-Service Publishing, with 0% platform fee for Season 0 Founding Developers.</p>${a('tools', 'Inspect APK & SDK specs →', 'cs-secondary')}</div>${table([['Listing & R2 hosting', '$0 upfront listing fee. Direct Cloudflare R2 APK hosting and catalog listing.'], ['15% Standard tier', '85% Dev / 15% AZCADE. Self-serve R2 hosting, catalog listing, and Seed Vault checkout.'], ['30% Full-Service tier', '70% Dev / 30% AZCADE. Includes UA, Seeker store featuring, localization, and growth support.'], ['Season 0 Founding Devs', '0% platform fee for Season 0 Founding Developers. Non-transferable $AZC rewards arrive in Phase 2.']])}</section></main>`;
+function showcase(live) {
+  const slides = live ? (live.games || []).slice(0, 5) : examples.slice(0, 5);
+  if (!slides.length) return `<aside class="cs-hero-preview">${img('7f59b32c5952bb9b.png','Android APK export','cs-build-art')}</aside>`;
+  return `<aside class="cs-hero-preview" aria-label="Featured games">
+    ${slides.map((game, index) => `
+      <figure data-slide="${index}"${index ? ' hidden' : ''}>
+        ${game.keyArtUrl ? `<img class="cs-game-art" alt="" src="${escapeHtml(game.keyArtUrl)}">` : ''}
+        <figcaption>
+          <small>${live ? 'IN AZCADE LOBBY' : 'LISTING EXAMPLE · MOCK'} · ${index + 1}/${slides.length}</small>
+          <strong>${escapeHtml(game.name)}</strong>
+          <span>by ${escapeHtml(game.maker || 'Independent Studio')}</span>
+          ${game.id ? a('catalog', 'View listing →') : ''}
+        </figcaption>
+      </figure>`).join('')}
+    ${slides.length < 2 ? '' : `<div class="cs-pager">${slides.map((game,index) => `
+      <button type="button" data-slide-to="${index}" aria-label="Show ${escapeHtml(game.name)}" aria-pressed="${index === 0}"></button>`).join('')}</div>`}
+  </aside>`;
+}
+
+function home(_, { liveCatalog }) {
+  return `<main id="main" tabindex="-1" class="cs-content cs-home">
+    <section class="cs-hero" aria-label="Publish your mobile game on AZCADE for Seeker">
+      <div>
+
+        <h1><span class="cs-desktop-copy">Publish your game.<br>On Seeker.</span><span class="cs-mobile-copy">Publish your game.<br>On Seeker.</span></h1>
+        <p class="cs-lead">Seeker is Solana Mobile's Android phone. AZCADE reviews and hosts your game so players can find it in Azcade Lobby.</p>
+        <ul class="cs-benefits"><li>Free to publish</li><li>No SDK</li><li>No Web3 experience</li><li>No wallet required</li></ul>
+        <div class="cs-actions">${a('new', 'Create game', 'cs-primary')}
+          <a class="cs-secondary" href="/studio">Explore Studio</a>
+        </div>
+      </div>
+      ${showcase(liveCatalog)}
+    </section>
+    <section id="how-it-works" class="cs-road">
+      <div><h2>From APK to Lobby</h2>
+        <ol><li><strong>Upload</strong>Upload a signed APK.</li>
+          <li><strong>Check</strong>We check the build and play your game.</li>
+          <li><strong>Publish</strong>Approved releases appear in Azcade Lobby.</li></ol>
+      </div>
+      <div class="cs-road-art">
+        ${[['f9c20a725dc2a50a.svg','Signed APK'],['de74caa81b8e04e0.svg','Human review'],['a7171b17415dffbd.svg','Live in Lobby']].map(([image,label]) =>
+          `<figure>${img(image)}<figcaption>${label}</figcaption></figure>`).join('')}
+      </div>
+    </section>
+    ${waitlistSection()}
+    <section><h2>From build to Seeker catalog</h2><p>AZCADE review approval, AZCADE catalog publication, and Solana dApp Store approval are three separate steps.</p><div class="cs-pipeline">${pipeline.map(([title, body], i) => `<article><span class="cs-mono">0${i + 1}</span><h3>${title}</h3>${dot(i ? 'Stage 1 Pilot · Not enabled' : 'Live today', !i)}<p>${body}</p></article>`).join('')}</div></section><section class="cs-rules"><div><p class="cs-eyebrow">BUILT FOR INDIE & UNITY TEAMS</p><h2>Transparent rules, zero upfront fees.</h2><p>$0 upfront listing fee with direct Cloudflare R2 hosting. Choose 15% Standard or 30% Full-Service Publishing, with 0% platform fee for Season 0 Founding Developers.</p>${a('tools', 'Inspect APK & SDK specs →', 'cs-secondary')}</div>${table([['Listing & R2 hosting', '$0 upfront listing fee. Direct Cloudflare R2 APK hosting and catalog listing.'], ['15% Standard tier', '85% Dev / 15% AZCADE. Self-serve R2 hosting, catalog listing, and Seed Vault checkout.'], ['30% Full-Service tier', '70% Dev / 30% AZCADE. Includes UA, Seeker store featuring, localization, and growth support.'], ['Season 0 Founding Devs', '0% platform fee for Season 0 Founding Developers. Non-transferable $AZC rewards arrive in Phase 2.']])}</section></main>`;
 }
 
 function table(rows) {

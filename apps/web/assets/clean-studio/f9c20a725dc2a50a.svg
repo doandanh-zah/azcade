@@ -1,0 +1,17 @@
+<svg preserveAspectRatio="none" overflow="visible" style="display: block;" width="108" height="132" viewBox="0 0 108 132" fill="none" xmlns="http://www.w3.org/2000/svg">
+<g id="cartridge">
+<path id="Vector" d="M7.00004 7H93L107 21V123L98 131H12L6.00004 123L7.00004 7Z" fill="#21141B" stroke-width="2" stroke-linejoin="round" stroke="#21141B"/>
+<path id="Vector_2" d="M93 7L103 15V120L93 128H7.00004L1.00004 120L11 112L93 7Z" fill="#421C25" stroke-width="2" stroke-linejoin="round" stroke="#21141B"/>
+<path id="Vector_3" d="M11 1H87L97 11V114L91 120H7.00004L1.00004 114V11L11 1Z" fill="#FFF0DC" stroke-width="2" stroke-linejoin="round" stroke="#21141B"/>
+<path id="Vector_4" d="M20 1H78V16H20V1Z" fill="#421C25" stroke-width="2" stroke-linejoin="round" stroke="#21141B"/>
+<path id="Vector_5" d="M14 30H84V83H14V30Z" fill="#FA5049" stroke-width="2" stroke-linejoin="round" stroke="#21141B"/>
+<path id="Vector_6" d="M14 76H84V83H14V76Z" fill="#421C25"/>
+<g id="apk-lettering">
+<path id="Vector_7" d="M22 68V48L26 44H34L38 48V68H33V60H27V68H22ZM27 49V55H33V49H27Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFF0DC"/>
+<path id="Vector_8" d="M43 68V44H55L59 48V56L55 60H48V68H43ZM48 49V55H54V49H48Z" fill-rule="evenodd" clip-rule="evenodd" fill="#FFF0DC"/>
+<path id="Vector_9" d="M64 44H69V53L75 44H81L73 56L81 68H75L69 59V68H64V44Z" fill="#FFF0DC"/>
+</g>
+<path id="Vector_10" d="M17 96H78M17 103H78" stroke-width="2" stroke-linecap="round" stroke="#421C25"/>
+<path id="Vector_11" d="M101 21V107" stroke-width="2" stroke="#FFF0DC"/>
+</g>
+</svg>

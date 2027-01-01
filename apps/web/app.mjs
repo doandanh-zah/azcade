@@ -403,7 +403,7 @@ async function maybeRestorePrivyOAuthRedirect() {
       authMessage = "Privy session was rejected. Sign in again.";
     } else {
       authMessage = "Signed in with Privy.";
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch (error) {
     identity = null;
@@ -447,7 +447,7 @@ async function authenticatePrivyToken(rawToken) {
       authMessage = "Privy token was rejected. Sign in again.";
     } else {
       authMessage = "Signed in with Privy token.";
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch {
     identity = null;
@@ -474,7 +474,7 @@ async function authenticate(action) {
     expiresAt = null;
     drafts.clear();
   }
-  setUrl("/dashboard", { replace: true });
+  if (action === "logout" || currentPathname() !== "/new") setUrl("/dashboard", { replace: true });
   render();
   try {
     if (action === "logout") {
@@ -492,7 +492,7 @@ async function authenticate(action) {
       expiresAt = result.expiresAt;
       authMessage = "Signed in.";
       await drafts.list();
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch (error) {
     identity = null;
@@ -773,6 +773,14 @@ function adminRoute(routePath) {
 let lastRenderedHtml = null;
 let renderScheduled = false;
 
+app.addEventListener("error", event => {
+  const image = event.target;
+  if (image.tagName === "IMG" && image.closest(".cs-public") && image.getAttribute("alt") !== "AZCADE") {
+    image.hidden = true;
+    image.parentElement.classList.add("cs-no-art");
+  }
+}, true);
+
 function commitHtml(nextHtml) {
   if (nextHtml === lastRenderedHtml) return;
   lastRenderedHtml = nextHtml;
@@ -816,13 +824,13 @@ function render() {
   }
 
   if (publicPage) {
-    let options = {};
-    if (publicPage.page === "catalog" && realAuth) {
+    let options = { slug: publicPage.slug };
+    if (["home", "catalog", "listing"].includes(publicPage.page) && realAuth) {
       loadLivePublicCatalog(publicPage.section, publicPage.text || "");
-      options = { liveCatalog: publicCatalogState };
+      options = { liveCatalog: publicCatalogState, slug: publicPage.slug };
     }
     commitHtml(renderPublic(publicPage.page, publicPage.section, options));
-    document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
+    document.title = publicPage.page === "home" ? "AZCADE | Publish your game on Seeker" : `${publicPage.page} · AZCADE`;
     if (publicPage.page === "guide" && publicPage.section)
       requestAnimationFrame(() =>
         document
@@ -1189,9 +1197,22 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const slide = event.target.closest?.("[data-slide-to]");
+  if (slide) {
+    const group = slide.closest(".cs-hero-preview");
+    group.querySelectorAll("[data-slide]").forEach(item => {
+      item.hidden = item.dataset.slide !== slide.dataset.slideTo;
+    });
+    group.querySelectorAll("[data-slide-to]").forEach(item => {
+      item.setAttribute("aria-pressed", String(item === slide));
+    });
+    return;
+  }
   const anchor = event.target.closest?.("a[href]");
   if (anchor && typeof anchor.getAttribute === "function") {
     const rawHref = anchor.getAttribute("href") || "";
+    const menu = anchor.closest?.(".cs-mobile-nav");
+    if (menu) menu.open = false;
     const isModified =
       event.defaultPrevented ||
       (typeof event.button === "number" && event.button !== 0) ||
@@ -1268,7 +1289,7 @@ app.addEventListener("click", async (event) => {
   const catalogRetry = event.target.closest("[data-catalog-retry]");
   if (catalogRetry && realAuth) {
     const route = publicRoute(currentRoutePath());
-    if (route?.page === "catalog") {
+    if (["home","catalog","listing"].includes(route?.page)) {
       loadLivePublicCatalog(route.section, route.text || "", { force: true });
       render();
     }
@@ -1387,7 +1408,7 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "signin") {
     state = { ...state, signedIn: true, preview: "normal" };
-    if (parseRoute(currentRoutePath(), publicationExamples).page !== "submission")
+    if (currentPathname() !== "/new" && parseRoute(currentRoutePath(), publicationExamples).page !== "submission")
       setUrl("/dashboard", { replace: true });
     render();
     announce("Signed in to MOCK dashboard. No wallet was connected.");
