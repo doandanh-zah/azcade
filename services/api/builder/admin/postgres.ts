@@ -27,7 +27,7 @@ export function createAdminPostgresStore(
   }
   async function query(statement: string, values: (string | Date)[] = []) {
     try {
-      return await sql.begin('read committed', async (tx) => {
+      return await sql.begin('isolation level read committed', async (tx) => {
         await tx`set local role service_role`
         return await tx.unsafe(statement, values)
       })

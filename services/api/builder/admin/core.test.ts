@@ -340,13 +340,8 @@ Deno.test({
       const names = [
         '20261218010000_admin_identity.sql',
         '20261218020000_admin_login_outcome.sql',
+        '20270101050000_admin_canonical_context.sql',
       ]
-      for await (const file of Deno.readDir('supabase/migrations')) {
-        if (
-          file.name.includes('admin') && file.name.includes('canonical')
-        ) names.push(file.name)
-      }
-      assert(names.length === 3)
       for (const n of names) {
         await sql.unsafe(await Deno.readTextFile('supabase/migrations/' + n))
       }
