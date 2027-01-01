@@ -1399,6 +1399,19 @@ app.addEventListener("click", async (event) => {
         await drafts.action(workspace.dataset.workspaceAction);
         if (current()) syncWorkspaceDestination();
       });
+      const field = workspace.dataset.fix;
+      if (field) {
+        const target = field === "apk" ? "[data-apk-file]"
+          : ["icon", "keyArt", "screenshots"].includes(field)
+            ? `[data-art-group="${field === "screenshots" ? "screenshot" : field}"]`
+          : `[data-workspace-form="metadata"] [name="${field}"]`;
+        const control = app.querySelector(target) || app.querySelector(".gw-main");
+        if (control) {
+          if (!control.matches("input, textarea, select, button")) control.tabIndex = -1;
+          control.focus({ preventScroll: true });
+          control.scrollIntoView({ block: "center" });
+        }
+      }
       return;
     }
   }
