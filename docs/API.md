@@ -2149,3 +2149,48 @@ bound-artifact stability, unchanged previous live revision and Admin authorizati
 Actual approved serving artwork, a valid Admin session and hardware download/hash/
 install acceptance remain independent prerequisites. This proposal supplies none
 of those operational records and does not mark end-to-end delivery complete.
+### One published SDK-v2 custody exception (#553)
+
+Decision 0013 authorizes a separate, database-owner-only azcade-dev operator
+transaction for game `ec87f9d6-18af-4d77-acca-3750620eb903`, its approved current
+revision `cde8dd7d-0a30-4461-ac50-ffb8d5b0b970` at version 5 and confirmed R2
+artifact `50f9b30a-8191-47b3-8617-eb15dafb88b3`. Issue #550 remains pristine-only
+and must reject this published state. This adds no HTTP route, generic transfer
+or automatic Privy/wallet linking. The maintainer-selected target needs actual
+canonical Builder SIWS and independently pinned current session proof.
+
+The reviewed exact-input transaction changes only game and same-artifact
+`owner_id`, increments the private revision version once to 6, creates three
+separate target-owner approvals for the already approved v2 image URLs and
+appends one custody audit/idempotency receipt. Original uploader, approval,
+review and request history remain unchanged. The confirmed descriptor's owner
+means its current custodian only through this explicit exception. IDs, object
+key, bytes/hash/status/confirmation time, frozen metadata/submission/review state,
+game `updated_at`, live pointer and all public projection/journal/native source
+remain unchanged. No upload, replacement publication, identity-proof admission
+or native registration occurs. Both existing guards stay enabled; exact
+transaction-local exceptions are restored with identical definitions/owners/ACLs
+before commit, and any assertion failure rolls back DDL plus data together.
+
+Require the exact one-revision/one-artifact publication, no other draft/upload,
+no checkout quote/receipt, no price/payout wallet and no game SDK handoff, round,
+ledger or native registration. Preserve the actual native epoch/audit baseline.
+Any drift stops execution. Lock the genuine session before game writers, then
+revision/artifact and registry state. Recheck validity after lock waits and
+before completion. Descriptor accounting moves exactly 25,880,830 bytes between
+custodians with global descriptor totals and status counts preserved. These
+are metadata counters, not measured bucket usage. Active R2 currently has a
+per-APK bound, without an aggregate per-owner/global admission policy; do not
+invent one or borrow frozen SSD-intake caps. No capacity or aggregate-quota
+compliance is claimed by custody transfer.
+
+A stored identical operator packet is read-only on retry, including after later
+normal draft activity; changed input fails. Existing old-owner authorization
+checks still apply to reads, mutations, R2 binding and receipt replay. A missing
+owner-filtered R2 row follows its existing null/404 behavior, not an invented
+403 mapping. Code review, isolated tests and separately reviewed private
+input/runner hashes precede exact-hash execution GO. Live evidence must prove
+target-wallet access to the same confirmed binding and unchanged public
+catalog/release/versions/Details and download bytes. Real old-owner HTTP tests
+require a genuine session; otherwise report NOT RUN separately from isolated
+repository denial tests. `LoginAsync` remains unavailable and native login OFF.
