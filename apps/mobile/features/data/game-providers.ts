@@ -16,6 +16,8 @@ export interface DetailMetadata {
   descriptionLong: string | null
   copyright: string | null
   orientation: 'portrait' | 'landscape' | 'both' | null
+  offlineSupported: boolean | null
+  oneHandedSupported: boolean | null
 }
 const invalid = (): never => {
   throw new ProviderError(0, 'INVALID_RESPONSE')
@@ -81,6 +83,8 @@ export function parseDetails(input: unknown, slug: string): DetailMetadata {
     descriptionLong: nullable(x.descriptionLong, text),
     copyright: nullable(x.copyright, text),
     orientation: c.orientation as DetailMetadata['orientation'],
+    offlineSupported: c.offlineSupported as DetailMetadata['offlineSupported'],
+    oneHandedSupported: c.oneHandedSupported as DetailMetadata['oneHandedSupported'],
   }
 }
 export function createGameProviders(base?: string, request?: typeof fetch) {
