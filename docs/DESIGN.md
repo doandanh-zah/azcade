@@ -267,3 +267,9 @@ The web red/error allowance is scoped to Clean Studio only. Mobile paint red rem
 ### Store draft preview polish (#235)
 
 Zah explicitly requested visible theme colors and a live store appearance preview. Palette choices use the six server theme keys and scoped web aliases to the existing approved game base/card/bar colors. The original mobile mirror is unchanged. The preview uses owned metadata and approved artwork only, updates locally without saving or publishing, and preserves form focus. Missing artwork remains a placeholder. Listing geometry follows frame 2750:457: sidebar 260, columns gap 48, preview 300 with 18 padding and 264 by 165 art. On narrow screens the preview precedes form fields so it is discoverable.
+
+## Web Round 3 · #462
+
+Review source is page 10, node 3265-2. Landing 3285-2 uses a 1294 by 3556 reference canvas. The supplied v2.4.0 export at 61b945c supplies the arcade colors (01) and workspace colors (05 and 08). Use web.color.round3.arcade, cream, secondary and tile for public content, and workspace, panel, stroke, text and muted for Studio and review. The primary action uses action with a light label. Use existing web.type.display and web.type.ui aliases.
+
+Studio 3270-5865 and review 3270-8296 share workspace roles. Simulated Lobby cards keep their own theme and never change the workspace palette. These are export-derived values. A fresh variable inspection, final media approval and exact type measurements remain open. No mobile mirror or current screen changes in the token slice.

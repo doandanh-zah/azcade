@@ -249,6 +249,9 @@ function main() {
   if (effects !== expected.effectStyles) errors.push(`Figma mirror: effectStyles is ${effects}, $extensions.azcade.figma says ${expected.effectStyles}`);
 
   const pairs = [...PAIRS];
+  for (const [fg,bg] of [["cream","arcade"],["secondary","tile"],["text","workspace"],["muted","panel"],["cream","action"]]) {
+    pairs.push([`Round 3 ${fg} on ${bg}`, `web.color.round3.${fg}`, `web.color.round3.${bg}`, 4.5]);
+  }
   for (const bg of ["web.color.background", "web.color.surface"]) {
     for (const fg of ["web.color.text.primary", "web.color.text.secondary"]) pairs.push([`${fg} on ${bg}`, fg, bg, 4.5]);
   }
