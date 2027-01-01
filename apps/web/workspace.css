@@ -1135,3 +1135,8 @@
 
 .gw-summary { padding:var(--web-dimension-n20); border:thin solid var(--web-color-border); border-radius:var(--web-dimension-n16); overflow-wrap:anywhere; margin-bottom:var(--web-dimension-n20); }
 .gw-summary p { color:var(--web-color-text-secondary); margin-block:var(--web-dimension-n12); white-space:pre-wrap; }
+
+.gw-tools { display:grid; gap:var(--web-dimension-n16); grid-template-columns:repeat(auto-fit,minmax(min(100%,var(--web-dimension-n240)),1fr)); margin-block:var(--web-dimension-n20); }
+.gw-tools > div { background:var(--web-color-surface); padding:var(--web-dimension-n20); border-radius:var(--web-dimension-n16); }
+.gw-tools p { color:var(--web-color-text-secondary); margin-block:var(--web-dimension-n12); }
+.gw-tools a { color:var(--web-color-text-primary); text-decoration:underline; }

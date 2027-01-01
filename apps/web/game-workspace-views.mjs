@@ -657,6 +657,10 @@ export function renderSdk({ game = null } = {}) {
         <p class="gw-subtitle">Prepare your Unity game for Solana Seeker identity, AZCADE Seasons, and non-transferable $AZC flows. Optional for Phase 1 catalog listing.</p>
       </div>
     </div>
+    <section class="gw-tools" aria-label="Builder tools">
+      <div><h2>Publish without an SDK</h2><p>A signed Android APK is enough to start your submission.</p><a href="/guide">Publishing guide</a></div>
+      <div><h2>Optional integration</h2><p>Use the quickstart below to prepare your game. Copying a snippet does not activate events.</p></div>
+    </section>
     <section class="gw-sdk-quickstart" aria-label="SDK Quickstart">
       <div class="gw-art-bar">
         <h2>SDK Quickstart</h2>
