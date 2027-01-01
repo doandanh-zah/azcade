@@ -825,6 +825,7 @@ function render() {
       adminMods.adminConsole.renderAdminConsole(
         adminPage,
         admin ? admin.snapshot() : null,
+        new URLSearchParams(location.search).get("filter"),
       ),
     );
     return;

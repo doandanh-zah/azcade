@@ -591,3 +591,15 @@ body:has(.ac-console) {
 .ac-console .ac-login { width:min(100%,calc(var(--web-dimension-n420) - var(--web-dimension-n20))); margin-inline:auto; }
 .ac-login .ac-live-form { display:grid; gap:var(--web-dimension-n16); }
 .ac-login .ac-live-form input { width:100%; min-width:0; border-radius:var(--web-dimension-n10); }
+
+.ac-console .ac-live-card { border:0; border-bottom:thin solid var(--web-color-border); border-radius:0; background:transparent; padding:var(--web-dimension-n16) 0; margin:0; }
+.ac-live-card summary { cursor:pointer; padding-block:var(--web-dimension-n8); color:var(--web-color-text-secondary); }
+.ac-console .ac-live-card .ac-heading { margin-bottom:0; align-items:center; }
+.ac-console .ac-live-card h2 { font-size:var(--web-dimension-n16); margin:0; }
+.ac-console .ac-live-form :is(input,textarea) { min-width:0; width:100%; }
+.ac-live-form button { white-space:normal; }
+.ac-console .ac-dependency { font-size:var(--web-dimension-n12); color:var(--web-color-text-secondary); }
+@media (max-width:760px) {
+  .ac-console .ac-live-card .ac-heading { align-items:start; }
+  .ac-console .ac-dependency { padding:var(--web-dimension-n12) var(--web-dimension-n16); }
+}
