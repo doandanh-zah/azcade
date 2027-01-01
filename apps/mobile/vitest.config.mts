@@ -25,5 +25,7 @@ export default defineConfig({
       reporter: ['text', 'lcov'],
     },
     include: ['**/*.test.{ts,tsx}'],
+    // Fails any test that sends an unmocked network request.
+    setupFiles: ['./test/network-guard.ts'],
   },
 })

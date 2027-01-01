@@ -14,6 +14,7 @@ import { getApkInstaller, type DiscoveredAzcadeGame } from '@/features/install/a
 import { imageSource, profileInitial } from './catalog'
 import { LobbyScreen } from './lobby-screen'
 import { RoundNotice } from './round'
+import { publicCatalogFetch } from '@/test/public-catalog'
 
 vi.mock('@/features/data/discovery', () => ({
   useCuratedDiscovery: () => ({ data: undefined, isError: false, refetch: vi.fn() }),
@@ -80,6 +81,7 @@ afterEach(async () => {
   setClient(undefined)
   params.slug = 'comet-courier'
   params.visit = 'returning'
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -320,6 +322,7 @@ it('renders editorial and Watch controls only when the Lobby receives those slot
 })
 
 it('renders Game detail from stage1 catalog with no Buy or mock price controls', async () => {
+  vi.stubGlobal('fetch', publicCatalogFetch)
   const game = makeCatalogGame('comet-courier', 'Comet Courier')
   const fetchMock = vi.fn<typeof fetch>(async (url) => {
     const target = String(url)
