@@ -2,7 +2,7 @@
 
 **Design first, code second.** No app screen is built before its Figma frame is approved by the maintainer. Figma is the source of truth for UI and UX. Code follows Figma, the same way code follows `docs/API.md`.
 
-The sections from [Figma](#figma) down describe **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them.
+The mobile sections from [Figma](#figma) to [Accessibility](#accessibility) describe **Figma v4.1**, approved by Zah on 14/12/2026 (#45 theme, #46 Apple Games patterns, #47 device games, achievements and categories). Product rules, like store first, no factions, paint, achievement paint and device games, live in decision 0007 (`docs/decisions/0007-*.md`, #48) and `docs/PRODUCT.md`. This file does not repeat them. Web sections (Builder publication states, Clean Studio v2, Store draft preview polish) are not v4.1 and carry their own approvals.
 
 For the mobile Lobby, the refresh sections directly below win over v4.1 wherever they differ. The v4.1 text stays as history and for screens that were not redesigned.
 
@@ -15,9 +15,10 @@ is the source for Lobby on Android: [Returning](https://www.figma.com/design/lFb
 The `mobileLobby` tokens capture frame-only layout and typography alongside the existing
 `mobileLean` palette. They are not part of the historical v4.1 variable checksum.
 
-The shipped mobile theme uses three colors (#484, PRs #489 and #497): red `#D61723`, paper `#F2F1EE` and ink `#121212`, plus opacity variants of them.
+The active Lobby flows use three colors (#484, PRs #489 and #497): red `#D61723`, paper `#F2F1EE` and ink `#121212`, plus opacity variants of them.
 Ink is the page background, paper is text and light fills, and red is the accent, including action buttons, selection and the active tab icon.
 Status text, errors included, uses paper, so always pair it with clear words and never rely on color. Game art, illustrations and brand artwork keep their own colors.
+Exception: the theme does not override `tint.success`, `tint.warning`, `tint.error` or `tint.neutral`. Shared status chips and toasts outside the linked Lobby flows, such as on the hidden Rewards route, still use those v4.1 green, yellow, orange and gray fills. Paint chips there also keep the v4.1 `tint.paint`.
 Values live in `mobileLobby` in `docs/design/tokens.json` and are mapped in `apps/mobile/theme/index.ts`. Use the tokens, not the hex values.
 
 - The AZCADE wordmark and navigation artwork are bundled exports from the frame. The device renders status and gesture chrome.
