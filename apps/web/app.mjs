@@ -1197,6 +1197,13 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const crop = event.target.closest?.("[data-crop]");
+  if (crop) {
+    const gallery = crop.closest(".cs-gallery");
+    gallery.dataset.view = crop.dataset.crop;
+    gallery.querySelectorAll("button").forEach(el => el.setAttribute("aria-pressed", String(el === crop)));
+    return;
+  }
   const toggleGrid = event.target.closest?.("[data-grid]");
   if (toggleGrid) {
     const shelf = toggleGrid.closest("main").querySelector(".cs-shelf");

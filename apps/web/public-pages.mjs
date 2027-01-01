@@ -142,6 +142,11 @@ export function publicRoute(input = '/') {
   const [rawPath, query = ''] = target.split('?');
   const path = rawPath.replace(/^\/+/, '').replace(/\/+$/, '');
   const params = new URLSearchParams(query);
+  if (path.startsWith('listing/')) {
+    let slug = '';
+    try { slug = decodeURIComponent(path.slice(8)); } catch { /* Invalid escape. */ }
+    return { page: 'listing', slug, section: '', text: '' };
+  }
   if (path === 'listing') return { page: 'catalog', section: '', text: '', shelf: true };
   if (path === '') return { page: 'home', section: '', text: '' };
   if (path === 'waitlist') return { page: 'home', section: 'waitlist', text: '' };
@@ -193,7 +198,7 @@ function games(items, catalogView = false) {
   return `<div class="cs-games">${items.map(([name, category, version, art, icon]) => `<article class="cs-game">${img(art, `${name}, MOCK key art`, 'cs-game-art')}<div class="cs-game-meta">${img(icon, '', 'cs-game-icon')}<div><h3>${name}</h3><p>${category} · ${catalogView ? `v${version}` : 'Nova Pixel Studio'} · MOCK</p></div>${catalogView ? '<span class="cs-mono">Android APK</span>' : ''}</div></article>`).join('')}</div>`;
 }
 
-function liveGameCard(game) {
+function liveGameCard(game, showLink = true) {
   const safeName = escapeHtml(game.name);
   const safeMaker = game.maker ? escapeHtml(game.maker) : 'Independent Studio';
   const safeCategory = escapeHtml(categoryLabel(game.category));
@@ -205,7 +210,8 @@ function liveGameCard(game) {
   const iconMarkup = game.iconUrl
     ? `<img class="cs-game-icon" src="${escapeHtml(game.iconUrl)}" alt="" loading="lazy" decoding="async">`
     : '<div class="cs-game-icon cs-game-icon-empty" aria-hidden="true"></div>';
-  return `<article class="cs-game" data-game-slug="${safeSlug}">${art}<div class="cs-game-meta">${iconMarkup}<div><h3>${safeName}</h3><p>${safeCategory} · ${safeMaker}</p></div><span class="cs-mono">Android APK</span></div>${safeDesc ? `<p class="cs-game-desc">${safeDesc}</p>` : ''}</article>`;
+  const detail = showLink && game.id ? a('listing/' + encodeURIComponent(game.id), 'View listing') : '';
+  return `<article class="cs-game" data-game-slug="${safeSlug}">${art}<div class="cs-game-meta">${iconMarkup}<div><h3>${safeName}</h3><p>${safeCategory} · ${safeMaker}</p></div><span class="cs-mono">Android APK</span></div>${safeDesc ? `<p class="cs-game-desc">${safeDesc}</p>` : ''}${detail}</article>`;
 }
 
 function waitlistSection() {
@@ -226,7 +232,7 @@ function liveShelf(catalog) {
 function rail(items, title, preview = false) {
   const cards = items.filter(game => game.id).map(game => {
     const art = game.keyArtUrl ? `<img alt="" loading="lazy" src="${escapeHtml(game.keyArtUrl)}">` : '';
-    return a('catalog',
+    return a('listing/' + encodeURIComponent(game.id),
       `${art}<span>${escapeHtml(categoryLabel(game.category))}</span>
        <strong>${escapeHtml(game.name)}</strong>
        <small>by ${escapeHtml(game.maker || 'Independent Studio')}</small>`, 'cs-cover');
@@ -244,6 +250,39 @@ function rail(items, title, preview = false) {
   </section>`;
 }
 
+function detail(game, preview) {
+  const title = escapeHtml(game.name);
+  return `<article>
+    <h1>${title}</h1><p>by ${escapeHtml(game.maker || 'Independent Studio')}${preview ? ' · MOCK' : ''}</p>
+    <div class="cs-detail">
+      <div class="cs-gallery">
+        ${game.keyArtUrl ? `<img src="${escapeHtml(game.keyArtUrl)}" alt="${title} key art">` : ''}
+        ${preview && game.keyArtUrl ? `<div class="cs-thumbs" aria-label="Artwork views">
+          ${["center", "left", "right", "top", "bottom", "full"].map((view, i) =>
+            `<button type="button" aria-label="Show artwork view ${i+1}" data-crop="${view}" aria-pressed="${i===0}"><img src="${escapeHtml(game.keyArtUrl)}" alt=""></button>`).join('')}
+        </div>` : ''}
+        <h2>About this game</h2><p>${escapeHtml(game.description || 'No description available.')}</p>
+      </div>
+      <aside><h2>In Azcade Lobby</h2>
+        <p>Find and play on Seeker. No web download.</p>
+        ${table([['Platform','Android · Seeker'],['Genre',escapeHtml(categoryLabel(game.category))]])}
+        ${a('new','Publish a game like this','cs-primary')}
+      </aside>
+    </div>
+  </article>`;
+}
+
+function listing(_, { liveCatalog, slug }) {
+  const records = liveCatalog ? liveCatalog.games || [] : examples;
+  const game = slug && records.find(item => item.id === slug);
+  const content = liveCatalog && ['loading', 'error'].includes(liveCatalog.status)
+    ? liveShelf(liveCatalog)
+    : game ? detail(game, !liveCatalog) + rail(records.filter(item => item.id !== slug), 'Similar games')
+      : '<h1>Listing not found</h1><p>This game is unavailable.</p>';
+  return `<main id="main" tabindex="-1" class="cs-content cs-listing">
+    ${a('listing', 'Listing examples')}${content}</main>`;
+}
+
 function showcase(live) {
   const slides = live ? (live.games || []).slice(0, 5) : examples.slice(0, 5);
   if (!slides.length) return `<aside class="cs-hero-preview">${img('7f59b32c5952bb9b.png','Android APK export','cs-build-art')}</aside>`;
@@ -255,7 +294,7 @@ function showcase(live) {
           <small>${live ? 'IN AZCADE LOBBY' : 'LISTING EXAMPLE · MOCK'} · ${index + 1}/${slides.length}</small>
           <strong>${escapeHtml(game.name)}</strong>
           <span>by ${escapeHtml(game.maker || 'Independent Studio')}</span>
-          ${game.id ? a('catalog', 'View listing →') : ''}
+          ${game.id ? a('listing/' + encodeURIComponent(game.id), 'View listing →') : ''}
         </figcaption>
       </figure>`).join('')}
     ${slides.length < 2 ? '' : `<div class="cs-pager">${slides.map((game,index) => `
@@ -355,7 +394,7 @@ function liveCatalogView(section, liveCatalog) {
       : 'No published games in the AZCADE catalog yet. Approved Stage 1 titles will appear here.';
     body = `<div class="cs-catalog-state" role="status"><h2>No published games found</h2><p>${emptyText}</p></div>`;
   } else {
-    body = `<div class="cs-games">${liveCatalog.games.map(liveGameCard).join('')}</div>`;
+    body = `<div class="cs-games">${liveCatalog.games.map(game => liveGameCard(game)).join('')}</div>`;
   }
 
   return `<main id="main" tabindex="-1" class="cs-content"><div class="cs-section-heading"><div><h1>AZCADE Seeker Catalog</h1><p>Live read-only catalog of published Android and Unity games for Solana Seeker. Install games from AZCADE Lobby on Seeker.</p></div>${a('dashboard', 'Prepare your game', 'cs-primary')}</div><div class="cs-catalog-toolbar"><nav class="cs-filter" aria-label="Published catalog categories">${['', ...CATALOG_FILTER_LABELS].map((label) => a(filterHref(label), label || 'All', activeLabel === label ? 'cs-current' : '')).join('')}</nav><form class="cs-catalog-search" data-catalog-search role="search"><label class="sr-only" for="catalog-search-input">Search published games</label><input id="catalog-search-input" name="text" type="search" value="${escapeHtml(searchText)}" placeholder="Search published games" /><button type="submit" class="cs-secondary">Search</button></form></div>${body}</main>`;
@@ -420,7 +459,7 @@ function reference(section) {
 }
 
 export function renderPublic(page, section = '', options = {}) {
-  const renderers = { home, catalog, guide, tools, reference };
+  const renderers = { home, listing, catalog, guide, tools, reference };
   if (!Object.hasOwn(renderers, page)) throw Error('Unknown public page');
   return `<div class="cs-public${page === 'home' ? ' cs-public-home' : ''}">${nav(page)}${renderers[page](section, options)}${page === 'reference' || page === 'guide' ? '' : footer()}</div>`;
 }

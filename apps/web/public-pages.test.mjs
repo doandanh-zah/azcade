@@ -379,3 +379,41 @@ test("example shelf remains distinct from the live catalog", () => {
   const html = renderPublic(route.page, "", { ...route, liveCatalog:{status:"empty",games:[]} });
   assert.doesNotMatch(html, /Cinderstep Courier|data-grid/);
 });
+
+test("live landing offers draft creation without any demo cards, even on an empty feed", () => {
+  const liveCatalog = {status:"ready",games:[{id:"board-1",name:"Board One",category:"board",description:"Test"}]};
+  const html = renderPublic("home","",{liveCatalog});
+  assert.match(html,/href="\/new">Create game/);
+  assert.match(html,/Board One/);
+  assert.doesNotMatch(html,/Comet Courier|Block Bloom|data-slide-to/);
+  assert.match(renderPublic("home","",{liveCatalog:{status:"empty",games:[]}}),/No published games yet/);
+  assert.match(renderPublic("listing","",{liveCatalog,slug:"board-1"}),/Board One/);
+  assert.doesNotMatch(renderPublic("listing","",{liveCatalog,slug:"missing"}),/Board One/);
+  assert.match(renderPublic("listing","",{liveCatalog,slug:"missing"}),/Listing not found/);
+  assert.equal(publicRoute("/listing/%ZZ").slug,"");
+});
+
+test("Round 3 examples link to their own detail pages only in preview", () => {
+  const preview = renderPublic("home");
+  assert.match(preview, /href="\/listing\/cinderstep-courier"/);
+  assert.match(preview, /aria-label="Next games"/);
+  assert.equal(publicRoute("/listing").page, "catalog");
+  const slug = "kelpward-tactics";
+  assert.match(renderPublic("listing", "", { slug }), /<h1>Kelpward Tactics<\/h1>/);
+  for (const page of ["home", "listing", "catalog"]) {
+    const liveCatalog = { games: [], status: "empty" };
+    const html = renderPublic(page, "", { slug, liveCatalog });
+    assert.doesNotMatch(html, /Kelpward Tactics|Cinderstep Courier/);
+    if (page === "listing") assert.match(html, /Listing not found/);
+  }
+});
+
+test("the public rail escapes API records and encodes opaque ids", () => {
+  const games = [{ id: "a/b?test", name: "<b>Game</b>", maker: "<img>", category: "board" }];
+  const liveCatalog = { games, status: "ready" };
+  const home = renderPublic("home", "", { liveCatalog });
+  assert.match(home, /href="\/listing\/a%2Fb%3Ftest"/);
+  assert.doesNotMatch(home, /<b>Game|by <img>/);
+  const slug = publicRoute("/listing/a%2Fb%3Ftest").slug;
+  assert.match(renderPublic("listing", "", { liveCatalog, slug }), /&lt;b&gt;Game/);
+});
