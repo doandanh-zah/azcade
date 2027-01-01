@@ -98,6 +98,9 @@ player flag persist. The current QA checklist is [qa/gate-1.md](qa/gate-1.md).
   `useSession().disconnect()` in `features/auth/session.tsx`. The wallet session stays in memory.
 - Tests: `*.test.ts(x)` files run with Vitest (`vitest.config.mts`). Plain TS logic needs no mocks;
   React Native components run through `vitest-native`.
+- No test may use the network. `test/network-guard.ts` fails any test that sends an unmocked request, even
+  when the app catches the error. Pass a mock `fetch`, or stub the global one. `test/public-catalog.ts`
+  answers the public catalog routes that screens read through the global `fetch`.
 
 ## Data layer (mock until Gate 2)
 

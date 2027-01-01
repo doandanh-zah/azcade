@@ -15,6 +15,7 @@ import type { Player } from '@/features/data/types'
 import { setDeviceGamesEnabled } from './device-games'
 import { SessionProvider } from './session'
 import { type AuthApiClient, setAuthApiClient } from './sign-in'
+import { publicCatalogFetch } from '@/test/public-catalog'
 
 const WALLET_OK = 'SeekerWa11et11111111111111111111111111111111'
 const WALLET_NO_SGT = 'NoSgtWa11et111111111111111111111111111111111'
@@ -115,6 +116,7 @@ afterEach(async () => {
   setClient(undefined)
   setAuthApiClient(undefined)
   setAuthToken(null)
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -133,6 +135,7 @@ async function renderProfile() {
 }
 
 it('opens Lobby directly with prototype navigation and never calls /v1/me for a signed-out guest', async () => {
+  vi.stubGlobal('fetch', publicCatalogFetch)
   const screen = await render(
     <QueryClientProvider client={new QueryClient()}>
       <SessionProvider>
@@ -159,6 +162,7 @@ it('opens Lobby directly with prototype navigation and never calls /v1/me for a 
 })
 
 it('uses only the revised navigation on Library while keeping its own source selector', async () => {
+  vi.stubGlobal('fetch', publicCatalogFetch)
   pathname.current = '/library'
   const screen = await render(
     <QueryClientProvider client={new QueryClient()}>

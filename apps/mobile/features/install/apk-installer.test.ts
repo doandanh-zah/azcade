@@ -8,6 +8,7 @@ import Library from '@/app/library'
 import { setAuthToken } from '@/features/data/auth-token'
 import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
 import type { CatalogGame } from '@/features/data/stage1-catalog'
+import { publicCatalogFetch } from '@/test/public-catalog'
 import {
   AZCADE_GAME_INTENT_ACTION,
   createApkInstaller,
@@ -101,6 +102,7 @@ afterEach(async () => {
   setClient(undefined)
   setAuthToken(null)
   routeParams.slug = 'comet-courier'
+  vi.unstubAllGlobals()
   vi.clearAllMocks()
 })
 
@@ -547,6 +549,7 @@ describe('createApkInstaller', () => {
   })
 
   it('wires GameRoute and Library to show Install -> Open game after PackageInstaller STATUS_SUCCESS', async () => {
+    vi.stubGlobal('fetch', publicCatalogFetch)
     const storage = createMemoryStorage()
     const game = makeCatalogGame('comet-courier', 'Comet Courier')
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
@@ -678,6 +681,7 @@ describe('createApkInstaller', () => {
   })
 
   it('shows InstallPermissionSheet when permission is missing, opens Settings, and resumes install after enabling', async () => {
+    vi.stubGlobal('fetch', publicCatalogFetch)
     const storage = createMemoryStorage()
     const game = makeCatalogGame('comet-courier', 'Comet Courier')
     let permissionGranted = false
