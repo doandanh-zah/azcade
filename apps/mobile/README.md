@@ -157,7 +157,37 @@ app memory only; it does not survive app process termination.
 `POST /v1/handoff/create`. It returns a short-lived game-bound code without sending
 the player's bearer token to a game. This is helper preparation only: native game
 launch currently takes a package name and does not deliver the handoff code to SDK
-game intents. Device acceptance remains pending.
+game intents. Device acceptance remains pending. Its only caller is the internal QA
+tool below.
+
+## Internal QA: manual SDK round
+
+Developer menu entries for one manual round in the SDK verification game
+(`sdk-target-verification`). They exist only in a development build started with
+`EXPO_PUBLIC_INTERNAL_QA=1`, next to **Reset AZCADE onboarding** (`docs/DESIGN.md`).
+This is not `LoginAsync`, not the player login flow and not native handoff acceptance.
+
+```bash
+EXPO_PUBLIC_INTERNAL_QA=1 pnpm run dev
+```
+
+1. Open the Lobby and sign in with the wallet.
+2. Open the React Native developer menu, select **Show AZC summary** and record the values.
+3. Select **Copy SDK test code**. The message shows the expiry, never the code. The server
+   default is about 120 seconds.
+4. Open the game and paste the code in its code field before the expiry. A code works once:
+   after a failed or uncertain attempt, copy a new one.
+5. Play at least 10 targets and 5 active seconds, then submit the round.
+6. Return to the Lobby, select **Show AZC summary** again and compare.
+
+Errors show the HTTP status and the request ID when the API sent them. The bearer lives in
+memory, so reloading or restarting the Lobby requires a new sign-in.
+
+Clipboard: Android pauses app timers and blocks clipboard reads while the Lobby is in the
+background. An expired code is therefore cleared when you return to the Lobby, and only if
+the clipboard still holds that code. If the Lobby was reloaded or closed first, clear the
+clipboard yourself. Android or the keyboard may show a preview of copied text, so do not
+record the screen during steps 3 and 4.
 
 ## Local rules
 

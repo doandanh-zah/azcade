@@ -19,6 +19,14 @@ export default function Entry() {
         .catch(() => undefined)
     })
   }, [])
+  useEffect(() => {
+    // Keep the import inside this condition: a release build drops the branch and the module with it.
+    if (__DEV__ && process.env.EXPO_PUBLIC_INTERNAL_QA === '1') {
+      void import('@/features/qa/register-sdk-round-tool')
+        .then(({ registerSdkRoundTool }) => registerSdkRoundTool())
+        .catch(() => console.warn('The internal QA tool could not load.'))
+    }
+  }, [])
   if (!record) return null
   return <Redirect href={record.stage === 'complete' ? '/home' : '/onboarding'} />
 }

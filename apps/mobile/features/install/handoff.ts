@@ -1,6 +1,6 @@
 import { getAuthToken } from '@/features/data/auth-token'
 import { getApiBaseUrl } from '@/features/data/client'
-import { ClientError } from '@/features/data/client-error'
+import { ClientError, toHttpFailure } from '@/features/data/client-error'
 
 export interface GameHandoff {
   code: string
@@ -31,8 +31,10 @@ export async function createGameHandoff(
   } catch {
     throw new ClientError('NETWORK', 'Could not create game handoff.')
   }
-  if (!response.ok) throw new ClientError('INTERNAL', `Game handoff unavailable (${response.status}).`)
-  const result: unknown = await response.json()
+  const http = toHttpFailure(response)
+  if (!response.ok) throw new ClientError('INTERNAL', `Game handoff unavailable (${response.status}).`, http)
+  // A parse error can quote the body, which may hold the code, so it is never rethrown.
+  const result: unknown = await response.json().catch(() => null)
   if (
     typeof result !== 'object' ||
     result === null ||
@@ -46,7 +48,7 @@ export async function createGameHandoff(
     !Number.isFinite(Date.parse(result.expiresAt)) ||
     Date.parse(result.expiresAt) <= Date.now()
   ) {
-    throw new ClientError('INTERNAL', 'Invalid game handoff response.')
+    throw new ClientError('INTERNAL', 'Invalid game handoff response.', http)
   }
   return { code: result.code, deepLinkUri: result.deepLinkUri, expiresAt: result.expiresAt }
 }

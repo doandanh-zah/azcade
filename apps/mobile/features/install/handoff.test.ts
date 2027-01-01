@@ -17,4 +17,20 @@ describe('SDK game handoff', () => {
     await expect(createGameHandoff('game', 'auth', undefined, fetchFn)).rejects.toMatchObject({ code: 'UNAUTHORIZED' })
     expect(fetchFn).not.toHaveBeenCalled()
   })
+  it('keeps the error code and message and adds the HTTP status', async () => {
+    setAuthToken('test-session')
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 503 }))
+    await expect(createGameHandoff('game', 'auth', undefined, fetchFn)).rejects.toMatchObject({
+      code: 'INTERNAL',
+      message: 'Game handoff unavailable (503).',
+      http: { status: 503, requestId: null },
+    })
+  })
+  it('does not quote an unreadable body, which may hold the code', async () => {
+    setAuthToken('test-session')
+    const fetchFn = vi.fn<typeof fetch>().mockResolvedValue(new Response('a'.repeat(64), { status: 201 }))
+    await expect(createGameHandoff('game', 'auth', undefined, fetchFn)).rejects.toMatchObject({
+      message: 'Invalid game handoff response.',
+    })
+  })
 })
