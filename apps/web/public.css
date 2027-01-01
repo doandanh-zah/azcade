@@ -901,3 +901,31 @@ body:has(.cs-public),.cs-public {
  .cs-examples h1 {font-size:var(--web-dimension-n22);line-height:1.2}
  .cs-track .cs-cover {flex-basis:89%}
 }
+
+.cs-detail { grid-template-columns:2.2fr 1fr; margin-top:var(--web-dimension-n24); align-items:start; }
+.cs-detail aside { padding:var(--web-dimension-n24); border-radius:var(--web-dimension-n16); background:var(--web-color-background); display:grid; gap:var(--web-dimension-n20); }
+.cs-detail .cs-table>div { display:flex; justify-content:space-between; }
+.cs-public :is(.cs-detail,.cs-game,.cs-hero-preview) { overflow-wrap:anywhere; }
+.cs-public .cs-game { border-radius:var(--web-dimension-n16); padding:var(--web-dimension-n16); background:var(--web-color-background); }
+.cs-game>.cs-link { text-decoration:underline; }
+
+ .cs-detail {display:grid;gap:var(--web-dimension-n24)}
+.cs-detail h2 {font:700 var(--web-dimension-n20)/1.3 var(--web-type-ui);margin-bottom:var(--web-dimension-n12)}
+.cs-listing h1 {font-size:clamp(var(--web-dimension-n28),3.4vw,var(--web-dimension-n64));line-height:1.12;overflow-wrap:anywhere}
+.cs-listing article {overflow-wrap:anywhere}
+.cs-gallery>img {display:block;width:100%;border-radius:var(--web-dimension-n16);aspect-ratio:2/1;object-fit:cover}
+.cs-gallery[data-view]:not([data-view=center]):not([data-view=full])>img {object-fit:none}
+.cs-gallery[data-view=left]>img {object-position:left}
+.cs-gallery[data-view=right]>img {object-position:right}
+.cs-gallery[data-view=top]>img {object-position:top}
+.cs-gallery[data-view=bottom]>img {object-position:bottom}
+.cs-gallery[data-view=full]>img {aspect-ratio:auto}
+.cs-thumbs {display:grid;grid-template-columns:repeat(6,1fr);gap:var(--web-dimension-n8);margin-block:var(--web-dimension-n8) var(--web-dimension-n24)}
+.cs-thumbs button {padding:0;cursor:pointer;overflow:hidden;border-radius:var(--web-dimension-n8);border:thin solid transparent}
+.cs-thumbs button[aria-pressed=true] {border-color:var(--web-color-text-primary)}
+.cs-thumbs img {display:block;width:100%;aspect-ratio:16/9;object-fit:cover}
+.cs-thumbs button:nth-child(2) img {transform:scale(1.8);transform-origin:left}
+.cs-thumbs button:nth-child(3) img {transform:scale(1.8);transform-origin:right}
+.cs-thumbs button:nth-child(4) img {transform:scale(2);transform-origin:top}
+.cs-thumbs button:nth-child(5) img {transform:scale(2);transform-origin:bottom}
+@media(max-width:760px){.cs-detail {grid-template-columns:1fr}.cs-thumbs{gap:var(--web-dimension-n4)}}
