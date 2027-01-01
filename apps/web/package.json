@@ -1,51 +1,22 @@
 {
-  "name": "azcade-web",
-  "version": "2.4.0",
-  "description": "",
-  "main": "index.js",
-  "directories": {
-    "test": "tests"
-  },
-  "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 8065 --strictPort",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview",
-    "test": "vitest run",
-    "test:e2e": "playwright test",
-    "format": "prettier --write src",
-    "lint": "tsc --noEmit",
-    "check": "npm run lint && npm test"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
+  "name": "azcade-builder-web",
+  "private": true,
   "type": "module",
-  "dependencies": {
-    "@fontsource/be-vietnam-pro": "^6.0.1",
-    "@fontsource/jetbrains-mono": "^6.0.1",
-    "@fontsource/unbounded": "^6.0.1",
-    "@hookform/resolvers": "^7.0.36",
-    "@tanstack/react-query": "^5.109.0",
-    "axios": "^1.23.0",
-    "lucide-react": "^1.96.0",
-    "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "react-hook-form": "^7.94.0",
-    "react-router-dom": "^7.18.8",
-    "zod": "^4.6.7",
-    "zustand": "^5.1.1"
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "dev": "node scripts/build.mjs && node scripts/serve.mjs",
+    "check": "node scripts/check.mjs",
+    "test": "node --test state.test.mjs server.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.13"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
-    "@tailwindcss/vite": "^4.3.5",
-    "@types/react": "^19.3.4",
-    "@types/react-dom": "^19.3.0",
-    "@vitejs/plugin-react": "^6.4.0",
-    "prettier": "^3.10.3",
-    "tailwindcss": "^4.3.5",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.6",
-    "vitest": "^5.1.2"
+    "esbuild": "^0.28.2"
   },
-  "private": true
+  "dependencies": {
+    "@privy-io/react-auth": "^3.54.0",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  }
 }
