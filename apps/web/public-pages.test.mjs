@@ -363,3 +363,12 @@ test("hero keeps creation available without preview records on live origins", ()
   assert.match(html, /href="\/new">Create game/);
   assert.doesNotMatch(html, /Cinderstep Courier|data-slide-to/);
 });
+
+test("the home tour and examples keep demo titles out of live views", () => {
+  const preview = renderPublic("home");
+  assert.match(preview, /data-tour="1"/);
+  assert.match(preview, /aria-label="Next games"/);
+  const live = renderPublic("home", "", {liveCatalog:{status:"error",games:[],message:"Offline"}});
+  assert.match(live, /data-catalog-retry/);
+  assert.doesNotMatch(live, /Cinderstep Courier/);
+});

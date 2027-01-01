@@ -207,18 +207,40 @@ function liveGameCard(game) {
   return `<article class="cs-game" data-game-slug="${safeSlug}">${art}<div class="cs-game-meta">${iconMarkup}<div><h3>${safeName}</h3><p>${safeCategory} · ${safeMaker}</p></div><span class="cs-mono">Android APK</span></div>${safeDesc ? `<p class="cs-game-desc">${safeDesc}</p>` : ''}</article>`;
 }
 
-const pipeline = [
-  ['Draft store listing', 'Sign in to Studio, name your game, fill listing metadata, and pick approved art when available.'],
-  ['Upload signed APK', 'Pilot target: signed Android/Unity APK, up to 50 MiB. Upload is not enabled yet.'],
-  ['Immutable review', 'Pilot target: reviewers approve, request changes with notes, or reject a submitted revision.'],
-  ['Catalog publication', 'Pilot target: Ops publishes approved revisions separately, preserving the existing live build.'],
-];
-
 function waitlistSection() {
   const qrSvg = renderQrSvg(PUBLIC_WAITLIST_URL, {
     label: `QR code for AZCADE waitlist: ${PUBLIC_WAITLIST_URL}`,
   });
   return `<section id="waitlist" class="cs-waitlist" aria-labelledby="waitlist-heading"><div class="cs-waitlist-copy"><p class="cs-eyebrow">SEEKER WAITLIST · EARLY ACCESS</p><h2 id="waitlist-heading">Join the AZCADE waitlist</h2><p>Scan the QR code on Solana Seeker or open the link below to follow the Stage 1 APK catalog pilot and upcoming game drops.</p><div class="cs-waitlist-url-row"><code class="cs-waitlist-url">${escapeHtml(PUBLIC_WAITLIST_URL)}</code><button type="button" class="cs-secondary" data-waitlist-copy="${escapeHtml(PUBLIC_WAITLIST_URL)}">Copy URL</button></div><div class="cs-actions"><a class="cs-primary" href="${escapeHtml(PUBLIC_WAITLIST_URL)}">Open waitlist link</a>${a('catalog', 'Browse catalog →', 'cs-secondary')}</div></div><div class="cs-waitlist-qr">${qrSvg}<p class="cs-mono">Scan with Seeker or phone camera</p></div></section>`;
+}
+
+function liveShelf(catalog) {
+  if (catalog.status === 'loading') return '<p role="status">Loading published games...</p>';
+  if (catalog.status === 'error') return `<p role="alert">${escapeHtml(catalog.message)}</p>
+    <button type="button" class="cs-secondary" data-catalog-retry>Retry catalog</button>`;
+  if (!catalog.games.length) return '<p>No published games yet.</p>';
+  return `<div class="cs-games">${catalog.games.slice(0,3).map(game => liveGameCard(game)).join('')}</div>`;
+}
+
+function rail(items, title, preview = false) {
+  const cards = items.filter(game => game.id).map(game => {
+    const art = game.keyArtUrl ? `<img alt="" loading="lazy" src="${escapeHtml(game.keyArtUrl)}">` : '';
+    return a('catalog',
+      `${art}<span>${escapeHtml(categoryLabel(game.category))}</span>
+       <strong>${escapeHtml(game.name)}</strong>
+       <small>by ${escapeHtml(game.maker || 'Independent Studio')}</small>`, 'cs-cover');
+  });
+  if (!cards.length) return '';
+  return `<section class="cs-shelf">
+    <div class="cs-section-heading"><h2>${a('catalog', title + ' ›')}</h2>
+      <div class="cs-actions"${cards.length === 1 ? ' hidden' : ''}>
+        <button type="button" data-scroll-games="-1" aria-label="Previous games">‹</button>
+        <button type="button" data-scroll-games="1" aria-label="Next games">›</button>
+      </div>
+    </div>
+    ${preview ? '<p>How approved games look in Azcade Lobby. Use them to pick key art that still reads at card size. · MOCK</p>' : ''}
+    <div class="cs-track" role="region" aria-label="${title}" tabindex="0">${cards.join('')}</div>
+  </section>`;
 }
 
 function showcase(live) {
@@ -249,7 +271,7 @@ function home(_, { liveCatalog }) {
         <p class="cs-lead">Seeker is Solana Mobile's Android phone. AZCADE reviews and hosts your game so players can find it in Azcade Lobby.</p>
         <ul class="cs-benefits"><li>Free to publish</li><li>No SDK</li><li>No Web3 experience</li><li>No wallet required</li></ul>
         <div class="cs-actions">${a('new', 'Create game', 'cs-primary')}
-          <a class="cs-secondary" href="/studio">Explore Studio</a>
+          <a class="cs-secondary" href="#studio-tour">Explore Studio</a>
         </div>
       </div>
       ${showcase(liveCatalog)}
@@ -265,8 +287,44 @@ function home(_, { liveCatalog }) {
           `<figure>${img(image)}<figcaption>${label}</figcaption></figure>`).join('')}
       </div>
     </section>
+    ${liveCatalog && (!liveCatalog.games?.length || liveCatalog.status !== 'ready')
+      ? liveShelf(liveCatalog) : rail(liveCatalog ? liveCatalog.games : examples, 'Listing examples', !liveCatalog)}
+    <section class="cs-story">
+      ${img('7f59b32c5952bb9b.png','A game build and signed Android APK')}
+      <div class="cs-pipeline">
+        <article><small>01 · BUILD</small><h3>Bring your Unity or Godot build</h3><p>Export a signed Android APK. No Web3 code or SDK needed to submit.</p></article>
+        <article><small>02 · REVIEW</small><h3>Checked by a person</h3><p>A reviewer checks the game and its store listing. Follow any requested changes in Studio.</p></article>
+        <article><small>03 · PUBLISH</small><h3>Join the Lobby</h3><p>Published releases appear in the Seeker catalog.</p>${a('new','Start publishing','cs-primary')}</article>
+      </div>
+    </section>
+    <section class="cs-tour" id="studio-tour">
+      <div><small>BUILDER STUDIO</small><h2>Inside Studio</h2>
+        <button type="button" data-tour="0" aria-pressed="true"><strong>Dashboard</strong>Track releases and see what needs your attention.</button>
+        <button type="button" data-tour="1" aria-pressed="false"><strong>Game Editor</strong>Prepare your listing and check the player preview before submitting.</button>
+      </div>
+      <figure>${img('8e3c75b83e776bf4.png','Dashboard design preview')}</figure>
+      <figure hidden>${img('6f089869d4be59a5.png','Game Editor design preview')}</figure>
+    </section>
+    <section class="cs-info">
+      <article><h2>Pricing</h2><p>$0 upfront listing fee. 0% platform fee for Season 0 Founding Developers.</p>
+        <div><strong>15% Standard</strong><p>85% Dev / 15% AZCADE. Self-serve listing and hosting.</p></div>
+        <div><strong>30% Full-Service</strong><p>70% Dev / 30% AZCADE. Adds localization, marketing and growth support.</p></div></article>
+      <article><h2>Builder tools</h2><p>Optional integrations for publishing from your editor.</p>
+        ${a('tools','APK requirements →')}${a('reference','API & SDK →')}${a('guide','Publishing guide →')}</article>
+      <article><h2>Your game stays live</h2><p>Players keep the published build while you prepare a new draft.</p>
+        <strong>Live today</strong><p>Changing a draft does not update the live release.</p></article>
+      <article><h2>FAQ</h2><details><summary>When does my game go live?</summary><p>Review and catalog publication are separate. Follow release status in Studio.</p></details>
+        <details><summary>Is paid checkout available?</summary><p>Not enabled during Season 0.</p></details>
+        <details><summary>Is this the Solana dApp Store?</summary><p>Solana dApp Store approval is separate.</p></details></article>
+    </section>
+    <section class="cs-season"><div><small>SEASON 0</small><h2>Get your game in front of players</h2></div>
+      <div><details><summary>What does the reviewer check?</summary><p>Gameplay, listing accuracy, media and the signed Android build.</p></details>
+      <details><summary>How long does review take?</summary><p>Track progress in Studio. There is no guaranteed turnaround.</p></details>
+      <details><summary>How will payouts work?</summary><p>Paid checkout is planned after Season 0. Confirmed receipts and payouts are separate.</p></details></div>
+    </section>
     ${waitlistSection()}
-    <section><h2>From build to Seeker catalog</h2><p>AZCADE review approval, AZCADE catalog publication, and Solana dApp Store approval are three separate steps.</p><div class="cs-pipeline">${pipeline.map(([title, body], i) => `<article><span class="cs-mono">0${i + 1}</span><h3>${title}</h3>${dot(i ? 'Stage 1 Pilot · Not enabled' : 'Live today', !i)}<p>${body}</p></article>`).join('')}</div></section><section class="cs-rules"><div><p class="cs-eyebrow">BUILT FOR INDIE & UNITY TEAMS</p><h2>Transparent rules, zero upfront fees.</h2><p>$0 upfront listing fee with direct Cloudflare R2 hosting. Choose 15% Standard or 30% Full-Service Publishing, with 0% platform fee for Season 0 Founding Developers.</p>${a('tools', 'Inspect APK & SDK specs →', 'cs-secondary')}</div>${table([['Listing & R2 hosting', '$0 upfront listing fee. Direct Cloudflare R2 APK hosting and catalog listing.'], ['15% Standard tier', '85% Dev / 15% AZCADE. Self-serve R2 hosting, catalog listing, and Seed Vault checkout.'], ['30% Full-Service tier', '70% Dev / 30% AZCADE. Includes UA, Seeker store featuring, localization, and growth support.'], ['Season 0 Founding Devs', '0% platform fee for Season 0 Founding Developers. Non-transferable $AZC rewards arrive in Phase 2.']])}</section></main>`;
+    <section class="cs-end"><h2>Ready to publish on Seeker?</h2>${a('new','Start a draft →','cs-primary')}</section>
+  </main>`;
 }
 
 function table(rows) {

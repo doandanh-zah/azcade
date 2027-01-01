@@ -1197,6 +1197,21 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const tour = event.target.closest?.("[data-tour]");
+  if (tour) {
+    const container = tour.closest(".cs-tour");
+    container.querySelectorAll("[data-tour]").forEach(el => el.setAttribute("aria-pressed", String(el === tour)));
+    container.querySelectorAll("figure").forEach((el, i) => { el.hidden = i !== Number(tour.dataset.tour); });
+    return;
+  }
+  const scroll = event.target.closest?.("[data-scroll-games]");
+  if (scroll) {
+    const track = scroll.closest(".cs-shelf").querySelector(".cs-track");
+    const card = track.firstElementChild;
+    const gap = parseFloat(getComputedStyle(track).columnGap) || 0;
+    track.scrollBy({ left: Number(scroll.dataset.scrollGames) * (card.offsetWidth + gap) });
+    return;
+  }
   const slide = event.target.closest?.("[data-slide-to]");
   if (slide) {
     const group = slide.closest(".cs-hero-preview");
