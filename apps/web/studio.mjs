@@ -115,7 +115,10 @@ function assets(options, identity) {
   return `<h1>Studio assets & team</h1><p>Approved store artwork and studio ownership.</p><h2>Approved artwork registry</h2><div class="st-assets">${options?.assets?.length ? options.assets.map((asset) => `<figure><img src="${escape(asset.url)}" alt="Approved ${escape(asset.kind)}" loading="lazy" decoding="async"><figcaption>${escape(asset.kind)}</figcaption></figure>`).join("") : "<p>No approved assets yet. Choose artwork inside a game draft once approved assets are available.</p>"}</div><h2>Studio ownership & team</h2><dl class="st-account"><div><dt>Owner wallet</dt><dd>${escape(identity?.wallet || "[TBD]")}</dd></div><div><dt>Distribution consent</dt><dd>[TBD] · Backend verification required</dd></div><div><dt>Team invitations</dt><dd>Stage 2 · Not enabled</dd></div></dl>`;
 }
 function analytics() {
-  return `<h1>Analytics & payouts</h1><p>Metrics appear here once the corresponding services are activated. No estimated activity is shown.</p><dl class="st-account">${[
+  return `<h1>Analytics & payouts</h1><div class="st-revenue">
+    <section><h2>Revenue</h2><p>Paid checkout is planned after Season 0. Earnings data is not available yet.</p></section>
+    <section><h2>Payouts</h2><p>Settlement dates and balances are unavailable. No withdrawal is available here.</p></section>
+  </div><h2>Publishing terms</h2><dl class="st-account">${[
     ["AZCADE catalog downloads", "Stage 1 · [TBD]"],
     ["Listing & R2 hosting", "$0 upfront listing fee (0% platform fee for Season 0 Founding Developers)"],
     ["15% Standard tier", "85% Dev / 15% AZCADE (self-serve R2 hosting, catalog listing, Seed Vault checkout)"],
