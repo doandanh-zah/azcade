@@ -6,9 +6,10 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import GameScreen from '@/app/game'
 import Search from '@/app/search'
 import { setAuthToken } from '@/features/data/auth-token'
-import { createApiClient, DEFAULT_API_BASE, setClient } from '@/features/data/client'
+import { createApiClient, DEFAULT_API_BASE, getClient, setClient } from '@/features/data/client'
+import type { Player } from '@/features/data/types'
 import { INSTALLED_GAMES_QUERY_KEY } from './use-apk-install'
-import { getApkInstaller, type DiscoveredAzcadeGame } from './apk-installer'
+import { ApkInstallerError, getApkInstaller, type DiscoveredAzcadeGame } from './apk-installer'
 
 const params = vi.hoisted(() => ({ slug: undefined as string | undefined }))
 // Runs focus effects on mount. blurScreen() runs their cleanups while the screen stays mounted.
@@ -226,20 +227,71 @@ it.each(sources)('%s keeps an install error as an alert and out of the Open anno
   expect(AccessibilityInfo.announceForAccessibility).not.toHaveBeenCalled()
 })
 
-it.each(['shown', 'pending'])('replaces a %s Open failure when a Search row installs instead', async (state) => {
-  const { screen, cache, open } = await renderScreen('Search')
+const installCases = sources.flatMap((source) =>
+  (['shown', 'pending'] as const).map((state) => [source, state] as const),
+)
+
+/** Changes what the phone reports as installed, which switches the same button between Open and Install. */
+async function setInstalled(cache: QueryClient, games: DiscoveredAzcadeGame[]) {
+  vi.mocked(getApkInstaller().queryAzcadeGames).mockResolvedValue(games)
+  await act(() => cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }))
+}
+
+it.each(installCases)('%s replaces a %s Open failure when it installs instead', async (source, state) => {
+  const { screen, cache, open } = await renderScreen(source)
   await open()
   if (state === 'shown') {
     await settle(0, false)
     expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
   }
-  // The game was removed from the phone, so the same row now offers Install.
-  vi.mocked(getApkInstaller().queryAzcadeGames).mockResolvedValue([])
-  await act(() => cache.invalidateQueries({ queryKey: INSTALLED_GAMES_QUERY_KEY }))
+  await setInstalled(cache, [])
   setAuthToken('session')
-  await fireEvent.press(await screen.findByRole('button', { name: 'Install First game' }))
+  const name = source === 'Detail' ? 'Install' : 'Install First game'
+  await fireEvent.press(await screen.findByRole('button', { name }))
   if (state === 'pending') await settle(0, false)
-  expect(await screen.findByText(INSTALL_ERROR)).toBeTruthy()
+  const message = await screen.findByText(INSTALL_ERROR)
+  expect(message.props.accessibilityRole).toBe('alert')
   expect(screen.queryByText(OPEN_ERROR)).toBeNull()
-  expect(announcements()).toBe(state === 'shown' ? 1 : 0)
+  expect(AccessibilityInfo.announceForAccessibility).toHaveBeenCalledTimes(state === 'shown' ? 1 : 0)
+})
+
+it('replaces an Open failure when Detail retries a failed install', async () => {
+  const { screen, cache, open } = await renderScreen('Detail')
+  await setInstalled(cache, [])
+  setAuthToken('session')
+  await fireEvent.press(await screen.findByRole('button', { name: 'Install' }))
+  await screen.findByText(INSTALL_ERROR)
+  await setInstalled(cache, installed)
+  await screen.findByRole('button', { name: 'Open game' })
+  await open()
+  await settle(0, false)
+  expect(screen.getByText(OPEN_ERROR)).toBeTruthy()
+  await setInstalled(cache, [])
+  // The information section has its own "Try again".
+  const actions = within(screen.getByTestId('game-action-region'))
+  await fireEvent.press(await actions.findByRole('button', { name: 'Try again' }))
+  expect((await screen.findByText(INSTALL_ERROR)).props.accessibilityRole).toBe('alert')
+  expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+  expect(announcements()).toBe(1)
+})
+
+it.each(sources)('%s keeps a pending Open stale when install continues after the permission sheet', async (source) => {
+  const { screen, cache, open } = await renderScreen(source)
+  await open()
+  await setInstalled(cache, [])
+  setAuthToken('session')
+  vi.spyOn(getClient(), 'getPlayer').mockResolvedValue({} as Player)
+  const download = vi
+    .spyOn(getApkInstaller(), 'downloadAndInstall')
+    .mockRejectedValueOnce(new ApkInstallerError('INSTALL_PERMISSION_REQUIRED', 'Permission required.'))
+    .mockRejectedValueOnce(new Error('Unavailable'))
+  const name = source === 'Detail' ? 'Install' : 'Install First game'
+  await fireEvent.press(await screen.findByRole('button', { name }))
+  const proceed = await screen.findByRole('button', { name: 'I enabled it, continue' })
+  await settle(0, false)
+  await fireEvent.press(proceed)
+  expect(await screen.findByText(INSTALL_ERROR)).toBeTruthy()
+  expect(download).toHaveBeenCalledTimes(2)
+  expect(screen.queryByText(OPEN_ERROR)).toBeNull()
+  expect(announcements()).toBe(0)
 })

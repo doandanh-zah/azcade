@@ -144,11 +144,13 @@ export function GameDetail({
     if (installBlocked && stage === 'permissionRequired') dismissPermissionGuide()
     if (installBlocked && needsSignIn) dismissSignIn()
   }, [installBlocked, stage, needsSignIn, dismissPermissionGuide, dismissSignIn])
+  const { launchError, launch, clearLaunchError } = useOpenGame()
   const install = () => {
-    if (!blocked.current) void installer.install()
+    if (blocked.current) return
+    clearLaunchError()
+    void installer.install()
   }
   const { width } = useWindowDimensions()
-  const { launchError, launch } = useOpenGame()
   const [shareFailed, setShareFailed] = useState(false)
   // Only live public catalog routes use the built-in APK install flow.
   const catalogApk = !presentation && game.price.kind === 'free'
