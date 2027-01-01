@@ -910,6 +910,7 @@ function render() {
     } else
       body = renderStudio({
         view: studioView,
+        filter: new URLSearchParams(location.search).get("filter"),
         rows: realAuth ? drafts.ownedRows() : [],
         busy: Boolean(snapshot.busy),
         message: snapshot.message || authMessage,
