@@ -9,6 +9,7 @@ import { discoverySections } from '@/features/store/discovery-presentation'
 import { getClient } from '@/features/data/client'
 import { isClientError } from '@/features/data/client-error'
 import { profileInitial } from '@/features/store/catalog'
+import { STAGE1_CATEGORY_LABELS } from '@/features/store/stage1-adapter'
 import { openGame } from '@/features/library/shared'
 import { getApkInstaller } from '@/features/install/apk-installer'
 import { useInstalledCards } from '@/features/store/installed-artwork'
@@ -55,7 +56,10 @@ export default function Home() {
               ? { label: 'Install', run: openGame(featured) }
               : undefined,
           // Wait for device discovery so an installed game never flashes the install caption.
-          detail: !signedIn && installed.data ? 'Wallet required to install' : undefined,
+          detail:
+            !signedIn && installed.data
+              ? [STAGE1_CATEGORY_LABELS[featured.category], 'Wallet required to install'].filter(Boolean).join(' · ')
+              : undefined,
         },
         weekendPicks: sections.weekendPicks,
         story:

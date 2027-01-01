@@ -196,15 +196,15 @@ async function renderHomeWithSession() {
 
 it('shows the wallet install caption to guests only and claims no orientation or one-handed play', async () => {
   const screen = await renderHomeWithSession()
-  expect(await screen.findByText('Wallet required to install')).toBeTruthy()
+  expect(await screen.findByText('Action · Wallet required to install')).toBeTruthy()
   expect(screen.queryByText(/Portrait|Landscape|One-handed/)).toBeNull()
 
   await fireEvent.press(screen.getByText('TEST SIGN IN'))
-  expect(screen.queryByText('Wallet required to install')).toBeNull()
+  expect(screen.queryByText(/Wallet required to install/)).toBeNull()
   expect(screen.getByText('Action')).toBeTruthy()
 
   await fireEvent.press(screen.getByText('TEST SIGN OUT'))
-  expect(await screen.findByText('Wallet required to install')).toBeTruthy()
+  expect(await screen.findByText('Action · Wallet required to install')).toBeTruthy()
 })
 
 it('holds the wallet install caption until device discovery resolves and omits it for an installed game', async () => {
@@ -215,15 +215,45 @@ it('holds the wallet install caption until device discovery resolves and omits i
   try {
     const screen = await renderHomeWithSession()
     expect(await screen.findByText('Comet Courier')).toBeTruthy()
-    expect(screen.queryByText('Wallet required to install')).toBeNull()
+    expect(screen.queryByText(/Wallet required to install/)).toBeNull()
     await act(async () => {
       resolve([{ gameId: 'comet-courier', packageName: 'com.azcade.cometcourier', source: 'packageInstaller' }])
     })
     expect(await screen.findByRole('button', { name: 'Open' })).toBeTruthy()
-    expect(screen.queryByText('Wallet required to install')).toBeNull()
+    expect(screen.queryByText(/Wallet required to install/)).toBeNull()
   } finally {
     read.mockRestore()
   }
+})
+
+it('keeps only the category for guests when device discovery fails', async () => {
+  const read = vi.spyOn(getApkInstaller(), 'queryAzcadeGames').mockRejectedValue(new Error('Discovery failed'))
+  try {
+    const screen = await renderHomeWithSession()
+    expect(await screen.findByText('Action')).toBeTruthy()
+    await vi.waitFor(() => expect(read.mock.settledResults[0]?.type).toBe('rejected'))
+    await act(async () => undefined)
+    expect(screen.getByText('Action')).toBeTruthy()
+    expect(screen.queryByText(/Wallet required to install/)).toBeNull()
+    expect(screen.getByRole('button', { name: 'Install' })).toBeTruthy()
+  } finally {
+    read.mockRestore()
+  }
+})
+
+it('shows the wallet install caption alone when the game has no known category', async () => {
+  const client = createApiClient({
+    apiBaseUrl: DEFAULT_API_BASE,
+    fetch: async () => new Response(JSON.stringify([makeCatalogGame()]), { status: 200 }),
+  })
+  const [game] = await client.getGames()
+  setClient({ ...client, getGames: async () => [{ ...game, category: 'unlisted' as typeof game.category }] })
+  const screen = await render(
+    <QueryClientProvider client={new QueryClient()}>
+      <Home />
+    </QueryClientProvider>,
+  )
+  expect(await screen.findByText('Wallet required to install')).toBeTruthy()
 })
 
 it('renders editorial and Watch controls only when the Lobby receives those slots', async () => {
