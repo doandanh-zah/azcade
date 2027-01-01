@@ -913,13 +913,17 @@ body:has(.cs-public),.cs-public {
 .cs-detail h2 {font:700 var(--web-dimension-n20)/1.3 var(--web-type-ui);margin-bottom:var(--web-dimension-n12)}
 .cs-listing h1 {font-size:clamp(var(--web-dimension-n28),3.4vw,var(--web-dimension-n64));line-height:1.12;overflow-wrap:anywhere}
 .cs-listing article {overflow-wrap:anywhere}
-.cs-gallery>img {display:block;width:100%;border-radius:var(--web-dimension-n16);aspect-ratio:2/1;object-fit:cover}
-.cs-gallery[data-view]:not([data-view=center]):not([data-view=full])>img {object-fit:none}
-.cs-gallery[data-view=left]>img {object-position:left}
-.cs-gallery[data-view=right]>img {object-position:right}
-.cs-gallery[data-view=top]>img {object-position:top}
-.cs-gallery[data-view=bottom]>img {object-position:bottom}
-.cs-gallery[data-view=full]>img {aspect-ratio:auto}
+ .cs-frame {
+  overflow:hidden;
+  border-radius:var(--web-dimension-n16);
+}
+.cs-frame img { display:block; width:100%; aspect-ratio:2/1; object-fit:cover; }
+.cs-gallery[data-view]:not([data-view=center]):not([data-view=full]) .cs-frame img { transform:scale(1.8); }
+.cs-gallery[data-view=left] .cs-frame img { transform-origin:left; }
+.cs-gallery[data-view=right] .cs-frame img { transform-origin:right; }
+.cs-gallery[data-view=top] .cs-frame img { transform-origin:top; }
+.cs-gallery[data-view=bottom] .cs-frame img { transform-origin:bottom; }
+.cs-gallery[data-view=full] .cs-frame img { aspect-ratio:auto; }
 .cs-thumbs {display:grid;grid-template-columns:repeat(6,1fr);gap:var(--web-dimension-n8);margin-block:var(--web-dimension-n8) var(--web-dimension-n24)}
 .cs-thumbs button {padding:0;cursor:pointer;overflow:hidden;border-radius:var(--web-dimension-n8);border:thin solid transparent}
 .cs-thumbs button[aria-pressed=true] {border-color:var(--web-color-text-primary)}
