@@ -196,7 +196,8 @@ function ensureAdminModules() {
           admin = adminClientMod.createAdminController({
             client: adminClient,
             changed: () => {
-              if (!admin.snapshot().signedIn) clearAdminToken();
+              const { signedIn, loading } = admin.snapshot();
+              if (!signedIn && !loading) clearAdminToken();
               scheduleRender();
             },
           });
@@ -403,7 +404,7 @@ async function maybeRestorePrivyOAuthRedirect() {
       authMessage = "Privy session was rejected. Sign in again.";
     } else {
       authMessage = "Signed in with Privy.";
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch (error) {
     identity = null;
@@ -447,7 +448,7 @@ async function authenticatePrivyToken(rawToken) {
       authMessage = "Privy token was rejected. Sign in again.";
     } else {
       authMessage = "Signed in with Privy token.";
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch {
     identity = null;
@@ -474,7 +475,7 @@ async function authenticate(action) {
     expiresAt = null;
     drafts.clear();
   }
-  setUrl("/dashboard", { replace: true });
+  if (action === "logout" || currentPathname() !== "/new") setUrl("/dashboard", { replace: true });
   render();
   try {
     if (action === "logout") {
@@ -492,7 +493,7 @@ async function authenticate(action) {
       expiresAt = result.expiresAt;
       authMessage = "Signed in.";
       await drafts.list();
-      setUrl("/studio", { replace: true });
+      setUrl(currentPathname() === "/new" ? "/new" : "/studio", { replace: true });
     }
   } catch (error) {
     identity = null;
@@ -765,6 +766,7 @@ function adminRoute(routePath) {
   const clean = String(routePath || "")
     .replace(/^#/, "")
     .split("?")[0];
+  if (clean === "/admin/sign-in") return "login";
   if (clean === "/admin" || clean === "/admin/") return "login";
   if (clean.startsWith("/admin/")) return clean.slice("/admin/".length);
   return null;
@@ -793,6 +795,11 @@ function render() {
   const routePath = currentRoutePath();
   const pathname = currentPathname();
   const adminPage = adminRoute(pathname);
+  if (pathname === "/pages" || pathname === "/editor" || pathname.startsWith("/editor/") || pathname.startsWith("/studio/")) {
+    document.title = "Page not found · AZCADE";
+    commitHtml('<main id="main" tabindex="-1"><h1>Page not found</h1><a href="/dashboard">Open Studio</a></main>');
+    return;
+  }
   const publicPage = adminPage === null ? publicRoute(routePath) : null;
   document.body.classList.toggle("cs-page", Boolean(publicPage));
   document.body.classList.toggle("pilot-page", false);
@@ -810,6 +817,7 @@ function render() {
       adminMods.adminConsole.renderAdminConsole(
         adminPage,
         admin ? admin.snapshot() : null,
+        new URLSearchParams(location.search).get("filter"),
       ),
     );
     return;
@@ -817,9 +825,9 @@ function render() {
 
   if (publicPage) {
     let options = {};
-    if (publicPage.page === "catalog" && realAuth) {
+    if (["home", "catalog", "listing"].includes(publicPage.page) && realAuth) {
       loadLivePublicCatalog(publicPage.section, publicPage.text || "");
-      options = { liveCatalog: publicCatalogState };
+      options = { liveCatalog: publicCatalogState, slug: publicPage.slug };
     }
     commitHtml(renderPublic(publicPage.page, publicPage.section, options));
     document.title = `${publicPage.page === "home" ? "AZCADE" : publicPage.page} · AZCADE`;
@@ -1109,7 +1117,7 @@ app.addEventListener("submit", async (event) => {
     announce(
       ok
         ? "Pricing preferences saved locally for this browser tab."
-        : "Invalid Solana wallet address. Must be 32-44 Base58 characters.",
+        : drafts.snapshot().pricing?.storageError || "Invalid Solana wallet address. Must be 32-44 Base58 characters.",
     );
     return;
   }
@@ -1189,6 +1197,17 @@ app.addEventListener("input", (event) => {
 });
 
 app.addEventListener("click", async (event) => {
+  const slide = event.target.closest?.("[data-slide-to]");
+  if (slide) {
+    const group = slide.closest(".cs-hero-preview");
+    group.querySelectorAll("[data-slide]").forEach(item => {
+      item.hidden = item.dataset.slide !== slide.dataset.slideTo;
+    });
+    group.querySelectorAll("[data-slide-to]").forEach(item => {
+      item.setAttribute("aria-pressed", String(item === slide));
+    });
+    return;
+  }
   const anchor = event.target.closest?.("a[href]");
   if (anchor && typeof anchor.getAttribute === "function") {
     const rawHref = anchor.getAttribute("href") || "";
@@ -1268,7 +1287,7 @@ app.addEventListener("click", async (event) => {
   const catalogRetry = event.target.closest("[data-catalog-retry]");
   if (catalogRetry && realAuth) {
     const route = publicRoute(currentRoutePath());
-    if (route?.page === "catalog") {
+    if (["home","catalog","listing"].includes(route?.page)) {
       loadLivePublicCatalog(route.section, route.text || "", { force: true });
       render();
     }
@@ -1347,6 +1366,19 @@ app.addEventListener("click", async (event) => {
         await drafts.action(workspace.dataset.workspaceAction);
         if (current()) syncWorkspaceDestination();
       });
+      const field = workspace.dataset.fix;
+      if (field) {
+        const target = field === "apk" ? "[data-apk-file]"
+          : ["icon", "keyArt", "screenshots"].includes(field)
+            ? `[data-art-group="${field === "screenshots" ? "screenshot" : field}"]`
+          : `[data-workspace-form="metadata"] [name="${field}"]`;
+        const control = app.querySelector(target) || app.querySelector(".gw-main");
+        if (control) {
+          if (!control.matches("input, textarea, select, button")) control.tabIndex = -1;
+          control.focus({ preventScroll: true });
+          control.scrollIntoView({ block: "center" });
+        }
+      }
       return;
     }
   }
@@ -1387,7 +1419,7 @@ app.addEventListener("click", async (event) => {
   }
   if (action === "signin") {
     state = { ...state, signedIn: true, preview: "normal" };
-    if (parseRoute(currentRoutePath(), publicationExamples).page !== "submission")
+    if (currentPathname() !== "/new" && parseRoute(currentRoutePath(), publicationExamples).page !== "submission")
       setUrl("/dashboard", { replace: true });
     render();
     announce("Signed in to MOCK dashboard. No wallet was connected.");

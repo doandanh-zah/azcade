@@ -74,9 +74,9 @@ export function studioLogin({
   const privyNote = interactive
     ? ""
     : `<p class="st-secondary st-privy-note">Official Privy sign-in is active on canonical portal origins. Preview mode stays read-only MOCK.</p>`;
-  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head"><h2>Continue with Privy</h2><p>Email, Google, GitHub, or X (App ID: <code>${PRIVY_APP_ID}</code>).</p></div>${privyButton}${privyNote}${manualTokenFallback}</div>`;
-  const walletSecondary = `<div class="st-divider" role="separator"><span>Or continue with Solana wallet</span></div><div class="st-wallet-secondary"><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy, "")}</div>`;
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="/assets/brand/azcade-logo.webp" alt="" width="32" height="32" decoding="async"><span>AZCADE</span></div><h1>Login to AZCADE</h1>${privyPrimary}${walletSecondary}<p class="st-secondary">Sessions persist in this browser tab across reloads and clear on Sign out, expiry, or 401.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
+  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head" data-app-id="${PRIVY_APP_ID}"><h2>Continue with Privy</h2><p>Email, Google, GitHub, or X.</p></div>${privyButton}${privyNote}${manualTokenFallback}</div>`;
+  const walletSecondary = `<div class="st-divider" role="separator"><span>Or continue with Solana wallet</span></div><div class="st-wallet-secondary">${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy, "")}</div>`;
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="/assets/brand/azcade-logo.webp" alt="" width="32" height="32" decoding="async"><span>AZCADE</span></div><h1>Sign in to Studio</h1>${privyPrimary}${walletSecondary}<p role="status">${escape(message)}</p></section></main>`;
 }
 export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
   const normalized = name.normalize("NFC").trim();

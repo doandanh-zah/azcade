@@ -706,3 +706,44 @@ body.cs-page,.cs-public {
     min-width:0;
   }
 }
+
+/* Round 3 preview, scoped to the storefront and authenticated workspaces. */
+body:has(.cs-home, .st-light, .ac-console) {
+  color-scheme: dark;
+  --web-color-background: var(--color-mobileLean-background);
+  --web-color-surface: var(--color-mobileLean-panel);
+  --web-color-border: var(--color-mobileLean-border);
+  --web-color-controlBorder: var(--color-mobileLean-muted);
+  --web-color-text-primary: var(--color-mobileLean-text);
+  --web-color-text-secondary: var(--color-mobileLean-muted);
+  --web-color-text-muted: var(--web-color-onDarkMuted);
+  --web-color-action-primary: var(--color-mobileLobby-core-accent);
+  color: var(--web-color-text-primary);
+  background: var(--web-color-surface);
+}
+.cs-public-home { --web-color-surface: color-mix(in srgb, var(--color-mobileLean-background) 65%, var(--color-mobileLean-selection)); }
+.cs-public-home .cs-content { max-width: none; padding-inline:5%; }
+.cs-public-home :is(.cs-primary, .cs-secondary), .st-login .st-button {
+  min-height: var(--web-dimension-n44);
+  border-radius: var(--web-dimension-n24);
+}
+.cs-home .cs-hero-preview { color:var(--web-color-text-primary); overflow:hidden; }
+.cs-hero-preview figure { margin:0; }
+.cs-hero-preview figcaption { padding-top:var(--web-dimension-n12); }
+.cs-hero-preview figure .cs-game-art { width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; }
+.cs-pager { display:flex; align-items:center; justify-content:center; }
+.cs-pager button {
+  border:0; background:transparent; cursor:pointer;
+  width:var(--web-dimension-n44); height:var(--web-dimension-n44);
+}
+.cs-pager button::before {
+  content:""; display:block; margin:auto; width:75%;
+  height:var(--web-dimension-n4); border-radius:var(--web-dimension-n4);
+  background:var(--web-color-controlBorder);
+}
+.cs-pager button[aria-pressed=true]::before { background:var(--web-color-accent); }
+.cs-home .cs-qr-svg { background:var(--web-color-admin-text); color:var(--web-color-admin-header); }
+@media (min-width:761px) {
+  .cs-content.cs-home>.cs-hero { grid-template-columns:1fr 1fr; gap:4%; }
+  .cs-home .cs-hero h1 { font-size:clamp(var(--web-dimension-n32),3.5vw,var(--web-dimension-n64)); line-height:1.12; }
+}
