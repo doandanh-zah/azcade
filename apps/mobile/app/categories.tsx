@@ -23,6 +23,7 @@ export default function Categories() {
   const games = catalog.data ?? []
   const sections = discoverySections(curated.isError ? undefined : curated.data, games)
   const categories = catalogCategories(games)
+  const showsGames = !catalog.isError && games.length > 0
   const initial = profileInitial(useQueryClient())
   const retry = () => {
     void catalog.refetch()
@@ -30,7 +31,7 @@ export default function Categories() {
   }
 
   return (
-    <SafeAreaView style={browseStyles.page}>
+    <SafeAreaView edges={['top', 'left', 'right']} style={browseStyles.page}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[browseStyles.content, styles.content]}>
         <View style={styles.header}>
           <Text variant="display.md" color={browseTone.text} style={styles.grow} accessibilityRole="header">
@@ -63,13 +64,14 @@ export default function Categories() {
           <Status />
         ) : games.length ? (
           sections.collections.length ? (
-            sections.collections.map((collection) => (
-              <DiscoverCollection
-                key={collection.id}
-                title={collection.title}
-                subtitle={collection.summary ?? undefined}
-                games={collection.games}
-              />
+            sections.collections.map((collection, index) => (
+              <View key={collection.id} style={index > 0 && styles.sectionSplit}>
+                <DiscoverCollection
+                  title={collection.title}
+                  subtitle={collection.summary ?? undefined}
+                  games={collection.games}
+                />
+              </View>
             ))
           ) : (
             <DiscoverCollection games={games} />
@@ -87,7 +89,7 @@ export default function Categories() {
           </Pressable>
         )}
         {categories.length > 0 && (
-          <View style={browseStyles.section}>
+          <View style={[browseStyles.section, showsGames && styles.sectionSplit]}>
             <View style={styles.header}>
               <Text variant="display.md" accessibilityRole="header" color={browseTone.text} style={styles.grow}>
                 Browse by category
@@ -105,28 +107,30 @@ export default function Categories() {
           </View>
         )}
       </ScrollView>
-      <View accessibilityRole="tablist" style={styles.tabs}>
-        {tabs.map((tab) => {
-          const active = tab.route === '/categories'
-          return (
-            <Pressable
-              key={tab.route}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={styles.tab}
-              onPress={active ? undefined : () => router.replace(tab.route)}
-            >
-              {active && <View style={styles.indicator} />}
-              <View style={styles.tabGlyph}>
-                <BrowseGlyph name={tab.icon} />
-              </View>
-              <Text variant="mobileLobby.tab" color={active ? browseTone.text : browseTone.muted}>
-                {tab.label}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
+      <SafeAreaView edges={['bottom']} style={styles.navSurface}>
+        <View accessibilityRole="tablist" style={styles.tabs}>
+          {tabs.map((tab) => {
+            const active = tab.route === '/categories'
+            return (
+              <Pressable
+                key={tab.route}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                style={styles.tab}
+                onPress={active ? undefined : () => router.replace(tab.route)}
+              >
+                {active && <View style={styles.indicator} />}
+                <View style={styles.tabGlyph}>
+                  <BrowseGlyph name={tab.icon} />
+                </View>
+                <Text variant="mobileLobby.tab" color={active ? browseTone.text : browseTone.muted}>
+                  {tab.label}
+                </Text>
+              </Pressable>
+            )
+          })}
+        </View>
+      </SafeAreaView>
     </SafeAreaView>
   )
 }
@@ -150,7 +154,19 @@ const styles = StyleSheet.create({
       },
     ],
   },
-  tabs: { flexDirection: 'row', backgroundColor: browseTone.panel },
+  // With the content gap, this leaves spacing[7] above the line (Figma 3303:852).
+  sectionSplit: {
+    marginTop: spacing[4],
+    paddingTop: spacing[6],
+    borderTopWidth: metrics.borderWidth,
+    borderTopColor: colors.mobileLobby.line,
+  },
+  navSurface: {
+    backgroundColor: browseTone.panel,
+    borderTopWidth: metrics.borderWidth,
+    borderTopColor: colors.mobileLobby.line,
+  },
+  tabs: { flexDirection: 'row' },
   tab: {
     flex: 1,
     minHeight: spacing.mobileLobby.navHeight,
@@ -164,6 +180,8 @@ const styles = StyleSheet.create({
     top: spacing[0],
     width: spacing.mobileLobby.navIndicator,
     height: spacing.mobileLobby.navBar,
+    borderBottomLeftRadius: spacing.mobileLobby.navBar,
+    borderBottomRightRadius: spacing.mobileLobby.navBar,
     backgroundColor: browseTone.accent,
   },
 })
