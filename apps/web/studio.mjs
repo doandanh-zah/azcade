@@ -36,7 +36,7 @@ function sidebar(view) {
     ["account", "Account & session"],
   ];
   const navigation = `<nav aria-label="Studio management">${entries.map(([route, label]) => `<a href="/${route}"${view === route ? ' aria-current="page"' : ""}>${label}</a>`).join("")}</nav>`;
-  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><div class="st-desktop-nav">${navigation}</div><details class="st-mobile-nav"><summary>Studio menu</summary>${navigation}</details><div class="st-quota"><span>Pilot storage quota</span><p>[TBD] / 300 MiB</p><small>Usage reporting is not available yet.</small></div></aside>`;
+  return `<aside class="st-sidebar"><strong>Builder Studio</strong><p>Owner · solana:devnet</p><div class="st-desktop-nav">${navigation}</div><details class="st-mobile-nav"><summary>Studio menu</summary>${navigation}</details><div class="st-quota"><a href="/guide">Publishing guide</a><p><a href="/">← View the store</a></p></div></aside>`;
 }
 function rowMarkup(row) {
   const id = escape(row.game.id);
@@ -73,10 +73,10 @@ export function studioLogin({
     : "";
   const privyNote = interactive
     ? ""
-    : `<p class="st-secondary st-privy-note">Official Privy sign-in is active on canonical portal origins. Preview mode stays read-only MOCK.</p>`;
-  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head"><h2>Continue with Privy</h2><p>Email, Google, GitHub, or X (App ID: <code>${PRIVY_APP_ID}</code>).</p></div>${privyButton}${privyNote}${manualTokenFallback}</div>`;
-  const walletSecondary = `<div class="st-divider" role="separator"><span>Or continue with Solana wallet</span></div><div class="st-wallet-secondary"><p>Use your team Phantom wallet on solana:devnet. Offchain signature only, no fees or SGT required.</p>${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy, "")}</div>`;
-  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="/assets/brand/azcade-logo.webp" alt="" width="32" height="32" decoding="async"><span>AZCADE</span></div><h1>Login to AZCADE</h1>${privyPrimary}${walletSecondary}<p class="st-secondary">Sessions persist in this browser tab across reloads and clear on Sign out, expiry, or 401.</p><p role="status">${escape(message)}</p>${link("admin", "Admin Operations Login →")}</section></main>`;
+    : `<p class="st-secondary st-privy-note">MOCK preview · Privy is available on the official portal.</p>`;
+  const privyPrimary = `<div class="st-privy-primary"><div class="st-privy-head" data-app-id="${PRIVY_APP_ID}"><p>Email, Google, GitHub, or X.</p></div>${privyButton}${privyNote}${manualTokenFallback}</div>`;
+  const walletSecondary = `<div class="st-divider" role="separator"><span>Or continue with Solana wallet</span></div><div class="st-wallet-secondary">${button("signin", busy ? "Waiting for wallet..." : "Continue with Phantom", busy, "")}</div>`;
+  return `<main id="main" tabindex="-1" class="st-login st-light"><section><div class="st-login-brand"><img class="st-brand-logo st-login-logo" src="/assets/brand/azcade-logo.webp" alt="" width="32" height="32" decoding="async"><span>AZCADE</span></div><h1>Sign in to Studio</h1>${privyPrimary}${walletSecondary}<p role="status">${escape(message)}</p></section></main>`;
 }
 export function studioCreate({ name = "", busy = false, notice = "" } = {}) {
   const normalized = name.normalize("NFC").trim();
@@ -154,6 +154,7 @@ function states() {
 }
 export function renderStudio({
   view = "dashboard",
+  filter = "",
   rows = [],
   busy = false,
   message = "",
@@ -170,15 +171,38 @@ export function renderStudio({
   else if (view === "loading") content = skeleton();
   else {
     const loaded = rows.filter((row) => row.state === "loaded");
-    const live = loaded.filter(
+    const published = loaded.filter(
       (row) =>
         row.game.publishedRevisionId === row.published?.id &&
         row.published?.publication?.state === "live",
-    ).length;
+    );
+    const inState = (state) => loaded.filter(row => row.revision?.review?.state === state);
+    const changes = inState("changesRequested");
+    const tabs = [
+      ["", "All", rows], ["live", "Live", published],
+      ["inReview", "In review", inState("inReview")], ["draft", "Draft", inState("draft")],
+      ["changes", "Changes requested", changes],
+    ];
+    const [key, , visible] = tabs.find(([id]) => id === filter) || tabs[0];
     content = `<div class="st-title"><div><h1>${view === "studio" ? "Studio overview" : "My games"}</h1><p>Your privately owned games and revisions.</p></div><button class="st-button st-primary" data-workspace-action="new">Create game</button></div>`;
     if (view === "studio")
-      content += `<dl class="st-metrics"><div><dt>Total games</dt><dd>${rows.length}</dd></div><div><dt>Live on AZCADE</dt><dd>${busy ? "[TBD]" : live}</dd></div><div><dt>Storage used</dt><dd>[TBD]</dd></div></dl>`;
-    content += games(rows, busy);
+      content += `<dl class="st-metrics"><div><dt>Total games</dt><dd>${rows.length}</dd></div><div><dt>Live on AZCADE</dt><dd>${busy ? "..." : published.length}</dd></div><div><dt>In review</dt><dd>${busy ? "..." : inState("inReview").length}</dd></div></dl>`;
+    if (view === "studio" && changes.length) {
+      const row = changes[0];
+      content += `<section class="st-attention">
+        <div><strong>${escape(row.revision.metadata?.name || row.game.slug)}</strong>
+        <p>Changes requested</p></div>
+        <button class="st-button st-primary" data-owned-game="${escape(row.game.id)}">Review feedback</button>
+      </section>`;
+    }
+    if (rows.length) {
+      content += `<nav class="st-filters" aria-label="Filter games">
+        ${tabs.map(([id, label, group]) => `<a href="/${view === "studio" ? "studio" : "dashboard"}${id ? "?filter=" + id : ""}"${id === key ? ' aria-current="page"' : ""}>${label} <span>${group.length}</span></a>`).join("")}
+      </nav>`;
+    }
+    content += key && !visible.length && !busy
+      ? '<p role="status">No games match this filter.</p>'
+      : games(visible, busy);
   }
   return `<div class="st-light st-workspace">${sidebar(view)}<main id="main" tabindex="-1" class="st-main">${message ? `<p role="status">${escape(message)}</p>` : ""}${content}</main></div>`;
 }

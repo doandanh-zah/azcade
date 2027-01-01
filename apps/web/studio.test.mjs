@@ -90,3 +90,19 @@ test("analytics and consent do not manufacture measurements or verification", ()
   );
   assert.doesNotMatch(renderStudio({ view: "assets" }), />Verified</);
 });
+
+test("Studio filters use the current revision separately from published status", () => {
+  const rows = ["inReview", "draft"].map((state, index) => ({
+    state: "loaded",
+    game: { id: String(index), slug: state, publishedRevisionId: index ? "prev" : null },
+    published: index ? { id: "prev", publication: { state: "live" } } : null,
+    revision: { metadata: { name: "Game " + index }, review: { state } },
+  }));
+  for (const filter of ["live", "draft"]) {
+    const html = renderStudio({ filter, rows });
+    assert.match(html, /Game 1/);
+    assert.doesNotMatch(html, /Game 0/);
+  }
+  assert.match(renderStudio({ filter:"invalid", rows }), /Game 0.*Game 1/s);
+  assert.match(renderStudio({ filter:"changes", rows }), /No games match/);
+});

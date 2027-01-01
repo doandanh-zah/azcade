@@ -336,17 +336,34 @@ function liveLogin(live) {
   const busy = Boolean(live.loading || live.busyKey);
   return `<div class="ac-login"><p>ADMIN OPERATIONS</p><h1>Sign in as Reviewer or Publisher</h1><p>Enter an explicit server-provisioned admin bearer token. Admin sessions stay isolated in this tab and never read from Builder Studio sessions.</p>${liveFeedback(live)}<form class="ac-live-form" data-admin-form="signin"><label>Admin bearer token<input type="password" name="token" autocomplete="off" spellcheck="false" required placeholder="Paste admin bearer token"${busy ? " disabled" : ""}></label><button type="submit" class="ac-btn-primary"${busy ? " disabled" : ""}>${busy ? "Signing in..." : "Sign in with Admin token"}</button></form><a href="/dashboard">Return to Builder Studio</a>${link("control", "Explore read-only MOCK console")}</div>`;
 }
+function queueView(live, filter) {
+  const published = filter === "published";
+  const filtered = published || filter === "unpublished";
+  return {
+    ...live,
+    items: filtered ? live.items.filter(item => Boolean(item.isPublished) === published) : live.items,
+    query: filtered ? "?filter=" + filter : "",
+    filtered,
+  };
+}
+
 function liveQueue(live) {
   if (!live.signedIn) {
     return `${liveFeedback(live)}<div class="ac-confirm"><h2>Admin sign-in required</h2><p>Sign in with an explicit admin bearer token to load the live review queue.</p>${link("login", "Go to Admin Login")}</div>`;
   }
   const busy = Boolean(live.loading || live.busyKey);
-  const toolbar = `<div class="ac-heading"><p>Live review queue from M1-BE-05. Approve, Reject, or Unpublish games directly.</p><div class="ac-actions"><button type="button" data-admin-action="refresh"${busy ? " disabled" : ""}>${live.loading ? "Refreshing..." : "Reload queue"}</button><button type="button" data-admin-action="signout">Sign out</button></div></div>`;
+  const toolbar = `<div class="ac-heading"><p>Inspect each revision before making a publishing decision.</p><div class="ac-actions"><button type="button" data-admin-action="refresh"${busy ? " disabled" : ""}>${live.loading ? "Refreshing..." : "Reload queue"}</button><button type="button" data-admin-action="signout">Sign out</button></div></div>`;
+  const filters = `<nav class="ac-actions" aria-label="Publication filter">
+    ${[["", "All"], ["published", "Published"], ["unpublished", "Unpublished"]].map(([key, label]) => {
+      const query = key ? "?filter=" + key : "";
+      return `<a href="/admin/queue${query}"${live.query === query ? ' aria-current="page"' : ""}>${label}</a>`;
+    }).join("")}
+  </nav>`;
   let body = "";
   if (live.loading && live.items.length === 0) {
     body = `<div class="ac-section" role="status"><p>Loading review queue...</p></div>`;
   } else if (!live.loading && live.items.length === 0) {
-    body = `<div class="ac-section"><p>${live.error ? "Queue could not be loaded." : "No games in the review queue."}</p></div>`;
+    body = `<div class="ac-section"><p>${live.error ? "Queue could not be loaded." : live.filtered ? "No games match this filter." : "No games in the review queue."}</p></div>`;
   } else {
     body = live.items
       .map((item) => {
@@ -364,8 +381,9 @@ function liveQueue(live) {
               <h2>${escape(title)}</h2>
               <p>${escape(item.slug || "")} · v${escape(item.version)} · ${escape(item.reviewState)} · ${item.isPublished ? "Published" : "Not published"}</p>
             </div>
-            ${link(inspectPath, "Inspect revision")}
+            ${link(inspectPath + live.query, "Inspect revision")}
           </div>
+          <details><summary>Build details and actions</summary>
           ${properties([
             ["Game ID", item.gameId],
             ["Revision ID", item.revisionId],
@@ -374,11 +392,12 @@ function liveQueue(live) {
             ...(item.latestReason ? [["Latest reason", item.latestReason]] : []),
           ])}
           ${liveActions(item, live)}
+          </details>
         </article>`;
       })
       .join("");
   }
-  return `${toolbar}${liveFeedback(live)}${body}`;
+  return `${toolbar}${filters}${liveFeedback(live)}${body}`;
 }
 function liveInspect(live, gameId, revisionId) {
   if (!live.signedIn) {
@@ -390,11 +409,17 @@ function liveInspect(live, gameId, revisionId) {
   if (!item) {
     return `${liveFeedback(live)}<div class="ac-confirm"><h2>Revision not found in loaded queue</h2><p>Reload the review queue to inspect active revisions.</p>${link("queue", "Back to review queue")}</div>`;
   }
+  const index = live.items.indexOf(item);
+  const adjacent = (offset, label) => {
+    const row = live.items[index + offset];
+    if (!row) return "";
+    return link(`inspect/${encodeURIComponent(row.gameId)}/${encodeURIComponent(row.revisionId)}${live.query}`, label);
+  };
   const title =
     typeof item.metadata?.name === "string" && item.metadata.name.trim()
       ? item.metadata.name.trim()
       : item.slug || item.gameId;
-  return `<div class="ac-heading"><p>Live revision inspection for <strong>${escape(title)}</strong>.</p>${link("queue", "Back to review queue")}</div>${liveFeedback(live)}<div class="ac-inspection"><div>${section(
+  return `<div class="ac-heading"><p>Live revision inspection for <strong>${escape(title)}</strong>.</p>${link("queue" + live.query, "Back to review queue")}${adjacent(-1, "Previous")}${adjacent(1, "Next")}</div>${liveFeedback(live)}<div class="ac-inspection"><div>${section(
     "1. Revision metadata",
     properties([
       ["Title", title],
@@ -441,8 +466,13 @@ function liveControl(live) {
     )
     .join("")}</div>`;
 }
-export function renderAdminConsole(page = "login", live = null) {
+export function renderAdminConsole(page = "login", live = null, filter = "") {
   const liveEnabled = Boolean(live && live.enabled);
+  if (liveEnabled) {
+    if (!["login", "denied", "queue", "control"].includes(page) && !/^inspect\/[^/]+\/[^/]+$/.test(page)) page = "denied";
+    if (!live.signedIn && !["login", "denied", "queue"].includes(page)) page = "login";
+    live = queueView(live, filter);
+  }
   const parts = page.split("/");
   const [requested, gameKey, revisionKey] = parts;
   const liveInspectRoute =
@@ -458,7 +488,7 @@ export function renderAdminConsole(page = "login", live = null) {
     (parts.length === 2 && ((requested === "inspect" && gameKey === "tide") || (["publications", "withdraw"].includes(requested) && Object.hasOwn(publicationContexts, gameKey))));
   const current =
     Object.hasOwn(adminPages, requested) && validContext ? requested : "denied";
-  const sidebar = [
+  const sidebar = liveEnabled ? [["control", "Control center"], ["queue", "Review queue"]] : [
     ["control", "Control center"],
     ["queue", "Review queue"],
     ["publications", "Publication ops"],

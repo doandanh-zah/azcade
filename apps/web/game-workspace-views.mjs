@@ -61,17 +61,31 @@ export function canSubmitR2(revision, game, options) {
   const m = revision?.metadata;
   if (!m || !hasConfirmedR2(revision.r2Artifact) || revision.submittedAt !== null ||
       revision.review?.state !== "draft" || game?.draftRevisionId !== revision.id) return false;
+  return revisionIssues(revision, options).length === 0;
+}
+
+export function revisionIssues(revision, options) {
+  const m = revision.metadata;
   const text = value => typeof value === "string" ? value.trim() : "";
   const approved = (image, kind) => image?.kind === "url" && options?.assets?.some(
     asset => asset.kind === kind && asset.url === image.url);
-  return Boolean(text(m.name) && [...text(m.name)].length <= 80 && text(m.description) &&
-    [...text(m.description)].length <= 4000 &&
-    (m.maker === null || (text(m.maker) && [...text(m.maker)].length <= 80)) &&
-    options?.categories?.some(c => c.id === m.category) && options?.themeKeys?.includes(m.themeKey) &&
-    approved(m.icon, "icon") && approved(m.keyArt, "keyArt") &&
-    Array.isArray(m.screenshots) && m.screenshots.length >= 1 && m.screenshots.length <= 8 &&
+  const issues = [];
+  function requireField(ok, action, field, label) {
+    if (!ok) issues.push({ action, field, label });
+  }
+  const valid = (v, max) => text(v) && [...text(v)].length <= max;
+  requireField(valid(m.name, 80), "listing", "name", "Game name (1-80 characters)");
+  requireField(valid(m.description, 4000), "listing", "description", "Description (1-4000 characters)");
+  requireField(m.maker === null || valid(m.maker, 80), "listing", "maker", "Maker (clear or enter 1-80 characters)");
+  requireField(options?.categories?.some(c => c.id === m.category), "listing", "category", "Choose a category");
+  requireField(options?.themeKeys?.includes(m.themeKey), "listing", "themeKey", "Choose a store theme");
+  requireField(approved(m.icon, "icon"), "artwork", "icon", "Choose an approved icon");
+  requireField(approved(m.keyArt, "keyArt"), "artwork", "keyArt", "Choose approved key art");
+  requireField(Array.isArray(m.screenshots) && m.screenshots.length >= 1 && m.screenshots.length <= 8 &&
     new Set(m.screenshots.map(i => i?.url)).size === m.screenshots.length &&
-    m.screenshots.every(i => approved(i, "screenshot")));
+    m.screenshots.every(i => approved(i, "screenshot")), "artwork", "screenshots", "Choose 1-8 distinct approved screenshots");
+  requireField(hasConfirmedR2(revision.r2Artifact), "builds", "apk", "Confirm the APK upload");
+  return issues;
 }
 
 export function revisionStorageStatus(revision) {

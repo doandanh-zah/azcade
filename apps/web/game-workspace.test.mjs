@@ -573,3 +573,21 @@ test('R2 storage predicate rejects malformed confirmation and never grants scan 
  for(const change of [{status:'pending'},{byteLength:0},{byteLength:536870913},{confirmedAt:'bad'},{sha256:'wrong'}])assert.equal(hasConfirmedR2({...a,...change}),false);
  assert.equal(derivePipelineStatus({revision:{r2Artifact:a,review:{state:'approved'}},publishedRevision:{id:'live'}})[0].detail,'Storage confirmed, not scanned');
 });
+
+test("Draft review links only to fields that still need work", () => {
+  const review = render({}, { section: "review" });
+  assert.doesNotMatch(review, /data-fix="(name|description)"/);
+  assert.match(review, /data-fix="apk"/);
+  assert.match(review, /data-fix="category"/);
+  const incomplete = render({metadata:{...metadata, description:"  "}}, {section:"preflight"});
+  assert.match(incomplete, /data-fix="description"/);
+  assert.doesNotMatch(incomplete, /data-fix="name"/);
+});
+
+test("Board stays selected, even when it is missing from refreshed metadata options", () => {
+  const data = {metadata:{...metadata,category:"board"}};
+  for (const categories of [[],[{id:"board",name:"Board"}]]) {
+    const html = render(data,{section:"listing",options:{categories,assets:[],themeKeys:[]}});
+    assert.match(html,/value="board" selected/);
+  }
+});

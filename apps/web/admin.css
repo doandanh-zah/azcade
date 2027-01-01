@@ -568,3 +568,23 @@
   color: var(--web-color-danger);
   cursor: pointer;
 }
+
+.ac-console,.ac-console .ac-sidebar { background:var(--web-color-background); }
+.ac-console .ac-sidebar { border-right:thin solid var(--web-color-border); }
+.ac-console .ac-main { min-width:0; max-width:none; }
+.ac-console :is(h1,h2) { font-family:var(--web-type-ui); }
+.ac-console .ac-login { background:transparent; border:0; padding:0; margin-block:var(--web-dimension-n64); }
+.ac-console .ac-login h1 { line-height:1.3; }
+.ac-console :is(button,.ac-actions>a,.ac-login>a) { border-radius:var(--web-dimension-n32); min-height:var(--web-dimension-n44); }
+.ac-console .ac-btn-primary { background:var(--web-color-action-primary); border:none; color:var(--web-color-action-onPrimary); }
+.ac-console .ac-live-card { border:0; border-bottom:thin solid var(--web-color-border); border-radius:0; background:transparent; padding:var(--web-dimension-n16) 0; margin:0; }
+.ac-live-card summary { cursor:pointer; padding-block:var(--web-dimension-n8); color:var(--web-color-text-secondary); }
+.ac-console .ac-live-card .ac-heading { margin-bottom:0; align-items:center; }
+.ac-console .ac-live-card h2 { font-size:var(--web-dimension-n16); margin:0; }
+.ac-console .ac-live-form :is(input,textarea) { min-width:0; width:100%; }
+.ac-live-form button { white-space:normal; }
+.ac-console .ac-dependency { font-size:var(--web-dimension-n12); color:var(--web-color-text-secondary); }
+@media (max-width:760px) {
+  .ac-console .ac-live-card .ac-heading { align-items:start; }
+  .ac-console .ac-dependency { padding:var(--web-dimension-n12) var(--web-dimension-n16); }
+}
