@@ -21,7 +21,7 @@ function check(mutate = () => {}) {
 test('baseline preserves original mirror and all contrast checks', () => {
   const result = check();
   assert.equal(result.status, 0, result.stdout + result.stderr);
-  assert.match(result.stdout, /148 contrast pairs/);
+  assert.match(result.stdout, /162 contrast pairs/);
   assert.equal(baseline.$extensions.azcade.figma.variables, 240);
   assert.equal(baseline.$extensions.azcade.figma.checksum, '4bc21265');
 });
@@ -36,4 +36,12 @@ for (const [name, mutate, expected] of [
   const result = check(mutate);
   assert.equal(result.status, 1, result.stdout + result.stderr);
   assert.match(result.stdout, expected);
+});
+
+test("Round 3 palette keeps public and workspace foregrounds readable", () => {
+  for (const role of ["cream", "muted"]) {
+    const result = check(t => { t.web.color.round3[role].$value = "#141414"; });
+    assert.equal(result.status, 1);
+    assert.match(result.stdout, /Round 3/);
+  }
 });
